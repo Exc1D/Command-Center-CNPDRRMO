@@ -83,17 +83,24 @@ export function LocationPicker({ interactive = true }: { interactive?: boolean }
       tooltip.setLatLng(e.latlng).setContent(h.barangay ? `Barangay · ${h.barangay.name}` : `Municipality · ${h.shape.name}`);
       if (!map.hasLayer(tooltip)) tooltip.addTo(map);
     };
+    // A double-click is a zoom, not two picks: it used to select a municipality then a barangay,
+    // and the location filter hid every incident outside it. Wait out the double-click window first.
+    let pending: ReturnType<typeof setTimeout> | undefined;
     const onClick = (e: L.LeafletMouseEvent) => {
+      clearTimeout(pending);
       const h = busy(e) ? null : hit(e.latlng);
       if (!h) return;
-      const s = useStore.getState();
-      if (h.barangay) { s.setLocationFilter(h.shape.name, h.barangay.name); s.flyTo([h.barangay.lat, h.barangay.lng], MAP_CONFIG.BARANGAY_ZOOM); }
-      else { const c = h.shape.bounds.getCenter(); s.setLocationFilter(h.shape.name, ''); s.flyTo([c.lat, c.lng], map.getBoundsZoom(h.shape.bounds)); }
+      pending = setTimeout(() => {
+        const s = useStore.getState();
+        if (h.barangay) { s.setLocationFilter(h.shape.name, h.barangay.name); s.flyTo([h.barangay.lat, h.barangay.lng], MAP_CONFIG.BARANGAY_ZOOM); }
+        else { const c = h.shape.bounds.getCenter(); s.setLocationFilter(h.shape.name, ''); s.flyTo([c.lat, c.lng], map.getBoundsZoom(h.shape.bounds)); }
+      }, 300);
     };
+    const onDoubleClick = () => clearTimeout(pending);
     const onOut = () => tooltip.remove();
     // movestart: a click flies the map without a mousemove, which left the label stuck on the old spot.
-    map.on('mousemove', onMove).on('click', onClick).on('mouseout', onOut).on('movestart', onOut);
-    return () => { map.off('mousemove', onMove).off('click', onClick).off('mouseout', onOut).off('movestart', onOut); tooltip.remove(); };
+    map.on('mousemove', onMove).on('click', onClick).on('dblclick', onDoubleClick).on('mouseout', onOut).on('movestart', onOut);
+    return () => { clearTimeout(pending); map.off('mousemove', onMove).off('click', onClick).off('dblclick', onDoubleClick).off('mouseout', onOut).off('movestart', onOut); tooltip.remove(); };
   }, [map, shapes, barangayShapes, interactive]);
 
   return null;
