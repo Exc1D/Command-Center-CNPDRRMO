@@ -51,6 +51,7 @@ export default function App() {
         setEvacuationCenters(centers);
       } catch (error) {
         console.error("Failed to refresh operational data:", error);
+        useStore.setState({ hazardsLoaded: true }); // stop "Loading"; show whatever we have
       }
     };
     refresh();

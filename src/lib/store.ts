@@ -56,6 +56,7 @@ interface AppState {
   pinActionType: 'delete' | 'unlock' | null;
   pinActionData: any;
   isAnalyticsOpen: boolean;
+  hazardsLoaded: boolean; // false until the first load, so Analytics doesn't show zeros as if nothing happened
 
   // Edit hazard modal
   isEditModalOpen: boolean;
@@ -125,6 +126,7 @@ export const useStore = create<AppState>((set) => ({
   pinActionType: null,
   pinActionData: null,
   isAnalyticsOpen: false,
+  hazardsLoaded: false,
 
   isEditModalOpen: false,
   editModalHazard: null,
@@ -134,6 +136,7 @@ export const useStore = create<AppState>((set) => ({
   setHazards: (hazards) => set((state) => {
     return {
       hazards,
+      hazardsLoaded: true,
       filteredHazards: filterIncidents(hazards,state.activeFilters,state.selectedMunicipality,state.selectedBarangay),
       selectedHazard: state.selectedHazard ? hazards.find(hazard => hazard.id === state.selectedHazard?.id) ?? null : null,
     };

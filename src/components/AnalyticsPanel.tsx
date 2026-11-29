@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { X, Share, AlertTriangle, CheckCircle2, HelpCircle } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { useStore } from '../lib/store';
-import { hazardDefinition, municipalities, canonicalLocation, REFERENCE_LAYERS, HAZARD_TYPES } from '../lib/reference';
+import { hazardDefinition, filterIncidents, municipalities, canonicalLocation, REFERENCE_LAYERS, HAZARD_TYPES } from '../lib/reference';
 import { MAP_CONFIG } from '../lib/constants';
 import { PopulationExposure } from './PopulationExposure';
 import type { Hazard, EvacuationCenter } from '../lib/db';
@@ -86,6 +86,8 @@ export function AnalyticsPanel() {
   const capacity=centers.reduce((n,c)=>n+c.capacity,0);
   const unsynced=[...s.hazards,...s.evacuationCenters].filter(r=>r.syncStatus && r.syncStatus!=='synced').length;
   const hazardMix=[...new Set(rows.map(h=>h.type))].map(type=>({type,count:rows.filter(h=>h.type===type).length})).sort((a,b)=>b.count-a.count);
+  // Records the type filters hide (e.g. legacy types) still count in the top bar, so say how many.
+  const hidden=filterIncidents(s.hazards,[...new Set(s.hazards.map(h=>h.type))],s.selectedMunicipality,s.selectedBarangay).length-rows.length;
   const latest=[...rows].sort((a,b)=>b.dateAdded.localeCompare(a.dateAdded)).slice(0,5);
   const tiles=[
     {label:'Active incidents',value:rows.length.toLocaleString(),detail:severityText([0,0,counts[2],counts[3]]) || 'None critical or severe'},
@@ -98,6 +100,7 @@ export function AnalyticsPanel() {
     s.setLocationFilter(p.municipality,p.barangay);
   }
   function showIncident(h:Hazard) {
+    s.setAnalyticsOpen(false); // the panel covers the map, so the report would be hidden behind it
     s.setSelectedHazard(h);
     const point=firstPoint(h.geometry);
     if(point) s.flyTo(point,MAP_CONFIG.BARANGAY_ZOOM);
@@ -158,14 +161,16 @@ export function AnalyticsPanel() {
   const maxTotal=Math.max(1,...ranked.map(p=>p.total));
   const maxType=Math.max(1,...hazardMix.map(t=>t.count));
   return <aside aria-label="Situation overview" className="analytics-panel absolute inset-3 sm:left-auto sm:w-[min(760px,95%)] z-[800] bg-surface-container-lowest shadow-ambient rounded-2xl border border-outline-variant flex flex-col overflow-hidden">
-    <header className="p-4 flex items-center justify-between border-b border-outline-variant gap-3">
-      <div className="min-w-0"><h2 className="text-xl font-bold">Situation overview</h2><p className="text-sm text-on-surface/70">{scope}</p></div>
-      <div className="flex gap-2 shrink-0"><button className="min-h-11 px-3 border rounded-xl text-sm flex items-center gap-2 whitespace-nowrap" onClick={exportReport} disabled={exporting}><Share size={16} aria-hidden="true"/>{exporting?'Exporting…':'Export Report (Word)'}</button><button aria-label="Close analytics" className="min-w-11 min-h-11 grid place-items-center" onClick={()=>s.setAnalyticsOpen(false)}><X/></button></div>
+    <header className="p-4 flex flex-wrap items-center justify-between border-b border-outline-variant gap-3">
+      <div className="min-w-40 flex-1"><h2 className="text-xl font-bold">Situation overview</h2><p className="text-sm text-on-surface/70">{scope}</p></div>
+      <div className="flex gap-2 shrink-0 ml-auto"><button className="min-h-11 px-3 border rounded-xl text-sm flex items-center gap-2 whitespace-nowrap" onClick={exportReport} disabled={exporting}><Share size={16} aria-hidden="true"/>{exporting?'Exporting…':'Export Report (Word)'}</button><button aria-label="Close analytics" className="min-w-11 min-h-11 grid place-items-center" onClick={()=>s.setAnalyticsOpen(false)}><X/></button></div>
     </header>
     <div className="overflow-y-auto p-4 space-y-6">
+      {!s.hazardsLoaded ? <p role="status">Loading incidents…</p> : <>
       {error && <p role="alert">{error}</p>}
       <section aria-label="Headline figures" className="grid grid-cols-2 gap-3">
         {tiles.map(t=><Tile key={t.label} {...t}/>)}
+        {hidden>0 && <div role="status" className="col-span-2 rounded-2xl border border-outline-variant p-3 text-sm">{hidden} more incident{hidden===1?' is':'s are'} hidden by the incident-type filters (for example legacy records), so the top bar's count can be higher.</div>}
         {unsynced>0 && <div role="status" className="col-span-2 rounded-2xl border border-outline-variant p-3 text-sm flex items-center gap-2"><AlertTriangle size={16} aria-hidden="true"/>{unsynced} change{unsynced===1?'':'s'} not yet synced. Figures may change once sync completes.</div>}
       </section>
       {!rows.length ? <p className="rounded-2xl border border-outline-variant p-4">No incidents reported for {scope} with these incident types. No reports does not mean no risk.</p> : <>
@@ -210,6 +215,7 @@ export function AnalyticsPanel() {
           <li>Shelter readiness compares recorded evacuation center capacity with reported affected people. It does not account for people sheltering elsewhere.</li>
         </ul>
       </details>
+      </>}
     </div>
   </aside>;
 }
