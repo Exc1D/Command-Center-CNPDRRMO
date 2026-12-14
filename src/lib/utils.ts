@@ -4,7 +4,7 @@ import { MAP_CONFIG } from './constants';
 import { format } from 'date-fns';
 import type { EvacuationCenter } from './db';
 import { pointInsideProvince, type ProvinceGeometry } from './planning';
-import { haversineDistance } from './geo';
+import { haversineDistance, pointInGeometry } from './geo';
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -70,9 +70,6 @@ interface BarangayGeoJSON {
   features: BarangayFeature[];
 }
 
-// ponytail: the barangay file is static, so load it once per page; a failed load is retried next time.
-let barangays: Promise<BarangayGeoJSON> | null = null;
-
 export function getCentroid(geometry: any): { lat: number; lng: number } | null {
   if (!geometry) return null;
   if (geometry.type === 'Point') {
@@ -87,17 +84,32 @@ export function getCentroid(geometry: any): { lat: number; lng: number } | null 
   };
 }
 
-export function loadBarangayGeoJSON(): Promise<BarangayGeoJSON> {
-  return barangays ??= fetch('/baranggays.geojson')
-    .then(response => {
-      if (!response.ok) throw new Error(`Failed to load barangay data: ${response.status}`);
-      return response.json();
-    })
-    .catch(error => {
-      barangays = null;
-      throw error;
-    });
+// ponytail: reference files are static, so each loads once per page; a failed load is retried next time.
+const jsonFiles = new Map<string, Promise<unknown>>();
+export function loadJsonOnce<T>(url: string): Promise<T> {
+  let file = jsonFiles.get(url);
+  if (!file) {
+    file = fetch(url)
+      .then(response => {
+        if (!response.ok) throw new Error(`Failed to load ${url}: ${response.status}`);
+        return response.json();
+      })
+      .catch(error => {
+        jsonFiles.delete(url);
+        throw error;
+      });
+    jsonFiles.set(url, file);
+  }
+  return file as Promise<T>;
 }
+
+export const loadBarangayGeoJSON = () => loadJsonOnce<BarangayGeoJSON>('/baranggays.geojson');
+
+interface BarangayBoundaries {
+  features: Array<{ geometry: { type: string; coordinates: any }; properties: { name: string; municipality: string; psgc?: string } }>;
+}
+// Barangay outlines (PSA/NAMRIA via OCHA HDX); the map's location picker draws the same file.
+export const loadBarangayBoundaries = () => loadJsonOnce<BarangayBoundaries>('/reference/barangay_boundaries.geojson');
 
 // ponytail: municipal polygons are loaded once per page; a failed load is retried next time.
 let municipalBoundaries: Promise<{ features: Array<{ geometry: ProvinceGeometry; properties: { ADM3_EN: string } }> }> | null = null;
@@ -119,13 +131,19 @@ async function municipalityAt(point: [number, number]): Promise<string | null> {
   return match?.properties.ADM3_EN.replace(' (Capital)', '') ?? null;
 }
 
-// The municipality comes from the boundary the pin sits in. Barangay boundaries are not available,
-// so the barangay is the nearest barangay center inside that municipality; the form lets people correct it.
+// The barangay outline the pin sits in decides the location. Where no outline covers the spot (an outline file
+// that failed to load, or a pin just offshore), the municipality comes from its boundary and the barangay is
+// the nearest barangay centre inside it, which can be wrong near borders; the form lets people correct it.
 export async function detectLocationFromGeometry(
   geometry: any
 ): Promise<DetectedLocation | null> {
   const centroid = getCentroid(geometry);
   if (!centroid) return null;
+
+  const outlines = await loadBarangayBoundaries().catch(() => null);
+  const outline = outlines?.features.find(feature =>
+    feature.properties?.name && feature.properties.municipality && pointInGeometry([centroid.lng, centroid.lat], feature.geometry));
+  if (outline) return { municipality: outline.properties.municipality.trim(), barangay: outline.properties.name.trim(), isMultiple: false };
 
   const [geojson, municipality] = await Promise.all([
     loadBarangayGeoJSON(),

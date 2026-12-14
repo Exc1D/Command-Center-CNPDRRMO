@@ -219,7 +219,7 @@ describe('detectLocationFromGeometry', () => {
     };
     global.fetch = vi.fn((url: string) => Promise.resolve({
       ok: true,
-      json: async () => (url.includes('boundaries') ? boundaries : MOCK_BARANGAY_GEOJSON),
+      json: async () => (url.includes('barangay_boundaries') ? { features: [] } : url.includes('boundaries') ? boundaries : MOCK_BARANGAY_GEOJSON),
     })) as any;
     // Fresh module so earlier tests' cached files don't leak in.
     vi.resetModules();
@@ -227,6 +227,35 @@ describe('detectLocationFromGeometry', () => {
     // About 2 km from Daet's Barangay IV and 4 km from Basud's Poblacion 1, but inside Basud.
     const result = await fresh.detectLocationFromGeometry({ type: 'Point', coordinates: [122.96, 14.10] });
     expect(result).toMatchObject({ municipality: 'Basud', barangay: 'Poblacion 1' });
+  });
+
+  it('uses the barangay outline the pin sits in before the nearest barangay centre', async () => {
+    // A Bagasbas-shaped outline that reaches past Barangay IV's centre: near that centre, the outline still wins.
+    const outlines = {
+      type: 'FeatureCollection',
+      features: [{
+        geometry: { type: 'Polygon', coordinates: [[[122.94, 14.11], [122.99, 14.11], [122.99, 14.14], [122.94, 14.14], [122.94, 14.11]]] },
+        properties: { name: 'Bagasbas ', municipality: 'Daet', psgc: '501603003' },
+      }],
+    };
+    global.fetch = vi.fn((url: string) => Promise.resolve({
+      ok: true,
+      json: async () => (url.includes('barangay_boundaries') ? outlines : MOCK_BARANGAY_GEOJSON),
+    })) as any;
+    vi.resetModules();
+    const fresh = await import('../lib/utils');
+    expect(await fresh.detectLocationFromGeometry({ type: 'Point', coordinates: [122.951, 14.117] })).toEqual({ municipality: 'Daet', barangay: 'Bagasbas', isMultiple: false });
+    // Outside every outline, the nearest centre still answers.
+    expect(await fresh.detectLocationFromGeometry({ type: 'Point', coordinates: [122.9677, 14.0634] })).toMatchObject({ municipality: 'Basud', barangay: 'Poblacion 1' });
+  });
+
+  it('falls back to the nearest centre when the outline file cannot load', async () => {
+    global.fetch = vi.fn((url: string) => Promise.resolve(url.includes('barangay_boundaries')
+      ? { ok: false, status: 404, json: async () => ({}) }
+      : { ok: true, json: async () => MOCK_BARANGAY_GEOJSON })) as any;
+    vi.resetModules();
+    const fresh = await import('../lib/utils');
+    expect(await fresh.detectLocationFromGeometry({ type: 'Point', coordinates: [122.9804, 14.1337] })).toMatchObject({ municipality: 'Daet', barangay: 'Bagasbas' });
   });
 
   it('results are sorted by distance ascending', async () => {
