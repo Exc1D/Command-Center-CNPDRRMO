@@ -13,7 +13,6 @@ import {
   PLANNING_SYMBOLS,
   smoothStroke,
   type PlanningObject,
-  type PlanningScenario,
   type ProvinceGeoJSON,
 } from '../lib/planning';
 import { getPlanningSymbolIcon } from '../lib/planningIcons';
@@ -56,8 +55,8 @@ function eraserRadiusMeters(map: L.Map, coordinate: [number, number], pixels: nu
   return map.distance(center, map.containerPointToLatLng(L.point(point.x + pixels, point.y)));
 }
 
-function textIcon(object: PlanningObject, published = false, label = false) {
-  const content = label ? object.label : object.text;
+// The caller fills the text with textContent, so it is never parsed as HTML.
+function textIcon(object: PlanningObject, published = false) {
   const size = object.textSize === 'small' ? 11 : object.textSize === 'large' ? 17 : 13;
   return L.divIcon({
     className: 'planning-text-wrapper',
@@ -192,7 +191,7 @@ function renderObject(
 
   if (object.label && object.kind !== 'text') {
     const anchor = object.labelPosition ?? object.coordinates[0];
-    const marker = L.marker(latLngs([anchor])[0], { icon: textIcon(object, published, true), draggable: Boolean(options.editable && !object.locked) });
+    const marker = L.marker(latLngs([anchor])[0], { icon: textIcon(object, published), draggable: Boolean(options.editable && !object.locked) });
     marker.on('add', () => {
       const element = marker.getElement()?.querySelector('.planning-text');
       if (element) element.textContent = object.label ?? '';

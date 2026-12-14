@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { circleInsideProvince, createHistory, createPlanningScenario, DEFAULT_PLANNING_STYLE, erasePlanningObjects, eraserTouchesObject, eraseStroke, exportScenario, formatMeasurement, getSymbolTotals, importPlanningFile, importScenario, pathInsideProvince, planningScenarioSchema, pushHistory, smoothStroke, undoHistory, validateForPublish } from './planning';
+import { circleInsideProvince, createHistory, createPlanningScenario, DEFAULT_PLANNING_STYLE, erasePlanningObjects, eraserTouchesObject, eraseStroke, exportScenario, formatMeasurement, getSymbolTotals, importPlanningFile, importScenario, pathInsideProvince, planningScenarioSchema, pushHistory, smoothStroke, undoHistory, validateForPublish, type PlanningObject } from './planning';
 
 describe('planning documents', () => {
   it('creates a blank draft with the fixed planning layers', () => {
@@ -61,8 +61,7 @@ describe('planning documents', () => {
   });
 
   it('hits the visible footprint of point symbols', () => {
-    const scenario = createPlanningScenario('Symbols');
-    const symbol: typeof scenario.objects[number] = { id: crypto.randomUUID(), kind: 'symbol', layer: 'symbols', coordinates: [[122.95, 14.1]], style: { ...DEFAULT_PLANNING_STYLE }, locked: false, order: 0, symbolKey: 'ambulance' };
+    const symbol: PlanningObject = { id: crypto.randomUUID(), kind: 'symbol', layer: 'symbols', coordinates: [[122.95, 14.1]], style: { ...DEFAULT_PLANNING_STYLE }, locked: false, order: 0, symbolKey: 'ambulance' };
 
     expect(eraserTouchesObject(symbol, [[122.9502, 14.1]], 5)).toBe(false);
     expect(eraserTouchesObject(symbol, [[122.9502, 14.1]], 5, 20)).toBe(true);

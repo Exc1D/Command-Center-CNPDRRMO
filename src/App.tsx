@@ -222,7 +222,7 @@ function releasePlanningLock() {
 const SUMMARY_HIDDEN_KEY = 'summaryHidden';
 const GUIDE_SEEN_KEY = 'guideSeen';
 const readFlag = (key: string) => { try { return localStorage.getItem(key) === '1'; } catch { return false; } };
-const writeFlag = (key: string, on: boolean) => { try { on ? localStorage.setItem(key, '1') : localStorage.removeItem(key); } catch { /* private mode: preference lasts this visit only */ } };
+const writeFlag = (key: string, on: boolean) => { try { if (on) localStorage.setItem(key, '1'); else localStorage.removeItem(key); } catch { /* private mode: preference lasts this visit only */ } };
 
 function MonitorSummary() {
   const hazards = useStore(state => state.hazards);

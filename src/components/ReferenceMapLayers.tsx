@@ -31,7 +31,8 @@ function ReferenceLayer({id}:{id:string}) {
   const selectedMunicipality=id==='population'?state.selectedMunicipality:'';
   const isMapAuthorized=id==='population'?state.isMapAuthorized:false;
   // On the interactive map, hazard zones and population dots let clicks through so the barangay is selected.
-  const passClicks=(id in SUSCEPTIBILITY_KEY || id==='population') && !usePlanningStore(s=>s.isPlanningMode);
+  const isPlanningMode=usePlanningStore(s=>s.isPlanningMode);
+  const passClicks=(id in SUSCEPTIBILITY_KEY || id==='population') && !isPlanningMode;
   const [status,setStatus]=useState('');
   // Retry is offered only after a failed load, not for loading or zoom/unlock hints.
   const [failed,setFailed]=useState(false);
@@ -80,7 +81,7 @@ function ReferenceLayer({id}:{id:string}) {
             const element=(l as L.Path).getElement();
             const svg=(element as SVGElement | undefined)?.ownerSVGElement;
             if(!element || !svg) return;
-            let pattern=svg.querySelector('#ril-hatch');
+            const pattern=svg.querySelector('#ril-hatch');
             if(!pattern) {
               const defs=document.createElementNS('http://www.w3.org/2000/svg','defs');
               defs.innerHTML='<pattern id="ril-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7" stroke="#000000" stroke-width="2"/></pattern>';

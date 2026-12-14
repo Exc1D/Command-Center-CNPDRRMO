@@ -111,7 +111,7 @@ export function MonitoringPins() {
     map.on('pm:drawend',endDrawing);
 
     // Handle creation
-    const created = (e: L.LeafletEvent & { layer: L.Layer; shape: string }) => {
+    const created: L.PM.CreateEventHandler = (e) => {
       const layer = e.layer;
       const geojson = (layer as any).toGeoJSON();
       map.pm.disableDraw();

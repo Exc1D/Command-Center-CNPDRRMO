@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { Hazard } from './db';
-import { useStore, DISASTER_TYPES } from './store';
+import { useStore } from './store';
 import { h1, h2, h3, h4 } from '../test/fixtures/hazards';
 import { ec1, ec2, ec3 } from '../test/fixtures/evacuationCenters';
 import { createPlanningScenario } from './planning';

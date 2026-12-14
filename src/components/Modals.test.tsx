@@ -3,7 +3,6 @@ import { render, screen, waitFor, cleanup, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { DropTagModal, PinModal, PopUpCard } from './Modals';
 import { ConfirmHost } from './ConfirmDialog';
-import { HazardAPI } from '../lib/api';
 import { useStore } from '../lib/store';
 
 // Hoisted mock functions

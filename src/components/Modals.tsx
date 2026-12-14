@@ -1,13 +1,12 @@
 import { IncidentForm } from './IncidentForm';
 import { hazardDefinition, ROAD_STATUS } from '../lib/reference';
 import { PLANNING_SYMBOLS } from '../lib/planning';
-import { useState, useEffect } from 'react';
-import { useStore, DISASTER_TYPES } from '../lib/store';
+import { useState, useEffect, useEffectEvent } from 'react';
+import { useStore } from '../lib/store';
 import { HazardAPI } from '../lib/api';
-import { v4 as uuidv4 } from 'uuid';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { Edit3, X, AlertTriangle, ShieldAlert, Check, Delete } from 'lucide-react';
-import { detectLocationFromGeometry, formatDate } from '../lib/utils';
+import { formatDate } from '../lib/utils';
 import { Dialog } from './Dialog';
 import { askConfirm } from './ConfirmDialog';
 
@@ -171,10 +170,12 @@ export function PinModal() {
     }
   }, [isPinModalOpen]);
 
+  // Verify once the 4th digit lands; the event reads the latest state without re-running on every render.
+  const onPinComplete = useEffectEvent(() => {
+    if (!isVerifying) verifyPin();
+  });
   useEffect(() => {
-    if (pin.length === 4 && !isVerifying) {
-      verifyPin();
-    }
+    if (pin.length === 4) onPinComplete();
   }, [pin]);
 
   const verifyPin = async () => {

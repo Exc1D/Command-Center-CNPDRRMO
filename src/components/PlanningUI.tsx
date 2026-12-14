@@ -30,7 +30,6 @@ import {
   Trash2,
   Type,
   Undo2,
-  Unlock,
   Upload,
   X,
 } from 'lucide-react';
@@ -44,26 +43,14 @@ import {
   PLANNING_SYMBOLS,
   validateForPublish,
   type PlanningLayer,
-  type PlanningObject,
   type PlanningScenario,
   type PlanningTemplate,
   type ProvinceGeoJSON,
 } from '../lib/planning';
 import { canApplyPlanningHistory, usePlanningStore, type PlanningTool } from '../lib/planningStore';
-import { DISASTER_TYPES, SUSCEPTIBILITY_LEVELS, useStore } from '../lib/store';
-import { MAP_CONFIG } from '../lib/constants';
+import { useStore } from '../lib/store';
 import { getPlanningSymbolIcon } from '../lib/planningIcons';
-import barangaysData from '../lib/barangays.json';
 import provinceBoundaryUrl from '../../Municipal Boundary.geojson?url';
-
-const MUNICIPALITIES = Object.entries(barangaysData).map(([name, raw]) => {
-  const barangays = (raw as { barangays: Array<{ name: string; lat: number; lng: number }> }).barangays;
-  return {
-    name,
-    barangays,
-    center: [barangays.reduce((sum, item) => sum + item.lat, 0) / barangays.length, barangays.reduce((sum, item) => sum + item.lng, 0) / barangays.length] as [number, number],
-  };
-});
 
 const TOOL_BUTTONS: Array<{ tool: PlanningTool; label: string; shortcut: string; icon: typeof MousePointer2 }> = [
   { tool: 'select', label: 'Select', shortcut: 'V', icon: MousePointer2 },
@@ -186,7 +173,6 @@ export function PlanningSidebar() {
   const [status, setStatus] = useState<'draft' | 'published' | 'archived'>('draft');
   const [symbolQuery, setSymbolQuery] = useState('');
   const [symbolCategory, setSymbolCategory] = useState('Life Safety');
-  const [selectedMunicipality, setSelectedMunicipality] = useState('ALL');
   const [sidebarTab, setSidebarTab] = useState<'brief' | 'map' | 'review'>('brief');
   const [loadingPlans, setLoadingPlans] = useState(true);
   const [publishing, setPublishing] = useState(false);
@@ -437,7 +423,7 @@ export function PlanningOverlay() {
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') { event.preventDefault(); if (canEdit) saveCurrentPlanningScenario(); return; }
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); if (canEdit && (event.shiftKey ? canRedo : canUndo)) event.shiftKey ? planning.redo() : planning.undo(); return; }
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); if (canEdit && (event.shiftKey ? canRedo : canUndo)) { if (event.shiftKey) planning.redo(); else planning.undo(); } return; }
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable="true"]'))) return;
       if (event.key === 'Escape') planning.setTool('select');
       const tool = TOOL_BUTTONS.find(item => item.shortcut.toLowerCase() === event.key.toLowerCase())?.tool;

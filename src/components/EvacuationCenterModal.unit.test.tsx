@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EvacuationCenterModal } from './EvacuationCenterModal';
-import { EvacuationCenterAPI } from '../lib/api';
 import { useStore } from '../lib/store';
 
 // Hoisted mock functions
