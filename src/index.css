@@ -32,6 +32,12 @@ summary:active,
 @keyframes sheet-in { from { opacity: 0; scale: 0.92; translate: 0 16px; } }
 .backdrop-in { animation: panel-reveal 240ms ease-out; }
 
+/* Shared modal shell (components/Dialog.tsx): the <dialog> itself is the dimmed full-screen layer that centers its panel. */
+.app-dialog { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 1rem; border: 0; color: inherit; background: color-mix(in srgb, var(--color-on-surface) 20%, transparent); backdrop-filter: blur(4px); overflow-y: auto; }
+.app-dialog[open] { display: flex; align-items: center; justify-content: center; }
+.app-dialog::backdrop { background: transparent; }
+.app-dialog:focus { outline: none; }
+
 /* Mode tint: Monitor = system blue, Planning = system orange. Mode-coloured chrome reads --mode-tint. */
 .app-shell { --mode-tint: var(--color-tertiary); }
 .app-shell[data-mode="planning"] { --mode-tint: var(--color-planning); }

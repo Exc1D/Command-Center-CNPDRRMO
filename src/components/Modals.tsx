@@ -8,6 +8,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Edit3, X, AlertTriangle, ShieldAlert, Check, Delete } from 'lucide-react';
 import { detectLocationFromGeometry, formatDate } from '../lib/utils';
+import { Dialog } from './Dialog';
 
 export function DropTagModal() {
   const {isDropTagModalOpen,dropTagTempGeometry,closeDropTagModal}=useStore();
@@ -55,7 +56,7 @@ export function PopUpCard() {
               {selectedHazard.severity}
             </span>}
           </div>
-          <button onClick={() => setSelectedHazard(null)} className="text-on-surface/40 hover:text-on-surface transition-colors">
+          <button aria-label="Close incident details" onClick={() => setSelectedHazard(null)} className="min-w-11 min-h-11 -mr-3 -mt-3 grid place-items-center text-on-surface/40 hover:text-on-surface transition-colors">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -218,8 +219,6 @@ export function PinModal() {
         }
       } else if (e.key === 'Backspace') {
         if (!busy) setPin(prev => prev.slice(0, -1));
-      } else if (e.key === 'Escape') {
-        closePinModal();
       }
     };
     window.addEventListener('keydown', handleGlobalKeyDown);
@@ -260,7 +259,7 @@ export function PinModal() {
   if (!isPinModalOpen) return null;
 
   return (
-    <div className="backdrop-in fixed inset-0 z-[2000] flex items-center justify-center bg-on-surface/20 backdrop-blur-sm">
+    <Dialog onClose={closePinModal} labelledBy="pin-heading">
       <motion.div 
         initial={{ opacity: 0, scale: 0.9 }}
         animate={error || operationError ? { opacity: 1, scale: 1, x: [-10, 10, -10, 10, 0] } : { opacity: 1, scale: 1, x: 0 }}
@@ -278,7 +277,7 @@ export function PinModal() {
           >
             {success ? <Check className="w-7 h-7" strokeWidth={3} /> : pinActionType === 'unlock' ? <ShieldAlert className="w-6 h-6" /> : '!'}
           </motion.div>
-          <h2 className="text-xl font-display font-bold tracking-tight text-on-surface">Enter PIN</h2>
+          <h2 id="pin-heading" className="text-xl font-display font-bold tracking-tight text-on-surface">Enter PIN</h2>
           <p className="text-[11px] text-on-surface/60 mt-2 font-medium uppercase tracking-[0.05em]">
             {pinActionType === 'unlock' 
               ? 'Enter the 4-digit PIN to add and edit pins on the map.' 
@@ -339,6 +338,6 @@ export function PinModal() {
           </button>
         </div>
       </motion.div>
-    </div>
+    </Dialog>
   );
 }

@@ -5,6 +5,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { motion } from 'framer-motion';
 import { X, MapPin } from 'lucide-react';
 import { detectLocationFromGeometry } from '../lib/utils';
+import { Dialog } from './Dialog';
 
 const CENTER_TYPES = [
   { id: 'school', label: 'School' },
@@ -89,7 +90,7 @@ export function EvacuationCenterModal() {
   if (!isEvacuationCenterModalOpen) return null;
 
   return (
-    <div className="backdrop-in fixed inset-0 z-[1000] flex items-center justify-center bg-on-surface/20 backdrop-blur-sm">
+    <Dialog onClose={closeEvacuationCenterModal} labelledBy="evacuation-center-heading">
       <motion.div
         initial={{ opacity: 0, scale: 0.9, y: 24 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -101,9 +102,9 @@ export function EvacuationCenterModal() {
             <div className="text-[10px] uppercase text-primary mb-1 font-bold tracking-[0.05em] flex items-center gap-2">
               <MapPin className="w-3 h-3" /> New Evacuation Center
             </div>
-            <h2 className="text-xl font-display font-bold text-on-surface">Add Evacuation Center</h2>
+            <h2 id="evacuation-center-heading" className="text-xl font-display font-bold text-on-surface">Add Evacuation Center</h2>
           </div>
-          <button onClick={closeEvacuationCenterModal} className="text-on-surface/40 hover:text-on-surface transition-colors">
+          <button aria-label="Close add evacuation center" onClick={closeEvacuationCenterModal} className="min-w-11 min-h-11 grid place-items-center text-on-surface/40 hover:text-on-surface transition-colors">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -179,6 +180,6 @@ export function EvacuationCenterModal() {
           </button>
         </div>
       </motion.div>
-    </div>
+    </Dialog>
   );
 }

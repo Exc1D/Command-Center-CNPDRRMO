@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { useStore } from "./lib/store";
 import { EvacuationCenterAPI, HazardAPI } from "./lib/api";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { Dialog } from "./components/Dialog";
 import Sidebar from "./components/Sidebar";
 import DangerMap from "./components/Map";
 import { DropTagModal, PopUpCard, PinModal } from "./components/Modals";
@@ -262,14 +263,9 @@ function QuickGuide({ onClose }: { onClose: () => void }) {
   const [step, setStep] = useState(0);
   const [title, body] = GUIDE_STEPS[step];
   const last = step === GUIDE_STEPS.length - 1;
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
   return (
-    <div className="backdrop-in fixed inset-0 z-[1500] flex items-center justify-center bg-on-surface/20 backdrop-blur-sm p-4">
-      <div role="dialog" aria-modal="true" aria-labelledby="guide-title" className="sheet-in w-full max-w-sm rounded-2xl p-6 bg-surface-container-lowest shadow-ambient text-on-surface space-y-4">
+    <Dialog onClose={onClose} labelledBy="guide-title">
+      <div className="sheet-in w-full max-w-sm rounded-2xl p-6 bg-surface-container-lowest shadow-ambient text-on-surface space-y-4">
         <p className="text-xs font-semibold text-on-surface/60">Quick guide · {step + 1} of {GUIDE_STEPS.length}</p>
         <h2 id="guide-title" className="text-lg font-bold">{title}</h2>
         <p className="text-sm leading-relaxed">{body}</p>
@@ -277,10 +273,10 @@ function QuickGuide({ onClose }: { onClose: () => void }) {
           <button onClick={onClose} className="nav-text-button">Skip</button>
           <div className="flex gap-2">
             {step > 0 && <button onClick={() => setStep(step - 1)} className="nav-text-button">Back</button>}
-            <button autoFocus onClick={() => last ? onClose() : setStep(step + 1)} className="btn-primary min-h-10 px-5 rounded-full">{last ? 'Got it' : 'Next'}</button>
+            <button data-autofocus onClick={() => last ? onClose() : setStep(step + 1)} className="btn-primary min-h-10 px-5 rounded-full">{last ? 'Got it' : 'Next'}</button>
           </div>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 }

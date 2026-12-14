@@ -97,8 +97,9 @@ export function EvacuationCenterCard() {
             <p className="text-xs font-semibold text-on-surface/60 mb-3">{CENTER_TYPE_LABELS[selectedEvacuationCenter.type] ?? 'Other'}</p>
           </div>
           <button
+            aria-label="Close evacuation center details"
             onClick={() => setSelectedEvacuationCenter(null)}
-            className="text-on-surface/40 hover:text-on-surface transition-colors"
+            className="min-w-11 min-h-11 -mr-3 -mt-3 grid place-items-center text-on-surface/40 hover:text-on-surface transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
