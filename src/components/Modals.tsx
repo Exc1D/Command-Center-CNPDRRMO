@@ -10,6 +10,7 @@ import { Edit3, X, AlertTriangle, ShieldAlert, Check, Delete } from 'lucide-reac
 import { formatDate } from '../lib/utils';
 import { Dialog } from './Dialog';
 import { askConfirm } from './ConfirmDialog';
+import { SyncConflictActions } from './SyncConflictActions';
 
 export function DropTagModal() {
   const {isDropTagModalOpen,dropTagTempGeometry,closeDropTagModal}=useStore(useShallow(state=>({ isDropTagModalOpen: state.isDropTagModalOpen, dropTagTempGeometry: state.dropTagTempGeometry, closeDropTagModal: state.closeDropTagModal })));
@@ -102,23 +103,11 @@ export function PopUpCard() {
              </div>
           )}
           {selectedHazard.syncStatus === 'conflict' && (
-            <div className="rounded-sm bg-error-container p-3 text-[10px]">
-              <p className="font-bold uppercase mb-2"><AlertTriangle size={10} className="inline mr-1" />Sync conflict — server version shown</p>
-              <div className="flex gap-2">
-                <button className="flex-1 bg-surface-container-lowest rounded p-2 font-bold" onClick={async () => {
-                  await HazardAPI.acceptHazardConflict(selectedHazard.id);
-                  const hazards = await HazardAPI.getAllHazards();
-                  setHazards(hazards);
-                  setSelectedHazard(hazards.find(item => item.id === selectedHazard.id) ?? null);
-                }}>Keep server</button>
-                <button disabled={!isMapAuthorized} className="flex-1 bg-primary text-on-primary rounded p-2 font-bold disabled:opacity-40" onClick={async () => {
-                  await HazardAPI.applyHazardConflict(selectedHazard.id);
-                  const hazards = await HazardAPI.getAllHazards();
-                  setHazards(hazards);
-                  setSelectedHazard(hazards.find(item => item.id === selectedHazard.id) ?? null);
-                }}>Apply local</button>
-              </div>
-            </div>
+            <SyncConflictActions
+              canApplyLocal={isMapAuthorized}
+              onKeepServer={async () => { await HazardAPI.acceptHazardConflict(selectedHazard.id); setHazards(await HazardAPI.getAllHazards()); }}
+              onApplyLocal={async () => { await HazardAPI.applyHazardConflict(selectedHazard.id); setHazards(await HazardAPI.getAllHazards()); }}
+            />
           )}
         </div>
 

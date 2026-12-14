@@ -7,14 +7,8 @@ import { CENTER_STATUS, centerOccupancyTone, formatDate } from '../lib/utils';
 import { EvacuationCenterAPI } from '../lib/api';
 import type { EvacuationCenter } from '../lib/db';
 import { askConfirm } from './ConfirmDialog';
-
-const CENTER_TYPE_LABELS: Record<string, string> = {
-  school: 'School',
-  barangay_hall: 'Barangay Hall',
-  church: 'Church',
-  covered_court: 'Covered Court',
-  other: 'Other',
-};
+import { centerTypeLabel } from '../lib/centerTypes';
+import { SyncConflictActions } from './SyncConflictActions';
 
 const COUNT_FIELDS = [
   ['familiesNow', 'Families now'],
@@ -96,7 +90,7 @@ export function EvacuationCenterCard() {
             <h3 className="text-xl font-display font-bold text-on-surface leading-tight">
               {selectedEvacuationCenter.name}
             </h3>
-            <p className="text-xs font-semibold text-on-surface/60 mb-3">{CENTER_TYPE_LABELS[selectedEvacuationCenter.type] ?? 'Other'}</p>
+            <p className="text-xs font-semibold text-on-surface/60 mb-3">{centerTypeLabel(selectedEvacuationCenter.type)}</p>
           </div>
           <button
             aria-label="Close evacuation center details"
@@ -149,23 +143,11 @@ export function EvacuationCenterCard() {
             Local Buffer Active
           </div>
         )}
-        {selectedEvacuationCenter.syncStatus === 'conflict' && <div className="rounded bg-error-container p-3 text-[10px] mb-3">
-          <p className="font-bold uppercase mb-2">Sync conflict — server version shown</p>
-          <div className="flex gap-2">
-            <button className="flex-1 bg-surface-container-lowest rounded p-2 font-bold" onClick={async () => {
-              await EvacuationCenterAPI.acceptCenterConflict(selectedEvacuationCenter.id);
-              const centers = await EvacuationCenterAPI.getAllCenters();
-              setEvacuationCenters(centers);
-              setSelectedEvacuationCenter(centers.find(item => item.id === selectedEvacuationCenter.id) ?? null);
-            }}>Keep server</button>
-            <button disabled={!isMapAuthorized} className="flex-1 bg-primary text-on-primary rounded p-2 font-bold disabled:opacity-40" onClick={async () => {
-              await EvacuationCenterAPI.applyCenterConflict(selectedEvacuationCenter.id);
-              const centers = await EvacuationCenterAPI.getAllCenters();
-              setEvacuationCenters(centers);
-              setSelectedEvacuationCenter(centers.find(item => item.id === selectedEvacuationCenter.id) ?? null);
-            }}>Apply local</button>
-          </div>
-        </div>}
+        {selectedEvacuationCenter.syncStatus === 'conflict' && <SyncConflictActions
+          canApplyLocal={isMapAuthorized}
+          onKeepServer={async () => { await EvacuationCenterAPI.acceptCenterConflict(selectedEvacuationCenter.id); setEvacuationCenters(await EvacuationCenterAPI.getAllCenters()); }}
+          onApplyLocal={async () => { await EvacuationCenterAPI.applyCenterConflict(selectedEvacuationCenter.id); setEvacuationCenters(await EvacuationCenterAPI.getAllCenters()); }}
+        />}
         {isMapAuthorized && <button onClick={async () => {
           if (!await askConfirm({ title: 'Delete this evacuation center?', message: `“${selectedEvacuationCenter.name}” and its occupancy counts will be removed for everyone. This cannot be undone.`, confirmLabel: 'Delete center', tone: 'danger' })) return;
           try {

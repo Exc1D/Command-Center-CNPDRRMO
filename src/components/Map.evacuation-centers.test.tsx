@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, waitFor } from '@testing-library/react';
-import DangerMap, { CENTER_TYPE_LABELS, loadEvacuationCenters } from './Map';
+import DangerMap, { loadEvacuationCenters } from './Map';
+import { centerTypeLabel } from '../lib/centerTypes';
 import { useStore } from '../lib/store';
 import { ec1, ec2 } from '../test/fixtures/evacuationCenters';
 
@@ -38,7 +39,7 @@ describe('evacuation center map data', () => {
   });
 
   it('maps known center types', () => {
-    expect(CENTER_TYPE_LABELS.school).toBe('School');
-    expect(CENTER_TYPE_LABELS.unknown ?? 'Other').toBe('Other');
+    expect(centerTypeLabel('school')).toBe('School');
+    expect(centerTypeLabel('unknown')).toBe('Other');
   });
 });

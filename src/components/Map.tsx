@@ -20,14 +20,6 @@ L.Icon.Default.mergeOptions({
   shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
 });
 
-export const CENTER_TYPE_LABELS: Record<string, string> = {
-  school: 'School',
-  barangay_hall: 'Barangay Hall',
-  church: 'Church',
-  covered_court: 'Covered Court',
-  other: 'Other',
-};
-
 const GEOMAN_TRANSLATIONS = {
   tooltips: { placeMarker: 'Click the map to add an incident or resource pin' },
   actions: { cancel: 'Stop tool' },

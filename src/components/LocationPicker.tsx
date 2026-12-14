@@ -4,7 +4,8 @@ import L from 'leaflet';
 import { X } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { MAP_CONFIG } from '../lib/constants';
-import { barangaysFor, municipalityFromBoundary, nearestBarangay, pointInShape, REFERENCE_LAYERS, SUSCEPTIBILITY_KEY } from '../lib/reference';
+import { barangaysFor, municipalityCenter, municipalityFromBoundary, nearestBarangay, REFERENCE_LAYERS, SUSCEPTIBILITY_KEY } from '../lib/reference';
+import { pointInGeometry } from '../lib/geo';
 import profiles from '../lib/barangayProfiles.json';
 
 type Shape = { name: string; bounds: L.LatLngBounds; geometry: any };
@@ -68,7 +69,7 @@ export function LocationPicker({ interactive = true }: { interactive?: boolean }
 
     const tooltip = L.tooltip({ direction: 'top', offset: [0, -8], className: 'location-tooltip' });
     const busy = (e: L.LeafletMouseEvent) => e.sourceTarget !== map || (map as any).pm?.globalDrawModeEnabled?.();
-    const inside = (latlng: L.LatLng, s: Shape) => s.bounds.contains(latlng) && pointInShape([latlng.lng, latlng.lat], s.geometry);
+    const inside = (latlng: L.LatLng, s: Shape) => s.bounds.contains(latlng) && pointInGeometry([latlng.lng, latlng.lat], s.geometry);
     const hit = (latlng: L.LatLng) => {
       const s = shapes.find(s => inside(latlng, s));
       if (!s) return null;
@@ -121,9 +122,9 @@ export function LocationCard() {
   const p = b ? rows[0] : undefined;
   const hazards = REFERENCE_LAYERS.filter(l => layers.includes(l.id));
   const close = () => {
-    const s = useStore.getState(), points = barangaysFor(m);
+    const s = useStore.getState(), center = municipalityCenter(m);
     s.setLocationFilter(b ? m : '', '');
-    if (b && points.length) s.flyTo([points.reduce((n, p) => n + p.lat, 0) / points.length, points.reduce((n, p) => n + p.lng, 0) / points.length], MAP_CONFIG.MUNICIPALITY_ZOOM);
+    if (b && center) s.flyTo(center, MAP_CONFIG.MUNICIPALITY_ZOOM);
     else s.flyTo(MAP_CONFIG.PROVINCE_CENTER, MAP_CONFIG.DEFAULT_ZOOM);
   };
   return <div className="location-card" role="region" aria-label="Selected location">

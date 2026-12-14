@@ -17,9 +17,8 @@ import {
 } from '../lib/planning';
 import { getPlanningSymbolIcon } from '../lib/planningIcons';
 import { usePlanningStore } from '../lib/planningStore';
-import { useStore } from '../lib/store';
 import { useShallow } from 'zustand/react/shallow';
-import { useOnlineStatus } from '../lib/useOnlineStatus';
+import { usePlanCanEdit } from '../lib/usePlanCanEdit';
 
 const ERASER_PIXELS = { small: 12, medium: 24, large: 40 } as const;
 const SYMBOL_PIXELS = { small: 28, medium: 36, large: 46 } as const;
@@ -212,7 +211,7 @@ const planningActions = () => usePlanningStore.getState();
 
 export function PlanningMapLayer() {
   const map = useMap();
-  const { history, selectedIds, tool, style, smoothing, eraserSize, symbolKey, symbolSize, temporary, lockAcquired } = usePlanningStore(useShallow(state => ({
+  const { history, selectedIds, tool, style, smoothing, eraserSize, symbolKey, symbolSize } = usePlanningStore(useShallow(state => ({
     history: state.history,
     selectedIds: state.selectedIds,
     tool: state.tool,
@@ -221,18 +220,14 @@ export function PlanningMapLayer() {
     eraserSize: state.eraserSize,
     symbolKey: state.symbolKey,
     symbolSize: state.symbolSize,
-    temporary: state.temporary,
-    lockAcquired: state.lockAcquired,
   })));
-  const authorized = useStore(state => state.isMapAuthorized);
   const groupRef = useRef<L.LayerGroup | null>(null);
   const objectLayersRef = useRef(new Map<string, L.Layer>());
   const temporaryRef = useRef<L.Polyline | null>(null);
   const eraserCursorRef = useRef<L.CircleMarker | null>(null);
   const [province, setProvince] = useState<ProvinceGeoJSON | null>(null);
   const scenario = history?.present;
-  const online = useOnlineStatus();
-  const canEdit = authorized && (temporary || lockAcquired || !online);
+  const canEdit = usePlanCanEdit();
 
   useEffect(() => {
     fetch(provinceBoundaryUrl).then(response => response.json()).then(setProvince).catch(() => planningActions().setMessage('Province boundary could not be loaded'));

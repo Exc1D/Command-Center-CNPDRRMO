@@ -8,14 +8,7 @@ import { detectLocationFromGeometry } from '../lib/utils';
 import { canonicalLocation } from '../lib/reference';
 import { Dialog } from './Dialog';
 import { LocationFields } from './ReferenceControls';
-
-const CENTER_TYPES = [
-  { id: 'school', label: 'School' },
-  { id: 'barangay_hall', label: 'Barangay Hall' },
-  { id: 'church', label: 'Church' },
-  { id: 'covered_court', label: 'Covered Court' },
-  { id: 'other', label: 'Other' },
-];
+import { CENTER_TYPES, type CenterType } from '../lib/centerTypes';
 
 const fieldClass = 'w-full min-h-12 bg-surface-container-lowest border border-outline-variant px-3 text-sm rounded-sm outline-none focus:border-primary focus:ring-1 focus:ring-primary text-on-surface transition-colors font-medium';
 const labelClass = 'block text-[11px] font-bold text-on-surface/60 uppercase tracking-[0.05em] mb-2';
@@ -33,7 +26,7 @@ function EvacuationCenterForm({ coords, onClose, onSaved }: {
 }) {
   const id = useId();
   const [name, setName] = useState('');
-  const [type, setType] = useState<'school' | 'barangay_hall' | 'church' | 'covered_court' | 'other'>('barangay_hall');
+  const [type, setType] = useState<CenterType>('barangay_hall');
   const [capacity, setCapacity] = useState('');
   const [municipality, setMunicipality] = useState('');
   const [barangay, setBarangay] = useState('');

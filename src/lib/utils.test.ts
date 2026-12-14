@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as utils from '../lib/utils';
+import { haversineDistance } from '../lib/geo';
 
 const MOCK_BARANGAY_GEOJSON = {
   type: 'FeatureCollection' as const,
@@ -22,7 +23,7 @@ const MOCK_BARANGAY_GEOJSON = {
   ]
 };
 
-const { haversineDistance, getCentroid, detectLocationFromGeometry } = utils;
+const { getCentroid, detectLocationFromGeometry } = utils;
 
 describe('formatDate', () => {
   it('returns a safe fallback for malformed legacy dates', () => {

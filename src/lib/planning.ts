@@ -1,3 +1,4 @@
+import { distanceMeters, pointInGeometry, pointInRing } from './geo';
 import { z } from 'zod';
 import { MAP_CONFIG } from './constants';
 
@@ -210,13 +211,6 @@ function simplify(points: [number, number][], tolerance: number): [number, numbe
 export function smoothStroke(points: [number, number][], level: 'off' | 'low' | 'high'): [number, number][] {
   if (level === 'off') return points.slice();
   return simplify(points, level === 'low' ? 0.000025 : 0.00008);
-}
-
-function distanceMeters(a: [number, number], b: [number, number]) {
-  const latitude = ((a[1] + b[1]) / 2) * Math.PI / 180;
-  const x = (b[0] - a[0]) * Math.PI / 180 * Math.cos(latitude);
-  const y = (b[1] - a[1]) * Math.PI / 180;
-  return Math.hypot(x, y) * 6_371_000;
 }
 
 function pathLengthMeters(points: [number, number][]) {
@@ -467,27 +461,8 @@ export function erasePlanningObjects(
 export type ProvinceGeometry = { type: 'Polygon' | 'MultiPolygon'; coordinates: any };
 export type ProvinceGeoJSON = { features: Array<{ geometry: ProvinceGeometry }> };
 
-function pointInRing(point: [number, number], ring: [number, number][]) {
-  let inside = false;
-  for (let index = 0, previous = ring.length - 1; index < ring.length; previous = index, index += 1) {
-    const [x, y] = ring[index];
-    const [previousX, previousY] = ring[previous];
-    if ((y > point[1]) !== (previousY > point[1]) && point[0] < ((previousX - x) * (point[1] - y)) / (previousY - y) + x) {
-      inside = !inside;
-    }
-  }
-  return inside;
-}
-
-export function pointInPolygon(point: [number, number], rings: [number, number][][]) {
-  return pointInRing(point, rings[0]) && !rings.slice(1).some(ring => pointInRing(point, ring));
-}
-
 export function pointInsideProvince(point: [number, number], province: ProvinceGeoJSON) {
-  return province.features.some(({ geometry }) => {
-    if (geometry.type === 'Polygon') return pointInPolygon(point, geometry.coordinates);
-    return geometry.coordinates.some((polygon: [number, number][][]) => pointInPolygon(point, polygon));
-  });
+  return province.features.some(({ geometry }) => pointInGeometry(point, geometry));
 }
 
 export function pathInsideProvince(path: [number, number][], province: ProvinceGeoJSON) {

@@ -2,7 +2,7 @@ import { useId } from 'react';
 import { HazardLegend } from './HazardLegend';
 import { useStore } from '../lib/store';
 import { useShallow } from 'zustand/react/shallow';
-import { barangaysFor, municipalities, HAZARD_TYPES, REFERENCE_LAYERS, ELEMENT_LAYERS, LEGACY_TYPES } from '../lib/reference';
+import { barangaysFor, municipalities, municipalityCenter, HAZARD_TYPES, REFERENCE_LAYERS, ELEMENT_LAYERS, LEGACY_TYPES } from '../lib/reference';
 import population from '../lib/populationSummary.json';
 import { MAP_CONFIG } from '../lib/constants';
 
@@ -47,9 +47,9 @@ export function ReferenceControls() {
       <p className="text-xs">Click a municipality on the map, then a barangay. Or pick one here.</p>
       <LocationFields municipality={s.selectedMunicipality} barangay={s.selectedBarangay} onChange={(m,b)=>{
         s.setLocationFilter(m,b);
-        const points=barangaysFor(m); const point=points.find(p=>p.name===b);
+        const point=barangaysFor(m).find(p=>p.name===b); const center=municipalityCenter(m);
         if(point) s.flyTo([point.lat,point.lng],MAP_CONFIG.BARANGAY_ZOOM);
-        else if(points.length) s.flyTo([points.reduce((n,p)=>n+p.lat,0)/points.length,points.reduce((n,p)=>n+p.lng,0)/points.length],MAP_CONFIG.MUNICIPALITY_ZOOM);
+        else if(center) s.flyTo(center,MAP_CONFIG.MUNICIPALITY_ZOOM);
         else s.flyTo(MAP_CONFIG.PROVINCE_CENTER,MAP_CONFIG.DEFAULT_ZOOM);
       }}/>
     </section>

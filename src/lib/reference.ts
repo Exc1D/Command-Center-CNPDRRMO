@@ -52,17 +52,11 @@ export function filterMapRecords(hazards: Hazard[], types: string[], municipalit
 export function filterIncidents(hazards: Hazard[], types: string[], municipality = '', barangay = '') {
   return filterMapRecords(hazards, types.filter(type => type !== 'resource' && type !== 'road'), municipality, barangay);
 }
-// Ray casting over GeoJSON rings; a point inside a hole is outside the shape.
-export function pointInShape([lng,lat]:[number,number], geometry:{type:string;coordinates:any}) {
-  const polygons:number[][][][]=geometry.type==='Polygon'?[geometry.coordinates]:geometry.coordinates;
-  return polygons.some(rings=>rings.every((ring,index)=>{
-    let inside=false;
-    for(let i=0,j=ring.length-1;i<ring.length;j=i++) {
-      const [xi,yi]=ring[i],[xj,yj]=ring[j];
-      if((yi>lat)!==(yj>lat) && lng<(xj-xi)*(lat-yi)/(yj-yi)+xi) inside=!inside;
-    }
-    return index===0?inside:!inside;
-  }));
+// Where the map flies for a municipality: the average of its barangay centres ([lat, lng]), or null if unknown.
+export function municipalityCenter(m: string): [number, number] | null {
+  const points = barangaysFor(m);
+  if (!points.length) return null;
+  return [points.reduce((n, p) => n + p.lat, 0) / points.length, points.reduce((n, p) => n + p.lng, 0) / points.length];
 }
 // Boundary names carry suffixes like "Daet (Capital)"; the barangay list uses "Daet".
 export const municipalityFromBoundary = (name:string) => municipalities.find(m => m===name) ?? municipalities.find(m => name.startsWith(m)) ?? '';

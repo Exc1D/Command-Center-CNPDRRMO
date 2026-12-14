@@ -8,6 +8,7 @@ import { hazardDefinition, municipalities, canonicalLocation, REFERENCE_LAYERS, 
 import { MAP_CONFIG } from '../lib/constants';
 import { PopulationExposure } from './PopulationExposure';
 import type { Hazard, EvacuationCenter } from '../lib/db';
+import { downloadBlob } from '../lib/download';
 
 const severities=['Minor','Moderate','Severe','Critical'];
 const colors=['#6b7280','#b77900','#c2410c','#b91c1c'];
@@ -148,11 +149,7 @@ export function AnalyticsPanel() {
       body.push(new Paragraph({children:[new TextRun({text:'Incident types (severity is recorded separately)',bold:true})]}));
       for(const type of HAZARD_TYPES.filter(t=>s.activeFilters.includes(t.id))) swatch(type.color,type.label);
       const blob=await Packer.toBlob(new Document({sections:[{properties:{page:{size:{orientation:PageOrientation.LANDSCAPE}}},children:body}]}));
-      const link=document.createElement('a');
-      link.href=URL.createObjectURL(blob);
-      link.download='Camarines-Norte-Situation-Report-'+new Date().toISOString().slice(0,10)+'.docx';
-      link.click();
-      setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+      downloadBlob(blob,'Camarines-Norte-Situation-Report-'+new Date().toISOString().slice(0,10)+'.docx');
     }catch (error) {console.warn('Report export failed',error);setError('Report export failed. Please try again.');}
     finally {setExporting(false);}
   }

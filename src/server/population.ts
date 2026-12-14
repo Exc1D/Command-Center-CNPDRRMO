@@ -1,8 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { municipalities } from '../lib/reference';
-import { pointInPolygon } from '../lib/planning';
-import { haversineDistance } from '../lib/utils';
+import { haversineDistance, pointInPolygon } from '../lib/geo';
 import { privateDir } from './privateReferenceFiles';
 import { addCounts, emptyCounts } from './layerExposure';
 type Geometry = {type:'Point';coordinates:[number,number]} | {type:'Polygon';coordinates:[number,number][][]};

@@ -3,6 +3,8 @@ import { SymbolOptions } from './SymbolOptions';
 import { PlanningProperties } from './PlanningProperties';
 import { askConfirm, askText } from './ConfirmDialog';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
+import { usePlanCanEdit } from '../lib/usePlanCanEdit';
+import { downloadBlob } from '../lib/download';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   Archive,
@@ -138,14 +140,6 @@ export async function saveCurrentPlanningScenario() {
   }
 }
 
-function download(name: string, blob: Blob) {
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(blob);
-  link.download = name;
-  link.click();
-  URL.revokeObjectURL(link.href);
-}
-
 async function exportMap(scenario: PlanningScenario, type: 'png' | 'pdf') {
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')]);
   const map = document.querySelector('.leaflet-container') as HTMLElement | null;
@@ -153,7 +147,7 @@ async function exportMap(scenario: PlanningScenario, type: 'png' | 'pdf') {
   const canvas = await html2canvas(map, { useCORS: true, scale: 2, onclone: resolveModernColors });
   const safeName = scenario.name.replace(/[^a-z0-9-_]+/gi, '-');
   if (type === 'png') {
-    canvas.toBlob(blob => blob && download(`${safeName}.png`, blob), 'image/png');
+    canvas.toBlob(blob => blob && downloadBlob(blob, `${safeName}.png`), 'image/png');
     return;
   }
   const pdf = new jsPDF('landscape', 'mm', 'a4');
@@ -226,7 +220,7 @@ export function PlanningSidebar() {
   };
 
   const updateMetadata = (change: Partial<PlanningScenario>) => planning.edit(current => ({ ...current, ...change }));
-  const canEdit = operational.isMapAuthorized && (planning.temporary || planning.lockAcquired || !online);
+  const canEdit = usePlanCanEdit();
 
   if (!scenario) return <aside className="planning-sidebar w-[420px] h-full bg-surface-container-low flex flex-col z-[55] border-r border-outline-variant/40">
     <div className="p-7 border-b border-outline-variant/35">
@@ -385,7 +379,7 @@ export function PlanningSidebar() {
             <dl className="space-y-3 text-sm"><div className="flex justify-between gap-4"><dt className="text-on-surface/55">Mapped actions</dt><dd className="font-bold">{scenario.objects.length}</dd></div><div className="flex justify-between gap-4"><dt className="text-on-surface/55">Resource quantity</dt><dd className="font-bold">{resourceTotal}</dd></div><div className="flex justify-between gap-4"><dt className="text-on-surface/55">Draft version</dt><dd className="font-bold">{scenario.draftVersion}</dd></div><div className="flex justify-between gap-4"><dt className="text-on-surface/55">Last saved</dt><dd className="font-bold">{planning.temporary ? 'Not saved' : format(new Date(scenario.updatedAt), 'MMM d, HH:mm')}</dd></div></dl>
           </section>
 
-          <details className="border-t border-outline-variant/35 pt-3"><summary className="min-h-12 cursor-pointer text-sm font-bold py-3">Import and export</summary><div className="grid grid-cols-2 gap-2"><button onClick={() => download(`${scenario.name.replace(/\W+/g, '-')}.cnplan`, new Blob([exportScenario(scenario, templates)], { type: 'application/json' }))} className="h-12 bg-surface-container-lowest border border-outline-variant/40 rounded-xl text-xs font-bold flex items-center justify-center gap-2"><Download size={16} /> Plan file</button><button onClick={() => importInput.current?.click()} className="h-12 bg-surface-container-lowest border border-outline-variant/40 rounded-xl text-xs font-bold flex items-center justify-center gap-2"><Import size={16} /> Import plan</button><button onClick={() => exportMap(scenario, 'png').catch(error => { console.warn('Map PNG export failed', error); planning.setMessage('Map PNG export failed. Try again.'); })} className="h-12 bg-surface-container-lowest border border-outline-variant/40 rounded-xl text-xs font-bold flex items-center justify-center gap-2"><FileImage size={16} /> Map PNG</button><button onClick={() => exportMap(scenario, 'pdf').catch(error => { console.warn('Briefing PDF export failed', error); planning.setMessage('Briefing PDF export failed. Try again.'); })} className="h-12 bg-surface-container-lowest border border-outline-variant/40 rounded-xl text-xs font-bold flex items-center justify-center gap-2"><FileText size={16} /> Briefing PDF</button></div>
+          <details className="border-t border-outline-variant/35 pt-3"><summary className="min-h-12 cursor-pointer text-sm font-bold py-3">Import and export</summary><div className="grid grid-cols-2 gap-2"><button onClick={() => downloadBlob(new Blob([exportScenario(scenario, templates)], { type: 'application/json' }), `${scenario.name.replace(/\W+/g, '-')}.cnplan`)} className="h-12 bg-surface-container-lowest border border-outline-variant/40 rounded-xl text-xs font-bold flex items-center justify-center gap-2"><Download size={16} /> Plan file</button><button onClick={() => importInput.current?.click()} className="h-12 bg-surface-container-lowest border border-outline-variant/40 rounded-xl text-xs font-bold flex items-center justify-center gap-2"><Import size={16} /> Import plan</button><button onClick={() => exportMap(scenario, 'png').catch(error => { console.warn('Map PNG export failed', error); planning.setMessage('Map PNG export failed. Try again.'); })} className="h-12 bg-surface-container-lowest border border-outline-variant/40 rounded-xl text-xs font-bold flex items-center justify-center gap-2"><FileImage size={16} /> Map PNG</button><button onClick={() => exportMap(scenario, 'pdf').catch(error => { console.warn('Briefing PDF export failed', error); planning.setMessage('Briefing PDF export failed. Try again.'); })} className="h-12 bg-surface-container-lowest border border-outline-variant/40 rounded-xl text-xs font-bold flex items-center justify-center gap-2"><FileText size={16} /> Briefing PDF</button></div>
             <input ref={importInput} type="file" accept=".cnplan,application/json" hidden onChange={async event => { const file = event.target.files?.[0]; if (!file) return; try { if (!province) throw new Error('Province boundary is still loading'); const imported = importPlanningFile(await file.text(), province); planning.load(imported.scenario, true); setSidebarTab('brief'); if (operational.isMapAuthorized) { await Promise.all(imported.templates.map(template => PlanningAPI.saveTemplate(template))); setTemplates(await PlanningAPI.templates(true)); } else setTemplates(current => [...new Map([...current, ...imported.templates].map(template => [template.id, template])).values()]); planning.setMessage(`Imported as a new draft${imported.templates.length ? ` with ${imported.templates.length} template${imported.templates.length === 1 ? '' : 's'}` : ''}`); } catch (error) { planning.setMessage(error instanceof Error ? error.message : 'The plan file is not valid'); } event.target.value = ''; }} />
           </details>
 
@@ -408,11 +402,10 @@ export function PlanningSidebar() {
 
 export function PlanningOverlay() {
   const planning = usePlanningStore(useShallow(state => ({ history: state.history, dirty: state.dirty, temporary: state.temporary, lockAcquired: state.lockAcquired, sessionId: state.sessionId, tool: state.tool, style: state.style, symbolKey: state.symbolKey, smoothing: state.smoothing, eraserSize: state.eraserSize, undo: state.undo, redo: state.redo, setTool: state.setTool, setStyle: state.setStyle, setSmoothing: state.setSmoothing, setEraserSize: state.setEraserSize, setSymbolKey: state.setSymbolKey })));
-  const authorized = useStore(state => state.isMapAuthorized);
   const [drawMenuOpen, setDrawMenuOpen] = useState(false);
   const online = useOnlineStatus();
   const scenario = planning.history?.present;
-  const canEdit = authorized && (planning.temporary || planning.lockAcquired || !online);
+  const canEdit = usePlanCanEdit();
   const canUndo = Boolean(scenario && canApplyPlanningHistory(scenario, planning.history?.past.at(-1)));
   const canRedo = Boolean(scenario && canApplyPlanningHistory(scenario, planning.history?.future[0]));
 

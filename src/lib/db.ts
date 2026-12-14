@@ -1,3 +1,4 @@
+import type { CenterType } from './centerTypes';
 import Dexie, { Table } from 'dexie';
 import type { PlanningRevision, PlanningScenario, PlanningTemplate } from './planning';
 
@@ -25,7 +26,7 @@ export interface Hazard {
 export interface EvacuationCenter {
   id: string;
   name: string;
-  type: 'school' | 'barangay_hall' | 'church' | 'covered_court' | 'other';
+  type: CenterType;
   capacity: number;
   municipality: string;
   barangay: string;

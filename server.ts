@@ -12,6 +12,7 @@ import { all, createDatabase, execute, one, type Database } from "./src/server/d
 
 import { HAZARD_TYPES, LEGACY_TYPES, ROAD_STATUS, canonicalLocation, municipalities, EXPOSURE_LAYERS, FLOOD_COLORS } from './src/lib/reference';
 import { PLANNING_SYMBOLS } from './src/lib/planning';
+import { CENTER_TYPE_IDS } from './src/lib/centerTypes';
 
 export { createDatabase } from "./src/server/database";
 
@@ -60,7 +61,7 @@ const headcount = z.number().int().nonnegative().max(1_000_000);
 const evacuationCenterSchema = z.object({
   id: z.string().uuid(),
   name: z.string().trim().min(1).max(120),
-  type: z.enum(['school', 'barangay_hall', 'church', 'covered_court', 'other']),
+  type: z.enum(CENTER_TYPE_IDS),
   capacity: z.number().int().positive().max(1_000_000),
   municipality: z.string().trim().max(120).optional(),
   barangay: z.string().trim().max(500).optional(),
