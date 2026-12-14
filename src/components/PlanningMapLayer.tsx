@@ -19,6 +19,7 @@ import {
 import { getPlanningSymbolIcon } from '../lib/planningIcons';
 import { usePlanningStore } from '../lib/planningStore';
 import { useStore } from '../lib/store';
+import { useOnlineStatus } from '../lib/useOnlineStatus';
 
 const ERASER_PIXELS = { small: 12, medium: 24, large: 40 } as const;
 const SYMBOL_PIXELS = { small: 28, medium: 36, large: 46 } as const;
@@ -216,7 +217,8 @@ export function PlanningMapLayer() {
   const eraserCursorRef = useRef<L.CircleMarker | null>(null);
   const [province, setProvince] = useState<ProvinceGeoJSON | null>(null);
   const scenario = planning.history?.present;
-  const canEdit = authorized && (planning.temporary || planning.lockAcquired || !navigator.onLine);
+  const online = useOnlineStatus();
+  const canEdit = authorized && (planning.temporary || planning.lockAcquired || !online);
 
   useEffect(() => {
     fetch(provinceBoundaryUrl).then(response => response.json()).then(setProvince).catch(() => planning.setMessage('Province boundary could not be loaded'));

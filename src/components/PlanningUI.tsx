@@ -1,6 +1,7 @@
 import { ReferenceControls } from './ReferenceControls';
 import { SymbolOptions } from './SymbolOptions';
 import { askConfirm, askText } from './ConfirmDialog';
+import { useOnlineStatus } from '../lib/useOnlineStatus';
 import { useEffect, useRef, useState } from 'react';
 import {
   Archive,
@@ -191,6 +192,7 @@ export function PlanningSidebar() {
   const [templates, setTemplates] = useState<PlanningTemplate[]>([]);
   const [province, setProvince] = useState<ProvinceGeoJSON | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
+  const online = useOnlineStatus();
   const scenario = planning.history?.present;
   const filteredSymbols = PLANNING_SYMBOLS.filter(symbol => {
     const matchesSearch = `${symbol.label} ${symbol.category}`.toLowerCase().includes(symbolQuery.toLowerCase());
@@ -231,7 +233,7 @@ export function PlanningSidebar() {
   };
 
   const updateMetadata = (change: Partial<PlanningScenario>) => planning.edit(current => ({ ...current, ...change }));
-  const canEdit = operational.isMapAuthorized && (planning.temporary || planning.lockAcquired || !navigator.onLine);
+  const canEdit = operational.isMapAuthorized && (planning.temporary || planning.lockAcquired || !online);
 
   if (!scenario) return <aside className="planning-sidebar w-[420px] h-full bg-surface-container-low flex flex-col z-[55] border-r border-outline-variant/40">
     <div className="p-7 border-b border-outline-variant/35">
@@ -271,11 +273,11 @@ export function PlanningSidebar() {
     { label: 'Classification', tab: 'brief' as const, complete: Boolean(scenario.classification) },
   ];
   const SelectedSymbolIcon = getPlanningSymbolIcon(planning.symbolKey);
-  const canPublish = !planning.temporary && canEdit && navigator.onLine && !planning.dirty && validation.errors.length === 0;
+  const canPublish = !planning.temporary && canEdit && online && !planning.dirty && validation.errors.length === 0;
   const publishBlockers = [
     ...(!operational.isMapAuthorized ? ['Enter the operations PIN to edit this plan'] : []),
-    ...(operational.isMapAuthorized && !planning.temporary && !planning.lockAcquired && navigator.onLine ? ['Acquire the editing lock before publishing'] : []),
-    ...(!navigator.onLine ? ['Reconnect before publishing'] : []),
+    ...(operational.isMapAuthorized && !planning.temporary && !planning.lockAcquired && online ? ['Acquire the editing lock before publishing'] : []),
+    ...(!online ? ['Reconnect before publishing'] : []),
     ...(planning.dirty ? ['Save the latest changes before publishing'] : []),
     ...validation.errors,
   ];
@@ -415,8 +417,9 @@ export function PlanningOverlay() {
   const planning = usePlanningStore();
   const authorized = useStore(state => state.isMapAuthorized);
   const [drawMenuOpen, setDrawMenuOpen] = useState(false);
+  const online = useOnlineStatus();
   const scenario = planning.history?.present;
-  const canEdit = authorized && (planning.temporary || planning.lockAcquired || !navigator.onLine);
+  const canEdit = authorized && (planning.temporary || planning.lockAcquired || !online);
   const canUndo = Boolean(scenario && canApplyPlanningHistory(scenario, planning.history?.past.at(-1)));
   const canRedo = Boolean(scenario && canApplyPlanningHistory(scenario, planning.history?.future[0]));
 
@@ -453,16 +456,16 @@ export function PlanningOverlay() {
   }, [scenario?.id, planning.temporary, planning.lockAcquired]);
 
   useEffect(() => {
-    if (!scenario || !planning.dirty || !planning.lockAcquired || !navigator.onLine) return;
+    if (!scenario || !planning.dirty || !planning.lockAcquired || !online) return;
     const timer = setTimeout(() => PlanningAPI.preview(scenario, planning.sessionId).catch(() => planning.setLockAcquired(false)), 500);
     return () => clearTimeout(timer);
-  }, [scenario, planning.dirty, planning.lockAcquired, planning.sessionId]);
+  }, [scenario, planning.dirty, planning.lockAcquired, planning.sessionId, online]);
 
   useEffect(() => {
-    if (!scenario || !planning.lockAcquired || !navigator.onLine) return;
+    if (!scenario || !planning.lockAcquired || !online) return;
     const timer = setInterval(() => PlanningAPI.acquireLock(scenario.id, planning.sessionId).catch(() => planning.setLockAcquired(false)), 5 * 60 * 1000);
     return () => clearInterval(timer);
-  }, [scenario?.id, planning.lockAcquired, planning.sessionId]);
+  }, [scenario?.id, planning.lockAcquired, planning.sessionId, online]);
 
   if (!scenario) return null;
 

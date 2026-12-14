@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { PlanningOverlay, PlanningSidebar } from './PlanningUI';
 import { createPlanningScenario, DEFAULT_PLANNING_STYLE, exportScenario, importScenario, PLANNING_SYMBOLS } from '../lib/planning';
@@ -151,4 +151,28 @@ describe('Planning UI', () => {
     expect(screen.getByRole('button', { name: 'Publish plan' })).toBeDisabled();
     expect(screen.getByText('Save the latest changes before publishing')).toBeInTheDocument();
   });
+
+  it('updates publishing blockers as soon as the connection drops and returns', async () => {
+    const user = userEvent.setup();
+    const scenario = createPlanningScenario('District 2 evacuation');
+    usePlanningStore.getState().load(scenario);
+    usePlanningStore.getState().setLockAcquired(true);
+    render(<PlanningSidebar />);
+    await user.click(await screen.findByRole('tab', { name: '3 Review' }));
+    expect(screen.queryByText('Reconnect before publishing')).not.toBeInTheDocument();
+    try {
+      act(() => {
+        Object.defineProperty(navigator, 'onLine', { value: false, configurable: true, writable: true });
+        window.dispatchEvent(new Event('offline'));
+      });
+      expect(screen.getByText('Reconnect before publishing')).toBeInTheDocument();
+    } finally {
+      act(() => {
+        Object.defineProperty(navigator, 'onLine', { value: true, configurable: true, writable: true });
+        window.dispatchEvent(new Event('online'));
+      });
+    }
+    expect(screen.queryByText('Reconnect before publishing')).not.toBeInTheDocument();
+  });
 });
+

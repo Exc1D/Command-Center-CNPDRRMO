@@ -3,6 +3,7 @@ import { useStore } from "./lib/store";
 import { EvacuationCenterAPI, HazardAPI } from "./lib/api";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Dialog } from "./components/Dialog";
+import { ConnectionStatus } from "./components/ConnectionStatus";
 import { ConfirmHost, askConfirm } from "./components/ConfirmDialog";
 import Sidebar from "./components/Sidebar";
 import DangerMap from "./components/Map";
@@ -116,6 +117,7 @@ export default function App() {
           </div>
         </div>
         <div className="header-actions flex items-center gap-3">
+          <ConnectionStatus />
           {!planning.isPlanningMode && <button
             onClick={() => setAnalyticsOpen(!isAnalyticsOpen)}
             aria-label="View Analytics"
