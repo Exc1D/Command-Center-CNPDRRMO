@@ -103,6 +103,15 @@ describe('production API', () => {
     expect(stale.body.current.severity).toBe('Severe');
   });
 
+  it('lets polling clients revalidate the record lists with ETags', async () => {
+    for (const path of ['/api/hazards', '/api/evacuation-centers']) {
+      const first = await client.get(path);
+      expect(first.headers['cache-control']).toBe('no-cache');
+      expect(first.headers.etag).toBeTruthy();
+      expect((await client.get(path).set('If-None-Match', first.headers.etag)).status).toBe(304);
+    }
+  });
+
   it('rate-limits repeated PIN guesses', async () => {
     for (let attempt = 0; attempt < 5; attempt += 1) expect((await client.post('/api/verify-pin').set('X-Forwarded-For', '203.0.113.1').send({ pin: '0000' })).status).toBe(401);
     expect((await client.post('/api/verify-pin').set('X-Forwarded-For', '203.0.113.1').send({ pin: '0000' })).status).toBe(429);

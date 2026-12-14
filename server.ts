@@ -228,6 +228,10 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
   for (const [base, table, label] of [['/api/hazards', 'hazards', 'Hazard'], ['/api/evacuation-centers', 'evacuation_centers', 'Evacuation center']]) {
     const noun = label.toLowerCase();
     app.get(base, route(`fetch ${noun}s`, async (_req, res) => {
+      // Every open screen polls this every 15 s. Express's default ETag already answers an unchanged list with
+      // 304; no-cache makes browsers revalidate each time instead of guessing a freshness lifetime.
+      // ponytail: a ?since= delta needs updated_at and tombstone columns; add it if the lists grow large.
+      res.setHeader('Cache-Control', 'no-cache');
       res.json(await all(db, `SELECT * FROM ${table}`));
     }));
     app.delete(`${base}/:id`, route(`delete ${noun}`, async (req, res) => {
