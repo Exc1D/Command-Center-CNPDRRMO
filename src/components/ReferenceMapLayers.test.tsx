@@ -27,3 +27,20 @@ it('shows transport and other facilities together and keeps legend interactions 
   expect(view.container.querySelectorAll('.incident-icon')).toHaveLength(0);
   view.unmount();
 });
+
+it('offers Retry only after a layer fails to load', async () => {
+  let fail=true;
+  vi.stubGlobal('fetch',vi.fn().mockImplementation(async()=>fail?{ok:false,json:async()=>({})}:{ok:true,json:async()=>({type:'FeatureCollection',features:[]})}));
+  useStore.setState({...useStore.getInitialState(),elementLayers:['rivers','population']});
+  usePlanningStore.setState({...usePlanningStore.getInitialState(),isPlanningMode:false});
+  const view=render(<MapContainer center={[14,123]} zoom={10}><ReferenceMapLayers/></MapContainer>);
+  // The population hint asks the operator to unlock; it is not a failure.
+  expect(screen.getByText(/Population: unlock operations/)).toBeInTheDocument();
+  await waitFor(()=>expect(screen.getByText('Could not load Rivers')).toBeInTheDocument());
+  expect(screen.getAllByRole('button',{name:'Retry'})).toHaveLength(1);
+  fail=false;
+  fireEvent.click(screen.getByRole('button',{name:'Retry'}));
+  await waitFor(()=>expect(screen.queryByText('Could not load Rivers')).not.toBeInTheDocument());
+  expect(screen.queryByRole('button',{name:'Retry'})).not.toBeInTheDocument();
+  view.unmount();
+});

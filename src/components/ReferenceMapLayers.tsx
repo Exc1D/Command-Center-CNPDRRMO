@@ -33,8 +33,11 @@ function ReferenceLayer({id}:{id:string}) {
   // On the interactive map, hazard zones and population dots let clicks through so the barangay is selected.
   const passClicks=(id in SUSCEPTIBILITY_KEY || id==='population') && !usePlanningStore(s=>s.isPlanningMode);
   const [status,setStatus]=useState('');
+  // Retry is offered only after a failed load, not for loading or zoom/unlock hints.
+  const [failed,setFailed]=useState(false);
   const [retry,setRetry]=useState(0);
   useEffect(()=>{
+    setFailed(false);
     if(id==='population' && (!isMapAuthorized || !selectedMunicipality)) {
       setStatus('Population: unlock operations and select a municipality.'); return;
     }
@@ -104,7 +107,7 @@ function ReferenceLayer({id}:{id:string}) {
         }
         draw();
       } catch(error) {
-        if(!controller.signal.aborted) setStatus(error instanceof Error?error.message:'Could not load layer');
+        if(!controller.signal.aborted) {setStatus(error instanceof Error?error.message:'Could not load layer');setFailed(true);}
       }
     }
     void load();
@@ -112,7 +115,7 @@ function ReferenceLayer({id}:{id:string}) {
     if(id==='facilities') map.on('zoomend',draw);
     return ()=>{disposed=true;controller.abort();map.off('moveend',draw);map.off('zoomend',draw);group.remove();renderer.remove();};
   },[id,map,activeSusceptibilityFilters,selectedMunicipality,isMapAuthorized,retry,passClicks]);
-  return status?<div role="status" className="bg-white/95 text-slate-800 rounded-xl px-3 py-2 text-xs shadow max-w-xs">{status} <button className="underline min-h-8" onClick={()=>setRetry(n=>n+1)}>Retry</button></div>:null;
+  return status?<div role="status" className="bg-white/95 text-slate-800 rounded-xl px-3 py-2 text-xs shadow max-w-xs">{status}{failed && <> <button className="underline min-h-11 px-1" onClick={()=>setRetry(n=>n+1)}>Retry</button></>}</div>:null;
 }
 export function ReferenceMapLayers() {
   const {referenceLayers,elementLayers}=useStore();
