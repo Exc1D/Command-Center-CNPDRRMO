@@ -42,11 +42,6 @@ vi.mock('lucide-react', () => ({
   Delete: () => <span data-testid="icon-delete">Delete</span>,
 }));
 
-// Mock uuid
-vi.mock('uuid', () => ({
-  v4: () => 'mock-uuid-1234',
-}));
-
 // Mock detectLocationFromGeometry - return a resolved promise
 const mockDetectLocation = vi.fn().mockResolvedValue({
   municipality: 'Daet',

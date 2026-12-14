@@ -5,7 +5,8 @@ import { useState, useEffect, useEffectEvent } from 'react';
 import { useStore } from '../lib/store';
 import { useShallow } from 'zustand/react/shallow';
 import { HazardAPI } from '../lib/api';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
+import type { Hazard } from '../lib/db';
 import { Edit3, X, AlertTriangle, ShieldAlert, Check, Delete } from 'lucide-react';
 import { formatDate } from '../lib/utils';
 import { Dialog } from './Dialog';
@@ -18,13 +19,15 @@ export function DropTagModal() {
 }
 
 export function PopUpCard() {
-  const { selectedHazard, setSelectedHazard, setHazards, openEditModal, isMapAuthorized } = useStore(useShallow(state => ({ selectedHazard: state.selectedHazard, setSelectedHazard: state.setSelectedHazard, setHazards: state.setHazards, openEditModal: state.openEditModal, isMapAuthorized: state.isMapAuthorized })));
+  const selectedHazard = useStore(state => state.selectedHazard);
+  // AnimatePresence keeps the closing card on screen for its exit animation.
+  return <AnimatePresence>{selectedHazard && <HazardCard key={selectedHazard.id} selectedHazard={selectedHazard} />}</AnimatePresence>;
+}
+
+function HazardCard({ selectedHazard }: { selectedHazard: Hazard }) {
+  const { setSelectedHazard, setHazards, openEditModal, isMapAuthorized } = useStore(useShallow(state => ({ setSelectedHazard: state.setSelectedHazard, setHazards: state.setHazards, openEditModal: state.openEditModal, isMapAuthorized: state.isMapAuthorized })));
   const [deleteError, setDeleteError] = useState('');
   const [deleting, setDeleting] = useState(false);
-  const selectedId = selectedHazard?.id;
-  useEffect(() => { setDeleteError(''); }, [selectedId]);
-
-  if (!selectedHazard) return null;
 
   // Editing is already unlocked here and the server checks the session on DELETE, so a confirmation is enough.
   const deleteReport = async () => {
@@ -50,7 +53,6 @@ export function PopUpCard() {
 
   return (
     <motion.div 
-      key={selectedHazard.id}
       initial={{ opacity: 0, y: 24, scale: 0.94 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: 24, scale: 0.94 }}

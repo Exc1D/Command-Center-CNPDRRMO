@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { useStore } from '../lib/store';
 import { useShallow } from 'zustand/react/shallow';
 import { X, Users, MapPin } from 'lucide-react';
@@ -69,13 +69,16 @@ function OccupancyEditor({ center }: { center: EvacuationCenter }) {
 }
 
 export function EvacuationCenterCard() {
-  const { selectedEvacuationCenter, setSelectedEvacuationCenter, isMapAuthorized, setEvacuationCenters } = useStore(useShallow(state => ({ selectedEvacuationCenter: state.selectedEvacuationCenter, setSelectedEvacuationCenter: state.setSelectedEvacuationCenter, isMapAuthorized: state.isMapAuthorized, setEvacuationCenters: state.setEvacuationCenters })));
+  const selectedEvacuationCenter = useStore(state => state.selectedEvacuationCenter);
+  // AnimatePresence keeps the closing card on screen for its exit animation.
+  return <AnimatePresence>{selectedEvacuationCenter && <CenterCard key={selectedEvacuationCenter.id} selectedEvacuationCenter={selectedEvacuationCenter} />}</AnimatePresence>;
+}
 
-  if (!selectedEvacuationCenter) return null;
+function CenterCard({ selectedEvacuationCenter }: { selectedEvacuationCenter: EvacuationCenter }) {
+  const { setSelectedEvacuationCenter, isMapAuthorized, setEvacuationCenters } = useStore(useShallow(state => ({ setSelectedEvacuationCenter: state.setSelectedEvacuationCenter, isMapAuthorized: state.isMapAuthorized, setEvacuationCenters: state.setEvacuationCenters })));
 
   return (
     <motion.div
-      key={selectedEvacuationCenter.id}
       initial={{ opacity: 0, y: 24, scale: 0.94 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: 24, scale: 0.94 }}

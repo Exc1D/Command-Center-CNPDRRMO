@@ -28,10 +28,6 @@ vi.mock('lucide-react', () => ({
   MapPin: () => <span data-testid="icon-mappin">MapPin</span>,
 }));
 
-vi.mock('uuid', () => ({
-  v4: () => 'mock-uuid-5678',
-}));
-
 vi.mock('../lib/utils', () => ({
   detectLocationFromGeometry: () => Promise.resolve({
     municipality: 'Daet',

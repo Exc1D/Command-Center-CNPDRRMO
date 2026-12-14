@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { MapContainer, TileLayer, useMap, GeoJSON, FeatureGroup } from 'react-leaflet';
 import L from 'leaflet';
+import markerIcon from 'leaflet/dist/images/marker-icon.png';
+import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
+import markerShadow from 'leaflet/dist/images/marker-shadow.png';
 import '@geoman-io/leaflet-geoman-free';
 import { useStore } from '../lib/store';
 import { EvacuationCenterAPI } from '../lib/api';
@@ -12,13 +15,9 @@ import { LocationPicker, LocationCard } from './LocationPicker';
 import { hazardDefinition, filterMapRecords, ROAD_STATUS } from '../lib/reference';
 import { centerOccupancyTone, getCentroid } from '../lib/utils';
 
-// Fix Leaflet icon issue
+// Leaflet's default marker (Geoman's marker tool draws with it) is bundled, so it also shows offline.
 delete (L.Icon.Default.prototype as any)._getIconUrl;
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
-  iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
-  shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
-});
+L.Icon.Default.mergeOptions({ iconRetinaUrl: markerIcon2x, iconUrl: markerIcon, shadowUrl: markerShadow });
 
 const GEOMAN_TRANSLATIONS = {
   tooltips: { placeMarker: 'Click the map to add an incident or resource pin' },
