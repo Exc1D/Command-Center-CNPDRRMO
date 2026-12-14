@@ -285,3 +285,17 @@ it('colors evacuation centers by declared status, flagging open centers near cap
   expect(utils.centerOccupancyTone({ status: 'open', personsNow: 100, capacity: 100 }).label).toBe('At capacity');
   expect(utils.centerOccupancyTone({ status: 'closed', personsNow: 100, capacity: 100 }).label).toBe('Closed');
 });
+
+it('downloads each reference file once for every caller and retries after a failure', async () => {
+  vi.resetModules();
+  const fresh = await import('../lib/utils');
+  let fail = true;
+  global.fetch = vi.fn(async () => fail ? { ok: false, status: 503, json: async () => ({}) } : { ok: true, json: async () => ({ features: [] }) }) as any;
+  await expect(fresh.loadMunicipalBoundaries()).rejects.toThrow('503');
+  fail = false;
+  const [a, b] = await Promise.all([fresh.loadMunicipalBoundaries(), fresh.loadMunicipalBoundaries()]);
+  expect(a).toBe(b);
+  await fresh.detectLocationFromGeometry({ type: 'Point', coordinates: [122.95, 14.11] });
+  const urls = (global.fetch as any).mock.calls.map(([url]: [string]) => url);
+  expect(urls.filter((url: string) => url === '/reference/boundaries.geojson')).toHaveLength(2); // the failed try and one success
+});

@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { useMap } from 'react-leaflet';
 import L from 'leaflet';
 import '@geoman-io/leaflet-geoman-free';
-import provinceBoundaryUrl from '../../Municipal Boundary.geojson?url';
 import {
   circleInsideProvince,
   erasePlanningObjects,
@@ -13,12 +12,12 @@ import {
   PLANNING_SYMBOLS,
   smoothStroke,
   type PlanningObject,
-  type ProvinceGeoJSON,
 } from '../lib/planning';
 import { getPlanningSymbolIcon } from '../lib/planningIcons';
 import { usePlanningStore } from '../lib/planningStore';
 import { useShallow } from 'zustand/react/shallow';
 import { usePlanCanEdit } from '../lib/usePlanCanEdit';
+import { useProvinceBoundary } from '../lib/provinceBoundary';
 
 const ERASER_PIXELS = { small: 12, medium: 24, large: 40 } as const;
 const SYMBOL_PIXELS = { small: 28, medium: 36, large: 46 } as const;
@@ -225,13 +224,9 @@ export function PlanningMapLayer() {
   const objectLayersRef = useRef(new Map<string, L.Layer>());
   const temporaryRef = useRef<L.Polyline | null>(null);
   const eraserCursorRef = useRef<L.CircleMarker | null>(null);
-  const [province, setProvince] = useState<ProvinceGeoJSON | null>(null);
+  const province = useProvinceBoundary();
   const scenario = history?.present;
   const canEdit = usePlanCanEdit();
-
-  useEffect(() => {
-    fetch(provinceBoundaryUrl).then(response => response.json()).then(setProvince).catch(() => planningActions().setMessage('Province boundary could not be loaded'));
-  }, []);
 
   useEffect(() => {
     const group = L.layerGroup().addTo(map);

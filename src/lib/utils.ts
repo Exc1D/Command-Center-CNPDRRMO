@@ -111,20 +111,12 @@ interface BarangayBoundaries {
 // Barangay outlines (PSA/NAMRIA via OCHA HDX); the map's location picker draws the same file.
 export const loadBarangayBoundaries = () => loadJsonOnce<BarangayBoundaries>('/reference/barangay_boundaries.geojson');
 
-// ponytail: municipal polygons are loaded once per page; a failed load is retried next time.
-let municipalBoundaries: Promise<{ features: Array<{ geometry: ProvinceGeometry; properties: { ADM3_EN: string } }> }> | null = null;
+interface MunicipalBoundaries { features: Array<{ geometry: ProvinceGeometry; properties: { ADM3_EN: string } }> }
+// Municipal outlines; the map's location picker draws the same file.
+export const loadMunicipalBoundaries = () => loadJsonOnce<MunicipalBoundaries>('/reference/boundaries.geojson');
 
 async function municipalityAt(point: [number, number]): Promise<string | null> {
-  municipalBoundaries ??= fetch('/reference/boundaries.geojson')
-    .then(response => {
-      if (!response.ok) throw new Error(`Failed to load municipal boundaries: ${response.status}`);
-      return response.json();
-    })
-    .catch(error => {
-      municipalBoundaries = null;
-      throw error;
-    });
-  const { features } = await municipalBoundaries;
+  const { features } = await loadMunicipalBoundaries();
   const match = features.find(feature =>
     ['Polygon', 'MultiPolygon'].includes(feature.geometry?.type) && pointInsideProvince(point, { features: [feature] }));
   // NAMRIA labels the capital "Daet (Capital)"; the barangay list calls it "Daet".

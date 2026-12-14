@@ -23,7 +23,7 @@ describe('Planning UI', () => {
     usePlanningStore.getState().newBoard();
     usePlanningStore.setState({ symbolKey: 'evacuation-center' });
     useStore.setState({ isMapAuthorized: true });
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ json: async () => ({ type: 'FeatureCollection', features: [] }) }));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ type: 'FeatureCollection', features: [] }) }));
   });
 
   afterEach(() => vi.unstubAllGlobals());

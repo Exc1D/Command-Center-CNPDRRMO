@@ -6,6 +6,7 @@ import { useStore } from '../lib/store';
 import { MAP_CONFIG } from '../lib/constants';
 import { barangaysFor, municipalityCenter, municipalityFromBoundary, nearestBarangay, REFERENCE_LAYERS, SUSCEPTIBILITY_KEY } from '../lib/reference';
 import { pointInGeometry } from '../lib/geo';
+import { loadBarangayBoundaries, loadMunicipalBoundaries } from '../lib/utils';
 import profiles from '../lib/barangayProfiles.json';
 
 type Shape = { name: string; bounds: L.LatLngBounds; geometry: any };
@@ -21,11 +22,11 @@ export function LocationPicker({ interactive = true }: { interactive?: boolean }
   const [barangayShapes, setBarangayShapes] = useState<(Shape & { municipality: string })[]>([]);
 
   useEffect(() => {
-    fetch('/reference/boundaries.geojson').then(r => r.json()).then(data => setShapes(data.features.map((f: any) => ({
+    loadMunicipalBoundaries().then(data => setShapes(data.features.map((f: any) => ({
       name: municipalityFromBoundary(f.properties.ADM3_EN), bounds: L.geoJSON(f).getBounds(), geometry: f.geometry,
     })).filter((s: Shape) => s.name))).catch(() => {});
     // Barangay outlines: PSA/NAMRIA via OCHA HDX (CC BY-IGO, credit required). See scripts/extract-barangay-boundaries.py.
-    fetch('/reference/barangay_boundaries.geojson').then(r => r.json()).then(data => setBarangayShapes(data.features.map((f: any) => ({
+    loadBarangayBoundaries().then(data => setBarangayShapes(data.features.map((f: any) => ({
       ...f.properties, bounds: L.geoJSON(f).getBounds(), geometry: f.geometry,
     })))).catch(() => {});
   }, []);

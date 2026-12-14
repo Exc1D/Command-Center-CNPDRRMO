@@ -5,6 +5,7 @@ import { askConfirm, askText } from './ConfirmDialog';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 import { usePlanCanEdit } from '../lib/usePlanCanEdit';
 import { downloadBlob } from '../lib/download';
+import { useProvinceBoundary } from '../lib/provinceBoundary';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   Archive,
@@ -47,13 +48,11 @@ import {
   type PlanningLayer,
   type PlanningScenario,
   type PlanningTemplate,
-  type ProvinceGeoJSON,
 } from '../lib/planning';
 import { canApplyPlanningHistory, usePlanningStore, type PlanningTool } from '../lib/planningStore';
 import { useStore } from '../lib/store';
 import { useShallow } from 'zustand/react/shallow';
 import { getPlanningSymbolIcon } from '../lib/planningIcons';
-import provinceBoundaryUrl from '../../Municipal Boundary.geojson?url';
 
 const TOOL_BUTTONS: Array<{ tool: PlanningTool; label: string; shortcut: string; icon: typeof MousePointer2 }> = [
   { tool: 'select', label: 'Select', shortcut: 'V', icon: MousePointer2 },
@@ -175,7 +174,7 @@ export function PlanningSidebar() {
   const [loadingPlans, setLoadingPlans] = useState(true);
   const [publishing, setPublishing] = useState(false);
   const [templates, setTemplates] = useState<PlanningTemplate[]>([]);
-  const [province, setProvince] = useState<ProvinceGeoJSON | null>(null);
+  const province = useProvinceBoundary();
   const importInput = useRef<HTMLInputElement>(null);
   const online = useOnlineStatus();
   const isMapAuthorized = operational.isMapAuthorized;
@@ -189,7 +188,6 @@ export function PlanningSidebar() {
     const { setMessage } = planningActions();
     refreshScenarios().catch(() => setMessage('Saved plans could not be loaded')).finally(() => setLoadingPlans(false));
     PlanningAPI.templates(isMapAuthorized).then(setTemplates).catch(() => setMessage('Shared templates could not be loaded'));
-    fetch(provinceBoundaryUrl).then(response => response.json()).then(setProvince).catch(() => setMessage('Province boundary could not be loaded'));
   }, [isMapAuthorized]);
 
   const scenarios = planning.scenarios.filter(item => {

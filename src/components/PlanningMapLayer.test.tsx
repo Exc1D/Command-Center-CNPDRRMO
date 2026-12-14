@@ -9,7 +9,7 @@ import { useStore } from '../lib/store';
 afterEach(() => vi.unstubAllGlobals());
 
 it('allows point placement above references only during editable placement, then restores map interaction', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ json: async () => ({ features: [{ geometry: { type: 'Polygon', coordinates: [[[122, 13], [124, 13], [124, 15], [122, 15], [122, 13]]] } }] }) }));
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ features: [{ geometry: { type: 'Polygon', coordinates: [[[122, 13], [124, 13], [124, 15], [122, 15], [122, 13]]] } }] }) }));
   useStore.setState({ isMapAuthorized: true });
   usePlanningStore.getState().newBoard();
   let map: L.Map;
