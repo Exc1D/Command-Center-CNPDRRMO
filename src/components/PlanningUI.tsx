@@ -3,7 +3,7 @@ import { SymbolOptions } from './SymbolOptions';
 import { PlanningProperties } from './PlanningProperties';
 import { askConfirm, askText } from './ConfirmDialog';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   Archive,
   BoxSelect,
@@ -49,6 +49,7 @@ import {
 } from '../lib/planning';
 import { canApplyPlanningHistory, usePlanningStore, type PlanningTool } from '../lib/planningStore';
 import { useStore } from '../lib/store';
+import { useShallow } from 'zustand/react/shallow';
 import { getPlanningSymbolIcon } from '../lib/planningIcons';
 import provinceBoundaryUrl from '../../Municipal Boundary.geojson?url';
 
@@ -83,6 +84,9 @@ function localDateTime(iso?: string) {
   if (Number.isNaN(date.getTime())) return '';
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
+
+// Store actions never change identity; effects call them through the store instead of listing them as dependencies.
+const planningActions = () => usePlanningStore.getState();
 
 const confirmDiscard = () => askConfirm({ title: 'Discard unsaved changes?', message: 'The edits you have not saved will be lost.', confirmLabel: 'Discard changes', cancelLabel: 'Keep editing', tone: 'danger' });
 
@@ -167,8 +171,8 @@ async function exportMap(scenario: PlanningScenario, type: 'png' | 'pdf') {
 }
 
 export function PlanningSidebar() {
-  const planning = usePlanningStore();
-  const operational = useStore();
+  const planning = usePlanningStore(useShallow(state => ({ history: state.history, dirty: state.dirty, lockAcquired: state.lockAcquired, message: state.message, scenarios: state.scenarios, sessionId: state.sessionId, style: state.style, symbolKey: state.symbolKey, symbolSize: state.symbolSize, temporary: state.temporary, tool: state.tool, edit: state.edit, load: state.load, newBoard: state.newBoard, setLockAcquired: state.setLockAcquired, setMessage: state.setMessage, setStyle: state.setStyle, setSymbolKey: state.setSymbolKey, setSymbolSize: state.setSymbolSize })));
+  const operational = useStore(useShallow(state => ({ isMapAuthorized: state.isMapAuthorized, openPinModal: state.openPinModal, applyPlanningMapState: state.applyPlanningMapState })));
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<'draft' | 'published' | 'archived'>('draft');
   const [symbolQuery, setSymbolQuery] = useState('');
@@ -180,6 +184,7 @@ export function PlanningSidebar() {
   const [province, setProvince] = useState<ProvinceGeoJSON | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
   const online = useOnlineStatus();
+  const isMapAuthorized = operational.isMapAuthorized;
   const scenario = planning.history?.present;
   const filteredSymbols = PLANNING_SYMBOLS.filter(symbol => {
     const matchesSearch = `${symbol.label} ${symbol.category}`.toLowerCase().includes(symbolQuery.toLowerCase());
@@ -187,10 +192,11 @@ export function PlanningSidebar() {
   });
 
   useEffect(() => {
-    refreshScenarios().catch(() => planning.setMessage('Saved plans could not be loaded')).finally(() => setLoadingPlans(false));
-    PlanningAPI.templates(operational.isMapAuthorized).then(setTemplates).catch(() => planning.setMessage('Shared templates could not be loaded'));
-    fetch(provinceBoundaryUrl).then(response => response.json()).then(setProvince).catch(() => planning.setMessage('Province boundary could not be loaded'));
-  }, [operational.isMapAuthorized]);
+    const { setMessage } = planningActions();
+    refreshScenarios().catch(() => setMessage('Saved plans could not be loaded')).finally(() => setLoadingPlans(false));
+    PlanningAPI.templates(isMapAuthorized).then(setTemplates).catch(() => setMessage('Shared templates could not be loaded'));
+    fetch(provinceBoundaryUrl).then(response => response.json()).then(setProvince).catch(() => setMessage('Province boundary could not be loaded'));
+  }, [isMapAuthorized]);
 
   const scenarios = planning.scenarios.filter(item => {
     const matchesQuery = item.name.toLowerCase().includes(query.toLowerCase());
@@ -401,7 +407,7 @@ export function PlanningSidebar() {
 }
 
 export function PlanningOverlay() {
-  const planning = usePlanningStore();
+  const planning = usePlanningStore(useShallow(state => ({ history: state.history, dirty: state.dirty, temporary: state.temporary, lockAcquired: state.lockAcquired, sessionId: state.sessionId, tool: state.tool, style: state.style, symbolKey: state.symbolKey, smoothing: state.smoothing, eraserSize: state.eraserSize, undo: state.undo, redo: state.redo, setTool: state.setTool, setStyle: state.setStyle, setSmoothing: state.setSmoothing, setEraserSize: state.setEraserSize, setSymbolKey: state.setSymbolKey })));
   const authorized = useStore(state => state.isMapAuthorized);
   const [drawMenuOpen, setDrawMenuOpen] = useState(false);
   const online = useOnlineStatus();
@@ -420,39 +426,45 @@ export function PlanningOverlay() {
     return () => window.removeEventListener('beforeunload', beforeUnload);
   }, []);
 
+  // Shortcuts read the latest edit rights through an effect event, so the listener is attached once.
+  const onShortcut = useEffectEvent((event: KeyboardEvent) => {
+    const { redo, undo, setTool, removeObjects, selectedIds } = planningActions();
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') { event.preventDefault(); if (canEdit) saveCurrentPlanningScenario(); return; }
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); if (canEdit && (event.shiftKey ? canRedo : canUndo)) { if (event.shiftKey) redo(); else undo(); } return; }
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable="true"]'))) return;
+    if (event.key === 'Escape') setTool('select');
+    const tool = TOOL_BUTTONS.find(item => item.shortcut.toLowerCase() === event.key.toLowerCase())?.tool;
+    if (tool && (canEdit || tool === 'pan' || tool === 'select')) setTool(tool);
+    if (canEdit && (event.key === 'Delete' || event.key === 'Backspace')) removeObjects(selectedIds);
+  });
   useEffect(() => {
-    const keydown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') { event.preventDefault(); if (canEdit) saveCurrentPlanningScenario(); return; }
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); if (canEdit && (event.shiftKey ? canRedo : canUndo)) { if (event.shiftKey) planning.redo(); else planning.undo(); } return; }
-      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable="true"]'))) return;
-      if (event.key === 'Escape') planning.setTool('select');
-      const tool = TOOL_BUTTONS.find(item => item.shortcut.toLowerCase() === event.key.toLowerCase())?.tool;
-      if (tool && (canEdit || tool === 'pan' || tool === 'select')) planning.setTool(tool);
-      if (canEdit && (event.key === 'Delete' || event.key === 'Backspace')) planning.removeObjects(planning.selectedIds);
-    };
+    const keydown = (event: KeyboardEvent) => onShortcut(event);
     window.addEventListener('keydown', keydown);
     return () => window.removeEventListener('keydown', keydown);
-  }, [planning]);
+  }, []);
+
+  const scenarioId = scenario?.id;
+  const { temporary, lockAcquired, dirty, sessionId } = planning;
 
   useEffect(() => {
-    if (!scenario || planning.temporary || planning.lockAcquired) return;
-    return PlanningAPI.subscribe(scenario.id, event => {
-      if (['snapshot', 'preview', 'saved'].includes(event.type)) planning.showPreview(JSON.parse(event.data));
-      if (event.type === 'deleted') planning.newBoard();
+    if (!scenarioId || temporary || lockAcquired) return;
+    return PlanningAPI.subscribe(scenarioId, event => {
+      if (['snapshot', 'preview', 'saved'].includes(event.type)) planningActions().showPreview(JSON.parse(event.data));
+      if (event.type === 'deleted') planningActions().newBoard();
     });
-  }, [scenario?.id, planning.temporary, planning.lockAcquired]);
+  }, [scenarioId, temporary, lockAcquired]);
 
   useEffect(() => {
-    if (!scenario || !planning.dirty || !planning.lockAcquired || !online) return;
-    const timer = setTimeout(() => PlanningAPI.preview(scenario, planning.sessionId).catch(() => planning.setLockAcquired(false)), 500);
+    if (!scenario || !dirty || !lockAcquired || !online) return;
+    const timer = setTimeout(() => PlanningAPI.preview(scenario, sessionId).catch(() => planningActions().setLockAcquired(false)), 500);
     return () => clearTimeout(timer);
-  }, [scenario, planning.dirty, planning.lockAcquired, planning.sessionId, online]);
+  }, [scenario, dirty, lockAcquired, sessionId, online]);
 
   useEffect(() => {
-    if (!scenario || !planning.lockAcquired || !online) return;
-    const timer = setInterval(() => PlanningAPI.acquireLock(scenario.id, planning.sessionId).catch(() => planning.setLockAcquired(false)), 5 * 60 * 1000);
+    if (!scenarioId || !lockAcquired || !online) return;
+    const timer = setInterval(() => PlanningAPI.acquireLock(scenarioId, sessionId).catch(() => planningActions().setLockAcquired(false)), 5 * 60 * 1000);
     return () => clearInterval(timer);
-  }, [scenario?.id, planning.lockAcquired, planning.sessionId, online]);
+  }, [scenarioId, lockAcquired, sessionId, online]);
 
   if (!scenario) return null;
 

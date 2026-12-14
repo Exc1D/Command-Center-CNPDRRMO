@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { X, Share, AlertTriangle, CheckCircle2, HelpCircle } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { useStore } from '../lib/store';
+import { useShallow } from 'zustand/react/shallow';
 import { hazardDefinition, municipalities, canonicalLocation, REFERENCE_LAYERS, HAZARD_TYPES } from '../lib/reference';
 import { MAP_CONFIG } from '../lib/constants';
 import { PopulationExposure } from './PopulationExposure';
@@ -68,7 +69,7 @@ function SeverityBar({counts,total,max}:{counts:number[];total:number;max:number
 }
 
 export function AnalyticsPanel() {
-  const s=useStore();
+  const s=useStore(useShallow(state=>({ activeFilters: state.activeFilters, evacuationCenters: state.evacuationCenters, filteredHazards: state.filteredHazards, flyTo: state.flyTo, hazards: state.hazards, incidentsVisible: state.incidentsVisible, isAnalyticsOpen: state.isAnalyticsOpen, referenceLayers: state.referenceLayers, selectedBarangay: state.selectedBarangay, selectedMunicipality: state.selectedMunicipality, setAnalyticsOpen: state.setAnalyticsOpen, setLocationFilter: state.setLocationFilter, setSelectedHazard: state.setSelectedHazard })));
   const [showAllPlaces,setShowAllPlaces]=useState(false);
   const [exporting,setExporting]=useState(false);
   const [error,setError]=useState('');

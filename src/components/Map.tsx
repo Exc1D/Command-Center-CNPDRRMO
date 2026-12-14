@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { MapContainer, TileLayer, useMap, GeoJSON, FeatureGroup } from 'react-leaflet';
 import L from 'leaflet';
 import '@geoman-io/leaflet-geoman-free';
@@ -236,79 +236,94 @@ function EvacuationCenterMarkersHandler() {
   return null;
 }
 
+function hazardStyle(hazard: any) {
+  if (hazard.type === 'road') return { color: ROAD_STATUS[hazard.severity] ?? '#475569', weight: 6, opacity: 0.95, dashArray: hazard.severity === 'Not passable' ? '10 6' : undefined };
+  const typeDef = hazardDefinition(hazard.type);
+  const baseColor = typeDef?.color || 'var(--color-primary)';
+
+  let opacity = 0.25;
+  let weight = 2;
+
+  switch (hazard.severity) {
+    case 'Minor':
+      opacity = 0.15;
+      weight = 1;
+      break;
+    case 'Moderate':
+      opacity = 0.35;
+      weight = 2;
+      break;
+    case 'Severe':
+      opacity = 0.6;
+      weight = 3;
+      break;
+    case 'Critical':
+      opacity = 0.85;
+      weight = 4;
+      break;
+  }
+
+  return {
+    color: baseColor,
+    weight: weight,
+    opacity: 0.9,
+    fillColor: baseColor,
+    fillOpacity: opacity
+  };
+}
+
+function bindHazardEvents(feature: any, layer: L.Layer) {
+  layer.on({
+    mouseover: (e) => {
+      const target = e.target;
+      if (target instanceof L.Path) target.setStyle({
+        fillOpacity: 0.5,
+        weight: 4
+      });
+    },
+    mouseout: (e) => {
+      const target = e.target;
+      if (target instanceof L.Path) target.setStyle({
+        ...hazardStyle(feature.properties.fullData)
+      });
+    },
+    click: (e) => {
+      L.DomEvent.stopPropagation(e as any);
+      const properties = feature.properties;
+      useStore.getState().setSelectedHazard(properties.fullData);
+    }
+  });
+}
+
 export default function DangerMap() {
   const baseMap = useStore(state => state.baseMap) || 'street';
   const filteredHazards = useStore(state => state.filteredHazards);
   const hazards = useStore(state => state.hazards);
   const municipality = useStore(state => state.selectedMunicipality);
   const barangay = useStore(state => state.selectedBarangay);
-  const resourcePins = filterMapRecords(hazards, ['resource', 'road'], municipality, barangay);
-  const setSelectedHazard = useStore(state => state.setSelectedHazard);
   const incidentsVisible = useStore(state => state.incidentsVisible);
   const isPlanningMode = usePlanningStore(state => state.isPlanningMode);
+  // Rebuilt only when the records or filters change, not on every map move or store update.
+  // ponytail: the key is the whole record because react-leaflet's GeoJSON ignores new data, and an offline
+  // edit keeps its version number, so an id+version key would leave the old shape on the map.
+  const hazardLayers = useMemo(() => {
+    if (!incidentsVisible) return null;
+    const resourcePins = filterMapRecords(hazards, ['resource', 'road'], municipality, barangay);
+    return [...filteredHazards, ...resourcePins].filter(hazard => getCentroid(hazard.geometry)).map(hazard => (
+      <GeoJSON
+        key={JSON.stringify(hazard)}
+        pmIgnore={true}
+        pointToLayer={(_feature,latlng)=>L.marker(latlng,{title:hazard.title || hazardDefinition(hazard.type)?.label || 'Resource pin',alt:hazard.title || (hazard.type==='resource'?'Resource pin':'Incident'),icon:incidentIcon(hazard.type,hazard.symbolKey,hazard.type==='road'?ROAD_STATUS[hazard.severity]:undefined),pmIgnore:true})}
+        data={{ type: 'Feature', properties: { fullData: hazard }, geometry: hazard.geometry } as any}
+        style={() => hazardStyle(hazard)}
+        onEachFeature={bindHazardEvents}
+      />
+    ));
+  }, [filteredHazards, hazards, municipality, barangay, incidentsVisible]);
   const mapUrls = {
     street: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
     topo: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
     satellite: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-  };
-
-  const getStyle = (hazard: any) => {
-    if (hazard.type === 'road') return { color: ROAD_STATUS[hazard.severity] ?? '#475569', weight: 6, opacity: 0.95, dashArray: hazard.severity === 'Not passable' ? '10 6' : undefined };
-    const typeDef = hazardDefinition(hazard.type);
-    const baseColor = typeDef?.color || 'var(--color-primary)';
-    
-    let opacity = 0.25;
-    let weight = 2;
-    
-    switch (hazard.severity) {
-      case 'Minor':
-        opacity = 0.15;
-        weight = 1;
-        break;
-      case 'Moderate':
-        opacity = 0.35;
-        weight = 2;
-        break;
-      case 'Severe':
-        opacity = 0.6;
-        weight = 3;
-        break;
-      case 'Critical':
-        opacity = 0.85;
-        weight = 4;
-        break;
-    }
-
-    return {
-      color: baseColor,
-      weight: weight,
-      opacity: 0.9,
-      fillColor: baseColor,
-      fillOpacity: opacity
-    };
-  };
-
-  const onEachFeature = (feature: any, layer: L.Layer) => {
-    layer.on({
-      mouseover: (e) => {
-        const target = e.target;
-        if (target instanceof L.Path) target.setStyle({
-          fillOpacity: 0.5,
-          weight: 4
-        });
-      },
-      mouseout: (e) => {
-        const target = e.target;
-        if (target instanceof L.Path) target.setStyle({
-          ...getStyle(feature.properties.fullData)
-        });
-      },
-      click: (e) => {
-        L.DomEvent.stopPropagation(e as any);
-        const properties = feature.properties;
-        setSelectedHazard(properties.fullData);
-      }
-    });
   };
 
   return (
@@ -336,23 +351,7 @@ export default function DangerMap() {
         <LocationPicker interactive={!isPlanningMode} />
 
         <FeatureGroup>
-          {incidentsVisible && [...filteredHazards, ...resourcePins].filter(hazard => getCentroid(hazard.geometry)).map(hazard => {
-            const geojson = {
-              type: "Feature",
-              properties: { fullData: hazard },
-              geometry: hazard.geometry
-            };
-            return (
-              <GeoJSON
-                key={JSON.stringify(hazard)}
-                pmIgnore={true}
-                pointToLayer={(_feature,latlng)=>L.marker(latlng,{title:hazard.title || hazardDefinition(hazard.type)?.label || 'Resource pin',alt:hazard.title || (hazard.type==='resource'?'Resource pin':'Incident'),icon:incidentIcon(hazard.type,hazard.symbolKey,hazard.type==='road'?ROAD_STATUS[hazard.severity]:undefined),pmIgnore:true})}
-                data={geojson as any}
-                style={() => getStyle(hazard)}
-                onEachFeature={onEachFeature}
-              />
-            );
-          })}
+          {hazardLayers}
         </FeatureGroup>
       </MapContainer>
       {!isPlanningMode && <LocationCard />}

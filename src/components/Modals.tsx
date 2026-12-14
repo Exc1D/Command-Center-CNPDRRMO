@@ -3,6 +3,7 @@ import { hazardDefinition, ROAD_STATUS } from '../lib/reference';
 import { PLANNING_SYMBOLS } from '../lib/planning';
 import { useState, useEffect, useEffectEvent } from 'react';
 import { useStore } from '../lib/store';
+import { useShallow } from 'zustand/react/shallow';
 import { HazardAPI } from '../lib/api';
 import { motion } from 'framer-motion';
 import { Edit3, X, AlertTriangle, ShieldAlert, Check, Delete } from 'lucide-react';
@@ -11,12 +12,12 @@ import { Dialog } from './Dialog';
 import { askConfirm } from './ConfirmDialog';
 
 export function DropTagModal() {
-  const {isDropTagModalOpen,dropTagTempGeometry,closeDropTagModal}=useStore();
+  const {isDropTagModalOpen,dropTagTempGeometry,closeDropTagModal}=useStore(useShallow(state=>({ isDropTagModalOpen: state.isDropTagModalOpen, dropTagTempGeometry: state.dropTagTempGeometry, closeDropTagModal: state.closeDropTagModal })));
   return isDropTagModalOpen ? <IncidentForm geometry={dropTagTempGeometry} onClose={closeDropTagModal}/> : null;
 }
 
 export function PopUpCard() {
-  const { selectedHazard, setSelectedHazard, setHazards, openEditModal, isMapAuthorized } = useStore();
+  const { selectedHazard, setSelectedHazard, setHazards, openEditModal, isMapAuthorized } = useStore(useShallow(state => ({ selectedHazard: state.selectedHazard, setSelectedHazard: state.setSelectedHazard, setHazards: state.setHazards, openEditModal: state.openEditModal, isMapAuthorized: state.isMapAuthorized })));
   const [deleteError, setDeleteError] = useState('');
   const [deleting, setDeleting] = useState(false);
   const selectedId = selectedHazard?.id;
@@ -147,7 +148,7 @@ export function PopUpCard() {
 }
 
 export function PinModal() {
-  const { isPinModalOpen, closePinModal, setMapAuthorized } = useStore();
+  const { isPinModalOpen, closePinModal, setMapAuthorized } = useStore(useShallow(state => ({ isPinModalOpen: state.isPinModalOpen, closePinModal: state.closePinModal, setMapAuthorized: state.setMapAuthorized })));
   const [pin, setPin] = useState('');
   const [error, setError] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useStore } from "./lib/store";
+import { useShallow } from "zustand/react/shallow";
 import { EvacuationCenterAPI, HazardAPI } from "./lib/api";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Dialog } from "./components/Dialog";
@@ -21,21 +22,22 @@ import { ChevronDown, ChevronUp, CircleHelp, LockKeyhole, PanelLeftClose, PanelL
 const AnalyticsPanel = lazy(() => import('./components/AnalyticsPanel').then(module => ({ default: module.AnalyticsPanel })));
 
 export default function App() {
-  const {
-    setHazards,
-    setEvacuationCenters,
-    setMapAuthorized,
-    isMapAuthorized,
-    isAnalyticsOpen,
-    setAnalyticsOpen,
-    syncState,
-    clearSyncError,
-  } = useStore();
+  // Selectors keep App (and the map under it) from re-rendering on every store change: polls, flyTo, planning edits.
+  const { setHazards, setEvacuationCenters, setMapAuthorized, isMapAuthorized, isAnalyticsOpen, setAnalyticsOpen, lastSyncError, clearSyncError } = useStore(useShallow(state => ({
+    setHazards: state.setHazards,
+    setEvacuationCenters: state.setEvacuationCenters,
+    setMapAuthorized: state.setMapAuthorized,
+    isMapAuthorized: state.isMapAuthorized,
+    isAnalyticsOpen: state.isAnalyticsOpen,
+    setAnalyticsOpen: state.setAnalyticsOpen,
+    lastSyncError: state.syncState.lastSyncError,
+    clearSyncError: state.clearSyncError,
+  })));
   // Phones open on the map; the layers panel would otherwise cover most of it.
   const [sidebarOpen,setSidebarOpen] = useState(() => window.matchMedia?.('(min-width: 768px)').matches ?? true);
-  const planning = usePlanningStore();
+  const isPlanningMode = usePlanningStore(state => state.isPlanningMode);
   const [guideOpen, setGuideOpen] = useState(() => !readFlag(GUIDE_SEEN_KEY));
-  useEffect(() => { document.title = planning.isPlanningMode ? 'Response Planning CNPDRRMO' : 'Interactive Map CNPDRRMO'; }, [planning.isPlanningMode]);
+  useEffect(() => { document.title = isPlanningMode ? 'Response Planning CNPDRRMO' : 'Interactive Map CNPDRRMO'; }, [isPlanningMode]);
 
   useEffect(() => {
     fetch('/api/session').then(response => response.json()).then(data => setMapAuthorized(data.valid === true)).catch(() => {});
@@ -71,12 +73,12 @@ export default function App() {
   }, [isMapAuthorized, setEvacuationCenters, setHazards]);
 
   return (
-    <div data-mode={planning.isPlanningMode ? "planning" : "monitor"} className="app-shell w-full h-screen bg-surface text-on-surface font-sans overflow-hidden flex flex-col relative">
+    <div data-mode={isPlanningMode ? "planning" : "monitor"} className="app-shell w-full h-screen bg-surface text-on-surface font-sans overflow-hidden flex flex-col relative">
       {/* Sync Error Banner */}
-      {syncState.lastSyncError && (
+      {lastSyncError && (
         <div role="alert" className="absolute top-20 left-1/2 -translate-x-1/2 z-[1000] bg-white/90 backdrop-blur-xl text-on-error-container px-5 py-3 rounded-2xl shadow-panel flex items-center gap-4 min-w-[300px]">
           <span className="flex-1 text-sm font-medium">
-            {syncState.lastSyncError}
+            {lastSyncError}
           </span>
           <button
             onClick={clearSyncError}
@@ -109,7 +111,7 @@ export default function App() {
           </div>
           <div className="min-w-0">
             <h1 className="text-[17px] font-display font-semibold tracking-tight text-on-surface leading-tight">
-              {planning.isPlanningMode ? "Response Planning" : "Interactive Map"}
+              {isPlanningMode ? "Response Planning" : "Interactive Map"}
             </h1>
             <p className="text-xs text-on-surface/55 truncate">
               Camarines Norte Provincial DRRMO
@@ -118,7 +120,7 @@ export default function App() {
         </div>
         <div className="header-actions flex items-center gap-3">
           <ConnectionStatus />
-          {!planning.isPlanningMode && <button
+          {!isPlanningMode && <button
             onClick={() => setAnalyticsOpen(!isAnalyticsOpen)}
             aria-label="View Analytics"
             aria-pressed={isAnalyticsOpen}
@@ -128,10 +130,10 @@ export default function App() {
           </button>}
           {/* Review: Planning is its own page (/planning), apart from the interactive map. */}
           <a
-            href={planning.isPlanningMode ? '/' : '/planning'}
+            href={isPlanningMode ? '/' : '/planning'}
             onClick={event => {
-              if (!planning.isPlanningMode || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; // new tab/window: this page stays, so keep its lock and unsaved-changes guard.
-              if (!planning.dirty) { releasePlanningLock(); return; } // the link navigates on its own
+              if (!isPlanningMode || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; // new tab/window: this page stays, so keep its lock and unsaved-changes guard.
+              if (!usePlanningStore.getState().dirty) { releasePlanningLock(); return; } // the link navigates on its own
               const href = event.currentTarget.href;
               event.preventDefault();
               void askConfirm({ title: 'Discard unsaved planning changes?', message: 'Your latest plan edits have not been saved.', confirmLabel: 'Discard changes', cancelLabel: 'Keep editing', tone: 'danger' }).then(discard => {
@@ -142,7 +144,7 @@ export default function App() {
             }}
             className="nav-text-button inline-flex items-center"
           >
-            {planning.isPlanningMode ? 'Interactive map' : 'Planning'}
+            {isPlanningMode ? 'Interactive map' : 'Planning'}
           </a>
           {/* Help sits apart from the main navigation, in the top-right corner where people expect it. */}
           <button onClick={() => setGuideOpen(true)} aria-label="How to use this app" title="How to use this app" className="nav-text-button inline-flex items-center gap-1.5">
@@ -152,10 +154,10 @@ export default function App() {
       </header>
 
       <main className="flex-1 min-h-0 flex overflow-hidden">
-        <div className="sidebar-rail" data-open={sidebarOpen} data-planning={planning.isPlanningMode}>
+        <div className="sidebar-rail" data-open={sidebarOpen} data-planning={isPlanningMode}>
           <div id="map-sidebar" className="sidebar-panel" aria-hidden={!sidebarOpen} inert={!sidebarOpen}>
             <ErrorBoundary fallback={<div className="h-full flex items-center justify-center bg-surface-container text-tertiary">Sidebar failed</div>}>
-              {planning.isPlanningMode ? <PlanningSidebar /> : <Sidebar />}
+              {isPlanningMode ? <PlanningSidebar /> : <Sidebar />}
             </ErrorBoundary>
           </div>
           <button
@@ -179,8 +181,8 @@ export default function App() {
           >
           <DangerMap />
           </ErrorBoundary>
-          {!planning.isPlanningMode && <MonitorSummary />}
-          {!planning.isPlanningMode && !isMapAuthorized && (
+          {!isPlanningMode && <MonitorSummary />}
+          {!isPlanningMode && !isMapAuthorized && (
             <button onClick={() => useStore.getState().openPinModal('unlock')} className="summary-chip absolute bottom-12 sm:bottom-6 left-1/2 -translate-x-1/2 z-[450] flex items-center gap-2 whitespace-nowrap">
               <LockKeyhole size={16} aria-hidden="true" /> Unlock editing to add reports
             </button>
@@ -195,7 +197,7 @@ export default function App() {
           >
           {isAnalyticsOpen && <Suspense fallback={null}><AnalyticsPanel /></Suspense>}
           </ErrorBoundary>
-          {planning.isPlanningMode && <PlanningOverlay />}
+          {isPlanningMode && <PlanningOverlay />}
         </section>
       </main>
 

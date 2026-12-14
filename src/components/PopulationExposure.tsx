@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useStore } from '../lib/store';
+import { useShallow } from 'zustand/react/shallow';
 import { canonicalLocation, EXPOSURE_LAYERS, FLOOD_COLORS, REFERENCE_LAYERS } from '../lib/reference';
 import type { ExposureCounts, LayerExposureResult } from '../server/layerExposure';
 
 const populationText=(counts:ExposureCounts)=>counts.matchedRecords>0 && counts.matchedRecords===counts.missingPopulationRecords?'Unknown':counts.populationSum.toLocaleString();
 export function PopulationExposure() {
-  const s=useStore();
+  const s=useStore(useShallow(state=>({ activeSusceptibilityFilters: state.activeSusceptibilityFilters, isMapAuthorized: state.isMapAuthorized, openPinModal: state.openPinModal, referenceLayers: state.referenceLayers, selectedBarangay: state.selectedBarangay, selectedMunicipality: state.selectedMunicipality, setLocationFilter: state.setLocationFilter, toggleReferenceLayer: state.toggleReferenceLayer, toggleSusceptibilityFilter: state.toggleSusceptibilityFilter })));
   const [result,setResult]=useState<{key:string;data:LayerExposureResult}|null>(null);
   const [error,setError]=useState('');
   const [retry,setRetry]=useState(0);

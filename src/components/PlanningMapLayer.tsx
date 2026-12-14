@@ -18,6 +18,7 @@ import {
 import { getPlanningSymbolIcon } from '../lib/planningIcons';
 import { usePlanningStore } from '../lib/planningStore';
 import { useStore } from '../lib/store';
+import { useShallow } from 'zustand/react/shallow';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 
 const ERASER_PIXELS = { small: 12, medium: 24, large: 40 } as const;
@@ -206,27 +207,42 @@ function renderObject(
   return layer;
 }
 
+// Store actions never change identity; effects call them through the store instead of listing them as dependencies.
+const planningActions = () => usePlanningStore.getState();
+
 export function PlanningMapLayer() {
   const map = useMap();
-  const planning = usePlanningStore();
+  const { history, selectedIds, tool, style, smoothing, eraserSize, symbolKey, symbolSize, temporary, lockAcquired } = usePlanningStore(useShallow(state => ({
+    history: state.history,
+    selectedIds: state.selectedIds,
+    tool: state.tool,
+    style: state.style,
+    smoothing: state.smoothing,
+    eraserSize: state.eraserSize,
+    symbolKey: state.symbolKey,
+    symbolSize: state.symbolSize,
+    temporary: state.temporary,
+    lockAcquired: state.lockAcquired,
+  })));
   const authorized = useStore(state => state.isMapAuthorized);
   const groupRef = useRef<L.LayerGroup | null>(null);
   const objectLayersRef = useRef(new Map<string, L.Layer>());
   const temporaryRef = useRef<L.Polyline | null>(null);
   const eraserCursorRef = useRef<L.CircleMarker | null>(null);
   const [province, setProvince] = useState<ProvinceGeoJSON | null>(null);
-  const scenario = planning.history?.present;
+  const scenario = history?.present;
   const online = useOnlineStatus();
-  const canEdit = authorized && (planning.temporary || planning.lockAcquired || !online);
+  const canEdit = authorized && (temporary || lockAcquired || !online);
 
   useEffect(() => {
-    fetch(provinceBoundaryUrl).then(response => response.json()).then(setProvince).catch(() => planning.setMessage('Province boundary could not be loaded'));
+    fetch(provinceBoundaryUrl).then(response => response.json()).then(setProvince).catch(() => planningActions().setMessage('Province boundary could not be loaded'));
   }, []);
 
   useEffect(() => {
     const group = L.layerGroup().addTo(map);
+    const objectLayers = objectLayersRef.current;
     groupRef.current = group;
-    return () => { group.remove(); groupRef.current = null; objectLayersRef.current.clear(); };
+    return () => { group.remove(); groupRef.current = null; objectLayers.clear(); };
   }, [map]);
 
   useEffect(() => {
@@ -234,7 +250,7 @@ export function PlanningMapLayer() {
     if (!group || !scenario) return;
     group.clearLayers();
     objectLayersRef.current.clear();
-    const selected = new Set(planning.selectedIds);
+    const selected = new Set(selectedIds);
     const order = { drawings: 0, symbols: 1, labels: 2 };
     scenario.objects
       .filter(object => scenario.layers[object.layer].visible)
@@ -242,58 +258,63 @@ export function PlanningMapLayer() {
       .sort((a, b) => order[a.layer] - order[b.layer] || a.order - b.order)
       .forEach(object => {
         const layer = renderObject(object, group, {
-          editable: canEdit && !scenario.layers[object.layer].locked && planning.tool === 'select',
+          editable: canEdit && !scenario.layers[object.layer].locked && tool === 'select',
           selected: selected.has(object.id),
           onSelect: event => {
             L.DomEvent.stopPropagation(event);
             const shift = (event.originalEvent as MouseEvent).shiftKey;
-            planning.select(shift ? [...new Set([...planning.selectedIds, object.id])] : [object.id]);
+            planningActions().select(shift ? [...new Set([...selectedIds, object.id])] : [object.id]);
           },
           onChange: change => {
-            if (!province) { planning.setMessage('Province boundary is still loading'); return false; }
+            if (!province) { planningActions().setMessage('Province boundary is still loading'); return false; }
             const nextCoordinates = change.coordinates ?? object.coordinates;
             const shapeInside = object.kind === 'circle'
               ? circleInsideProvince(nextCoordinates[0], change.radiusMeters ?? object.radiusMeters ?? 50, province)
               : pathInsideProvince(nextCoordinates, province);
             const inside = shapeInside && (!change.labelPosition || pathInsideProvince([change.labelPosition], province));
-            if (!inside) { planning.setMessage('Planning objects must remain inside Camarines Norte'); return false; }
-            planning.updateObject(object.id, change);
+            if (!inside) { planningActions().setMessage('Planning objects must remain inside Camarines Norte'); return false; }
+            planningActions().updateObject(object.id, change);
             return true;
           },
           onAction: canEdit && !scenario.layers[object.layer].locked ? action => {
-            if (action === 'duplicate') return planning.addObject({ ...structuredClone(object), id: crypto.randomUUID(), order: scenario.objects.length });
-            if (action === 'lock') return planning.updateObject(object.id, { locked: !object.locked });
-            if (action === 'delete') return planning.removeObjects([object.id]);
+            if (action === 'duplicate') return planningActions().addObject({ ...structuredClone(object), id: crypto.randomUUID(), order: scenario.objects.length });
+            if (action === 'lock') return planningActions().updateObject(object.id, { locked: !object.locked });
+            if (action === 'delete') return planningActions().removeObjects([object.id]);
             const orders = scenario.objects.map(item => item.order);
-            planning.updateObject(object.id, { order: action === 'front' ? Math.max(...orders) + 1 : Math.min(...orders) - 1 });
+            planningActions().updateObject(object.id, { order: action === 'front' ? Math.max(...orders) + 1 : Math.min(...orders) - 1 });
           } : undefined,
         });
         objectLayersRef.current.set(object.id, layer);
       });
-  }, [map, scenario, planning.selectedIds, planning.tool, canEdit, province]);
+  }, [map, scenario, selectedIds, tool, canEdit, province]);
 
+  const hasScenario = Boolean(scenario);
+  const drawingsLocked = Boolean(scenario?.layers.drawings.locked);
   useEffect(() => {
-    if (!scenario || !canEdit || !province || (planning.tool !== 'box-select' && scenario.layers.drawings.locked)) return;
+    if (!hasScenario || !canEdit || !province || (tool !== 'box-select' && drawingsLocked)) return;
     map.pm.disableDraw();
-    const toolMap: Partial<Record<typeof planning.tool, string>> = { 'box-select': 'Rectangle', line: 'Line', polygon: 'Polygon', rectangle: 'Rectangle', circle: 'Circle' };
-    const geomanTool = toolMap[planning.tool];
+    const toolMap: Partial<Record<typeof tool, string>> = { 'box-select': 'Rectangle', line: 'Line', polygon: 'Polygon', rectangle: 'Rectangle', circle: 'Circle' };
+    const geomanTool = toolMap[tool];
     if (geomanTool) {
       map.pm.enableDraw(geomanTool as any, {
         pathOptions: {
-          color: planning.style.color,
-          weight: planning.style.width,
-          fillColor: planning.style.color,
-          fillOpacity: planning.style.fillOpacity,
-          dashArray: dashArray({ style: planning.style } as PlanningObject),
+          color: style.color,
+          weight: style.width,
+          fillColor: style.color,
+          fillOpacity: style.fillOpacity,
+          dashArray: dashArray({ style: style } as PlanningObject),
         },
       });
     }
     const created = (event: any) => {
       map.removeLayer(event.layer);
-      if (planning.tool === 'box-select') {
+      // Read the plan as it is now; this effect does not re-run on every edit.
+      const scenario = planningActions().history?.present;
+      if (!scenario) return;
+      if (tool === 'box-select') {
         const bounds = event.layer.getBounds() as L.LatLngBounds;
-        planning.select(scenario.objects.filter(object => object.coordinates.some(([lng, lat]) => bounds.contains([lat, lng]))).map(object => object.id));
-        planning.setTool('select');
+        planningActions().select(scenario.objects.filter(object => object.coordinates.some(([lng, lat]) => bounds.contains([lat, lng]))).map(object => object.id));
+        planningActions().setTool('select');
         return;
       }
       let nextCoordinates: [number, number][];
@@ -305,23 +326,23 @@ export function PlanningMapLayer() {
       } else nextCoordinates = coordinates(event.layer);
       const inside = radiusMeters === undefined ? pathInsideProvince(nextCoordinates, province) : circleInsideProvince(nextCoordinates[0], radiusMeters, province);
       if (!inside) {
-        planning.setMessage('Finish the drawing inside Camarines Norte');
+        planningActions().setMessage('Finish the drawing inside Camarines Norte');
         return;
       }
-      const kind = planning.tool === 'line' ? 'line' : planning.tool;
+      const kind = tool === 'line' ? 'line' : tool;
       if (!['line', 'polygon', 'rectangle', 'circle'].includes(kind)) return;
-      planning.addObject({
+      planningActions().addObject({
         id: crypto.randomUUID(),
         kind: kind as PlanningObject['kind'],
         layer: 'drawings',
         coordinates: nextCoordinates,
         radiusMeters,
         arrows: kind === 'line' ? 'end' : undefined,
-        style: { ...planning.style },
+        style: { ...style },
         locked: false,
         order: scenario.objects.length,
       });
-      planning.setTool('select');
+      planningActions().setTool('select');
     };
     const started = (event: any) => {
       const workingLayer = event.workingLayer as L.Polyline | L.Circle;
@@ -331,7 +352,7 @@ export function PlanningMapLayer() {
           const center = workingLayer.getLatLng();
           object = { kind: 'circle', coordinates: [[center.lng, center.lat]], radiusMeters: workingLayer.getRadius() };
         } else {
-          object = { kind: planning.tool === 'line' ? 'line' : planning.tool as PlanningObject['kind'], coordinates: coordinates(workingLayer) };
+          object = { kind: tool === 'line' ? 'line' : tool as PlanningObject['kind'], coordinates: coordinates(workingLayer) };
         }
         if (object.coordinates.length >= 2 || object.kind === 'circle') workingLayer.bindTooltip(formatMeasurement(object), { permanent: true, direction: 'top', className: 'planning-measurement' }).openTooltip();
       };
@@ -340,13 +361,13 @@ export function PlanningMapLayer() {
     map.on('pm:create', created);
     map.on('pm:drawstart', started);
     return () => { map.off('pm:create', created); map.off('pm:drawstart', started); map.pm.disableDraw(); };
-  }, [map, planning.tool, planning.style, canEdit, scenario?.objects.length, province]);
+  }, [map, tool, style, canEdit, hasScenario, drawingsLocked, province]);
 
   useEffect(() => {
-    const blocked = planning.tool === 'freehand'
+    const blocked = tool === 'freehand'
       ? scenario?.layers.drawings.locked
       : scenario && Object.values(scenario.layers).every(layer => layer.locked);
-    if (!scenario || !canEdit || !province || blocked || !['freehand', 'eraser'].includes(planning.tool)) {
+    if (!scenario || !canEdit || !province || blocked || !['freehand', 'eraser'].includes(tool)) {
       map.dragging.enable();
       temporaryRef.current?.remove();
       eraserCursorRef.current?.remove();
@@ -396,7 +417,7 @@ export function PlanningMapLayer() {
       );
       const segments = screenPath.length === 1 ? [[screenPath[0], screenPath[0]]] : screenPath.slice(1).map((end, index) => [screenPath[index], end]);
       const inside = (point: L.Point) => point.x >= bounds.left && point.x <= bounds.right && point.y >= bounds.top && point.y <= bounds.bottom;
-      return segments.some(([start, end]) => inside(start) || inside(end) || corners.some((corner, index) => segmentDistance(start, end, corner, corners[(index + 1) % corners.length]) <= ERASER_PIXELS[planning.eraserSize]));
+      return segments.some(([start, end]) => inside(start) || inside(end) || corners.some((corner, index) => segmentDistance(start, end, corner, corners[(index + 1) % corners.length]) <= ERASER_PIXELS[eraserSize]));
     };
     const clearTargets = () => objectLayersRef.current.forEach(layer => layerElement(layer)?.classList.remove('planning-eraser-target', 'planning-eraser-target--locked'));
     const highlightTargets = (path: [number, number][]) => scenario.objects.forEach(object => {
@@ -425,25 +446,25 @@ export function PlanningMapLayer() {
       drawingPointer = event.pointerId;
       container.setPointerCapture?.(event.pointerId);
       points = [toCoordinate(event)];
-      if (planning.tool === 'eraser') {
+      if (tool === 'eraser') {
         visualRadii.clear();
-        radiusMeters = eraserRadiusMeters(map, points[0], ERASER_PIXELS[planning.eraserSize]);
+        radiusMeters = eraserRadiusMeters(map, points[0], ERASER_PIXELS[eraserSize]);
       }
-      temporaryRef.current = L.polyline(latLngs(points), { color: planning.tool === 'eraser' ? '#111827' : planning.style.color, weight: planning.tool === 'eraser' ? 1 : planning.style.width, dashArray: planning.tool === 'eraser' ? '3 3' : dashArray({ style: planning.style } as PlanningObject) }).addTo(map);
-      if (planning.tool === 'eraser') highlightTargets(points);
+      temporaryRef.current = L.polyline(latLngs(points), { color: tool === 'eraser' ? '#111827' : style.color, weight: tool === 'eraser' ? 1 : style.width, dashArray: tool === 'eraser' ? '3 3' : dashArray({ style: style } as PlanningObject) }).addTo(map);
+      if (tool === 'eraser') highlightTargets(points);
     };
     const pointerMove = (event: PointerEvent) => {
       if (touches.size > 1) return;
       const point = toCoordinate(event);
-      if (planning.tool === 'eraser') {
+      if (tool === 'eraser') {
         eraserCursorRef.current?.remove();
-        eraserCursorRef.current = L.circleMarker(latLngs([point])[0], { radius: ERASER_PIXELS[planning.eraserSize], color: '#111827', weight: 1, fillOpacity: 0.08, interactive: false }).addTo(map);
+        eraserCursorRef.current = L.circleMarker(latLngs([point])[0], { radius: ERASER_PIXELS[eraserSize], color: '#111827', weight: 1, fillOpacity: 0.08, interactive: false }).addTo(map);
       }
       if (drawingPointer !== event.pointerId) return;
       points.push(point);
       temporaryRef.current?.setLatLngs(latLngs(points));
-      if (planning.tool === 'eraser') highlightTargets(points.slice(-2));
-      if (planning.tool === 'freehand' && points.length >= 2) temporaryRef.current?.bindTooltip(formatMeasurement({ kind: 'freehand', coordinates: points }), { permanent: true, direction: 'top', className: 'planning-measurement' }).openTooltip();
+      if (tool === 'eraser') highlightTargets(points.slice(-2));
+      if (tool === 'freehand' && points.length >= 2) temporaryRef.current?.bindTooltip(formatMeasurement({ kind: 'freehand', coordinates: points }), { permanent: true, direction: 'top', className: 'planning-measurement' }).openTooltip();
     };
     const pointerUp = (event: PointerEvent, cancelled = false) => {
       if (event.pointerType === 'touch') touches.delete(event.pointerId);
@@ -451,18 +472,18 @@ export function PlanningMapLayer() {
       if (container.hasPointerCapture?.(event.pointerId)) container.releasePointerCapture?.(event.pointerId);
       temporaryRef.current?.remove();
       temporaryRef.current = null;
-      if (!cancelled && planning.tool === 'freehand') {
-        const smoothed = smoothStroke(points, planning.smoothing);
-        if (smoothed.length >= 2 && pathInsideProvince(smoothed, province)) planning.addObject({ id: crypto.randomUUID(), kind: 'freehand', layer: 'drawings', coordinates: smoothed, style: { ...planning.style }, locked: false, order: scenario.objects.length });
-        else if (smoothed.length >= 2) planning.setMessage('Freehand strokes must remain inside Camarines Norte');
-      } else if (!cancelled && planning.tool === 'eraser' && points.length > 0) {
+      if (!cancelled && tool === 'freehand') {
+        const smoothed = smoothStroke(points, smoothing);
+        if (smoothed.length >= 2 && pathInsideProvince(smoothed, province)) planningActions().addObject({ id: crypto.randomUUID(), kind: 'freehand', layer: 'drawings', coordinates: smoothed, style: { ...style }, locked: false, order: scenario.objects.length });
+        else if (smoothed.length >= 2) planningActions().setMessage('Freehand strokes must remain inside Camarines Norte');
+      } else if (!cancelled && tool === 'eraser' && points.length > 0) {
         const result = erasePlanningObjects(scenario.objects, points, radiusMeters, scenario.layers, visualRadiusMeters, object => textTouches(object, points));
-        if (result.erased) planning.edit(current => ({ ...current, objects: result.objects }));
+        if (result.erased) planningActions().edit(current => ({ ...current, objects: result.objects }));
         const messages = [
           result.skipped ? `${result.skipped} locked object${result.skipped === 1 ? '' : 's'} skipped` : '',
           result.limitReached ? 'Object limit reached; some route cuts were skipped' : '',
         ].filter(Boolean);
-        if (messages.length) planning.setMessage(messages.join('. '));
+        if (messages.length) planningActions().setMessage(messages.join('. '));
       }
       drawingPointer = null;
       points = [];
@@ -531,11 +552,11 @@ export function PlanningMapLayer() {
       eraserCursorRef.current?.remove();
       clearTargets();
     };
-  }, [map, planning.tool, planning.style, planning.smoothing, planning.eraserSize, canEdit, scenario, province]);
+  }, [map, tool, style, smoothing, eraserSize, canEdit, scenario, province]);
 
   useEffect(() => {
-    if (!scenario || !canEdit || !province || !['symbol', 'text'].includes(planning.tool)) return;
-    const targetLayer = planning.tool === 'symbol' ? 'symbols' : 'labels';
+    if (!scenario || !canEdit || !province || !['symbol', 'text'].includes(tool)) return;
+    const targetLayer = tool === 'symbol' ? 'symbols' : 'labels';
     if (scenario.layers[targetLayer].locked) return;
     const container = map.getContainer();
     // Reference popups must not intercept the click that places a planning object.
@@ -543,28 +564,28 @@ export function PlanningMapLayer() {
     container.classList.add('planning-placing');
     const click = (event: L.LeafletMouseEvent) => {
       const point: [number, number] = [event.latlng.lng, event.latlng.lat];
-      if (!pathInsideProvince([point], province)) return planning.setMessage('Planning objects must remain inside Camarines Norte');
-      const kind: 'symbol' | 'text' = planning.tool === 'symbol' ? 'symbol' : 'text';
-      planning.addObject({
+      if (!pathInsideProvince([point], province)) return planningActions().setMessage('Planning objects must remain inside Camarines Norte');
+      const kind: 'symbol' | 'text' = tool === 'symbol' ? 'symbol' : 'text';
+      planningActions().addObject({
         id: crypto.randomUUID(),
         kind,
         layer: kind === 'text' ? 'labels' : 'symbols',
         coordinates: [point],
-        style: { ...planning.style },
+        style: { ...style },
         locked: false,
         order: scenario.objects.length,
-        symbolKey: kind === 'symbol' ? planning.symbolKey : undefined,
-        symbolSize: kind === 'symbol' ? planning.symbolSize : undefined,
+        symbolKey: kind === 'symbol' ? symbolKey : undefined,
+        symbolSize: kind === 'symbol' ? symbolSize : undefined,
         quantity: kind === 'symbol' ? 1 : undefined,
         text: kind === 'text' ? 'Text' : undefined,
         textSize: kind === 'text' ? 'medium' : undefined,
         textBackground: kind === 'text',
       });
-      planning.setTool('select');
+      planningActions().setTool('select');
     };
     map.on('click', click);
     return () => { map.off('click', click); container.classList.remove('planning-placing'); };
-  }, [map, scenario, canEdit, planning.tool, planning.symbolKey, planning.symbolSize, planning.style, province]);
+  }, [map, scenario, canEdit, tool, symbolKey, symbolSize, style, province]);
 
   return null;
 }

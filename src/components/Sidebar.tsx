@@ -1,8 +1,9 @@
 import { useStore } from '../lib/store';
+import { useShallow } from 'zustand/react/shallow';
 import { ReferenceControls } from './ReferenceControls';
 import { ArrowRight, LockKeyhole, LockOpen } from 'lucide-react';
 export default function Sidebar() {
-  const s=useStore();
+  const s=useStore(useShallow(state=>({ isMapAuthorized: state.isMapAuthorized, setMapAuthorized: state.setMapAuthorized, setSyncError: state.setSyncError, openPinModal: state.openPinModal })));
   return <aside className="operational-sidebar w-[360px] max-w-[85vw] h-full bg-surface-container-low flex flex-col text-on-surface border-r border-outline-variant/35">
     <div className="flex-1 overflow-y-auto p-5 space-y-5">
       <h2 className="text-xl font-bold pr-12">Map</h2>

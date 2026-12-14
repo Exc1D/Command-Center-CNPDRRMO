@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { HazardLegend } from './HazardLegend';
 import { useStore } from '../lib/store';
+import { useShallow } from 'zustand/react/shallow';
 import { barangaysFor, municipalities, HAZARD_TYPES, REFERENCE_LAYERS, ELEMENT_LAYERS, LEGACY_TYPES } from '../lib/reference';
 import population from '../lib/populationSummary.json';
 import { MAP_CONFIG } from '../lib/constants';
@@ -34,7 +35,7 @@ export function PopulationRecords() {
   </div>;
 }
 export function ReferenceControls() {
-  const s=useStore();
+  const s=useStore(useShallow(state=>({ activeFilters: state.activeFilters, baseMap: state.baseMap, elementLayers: state.elementLayers, evacuationCentersVisible: state.evacuationCentersVisible, flyTo: state.flyTo, hazards: state.hazards, incidentsVisible: state.incidentsVisible, referenceLayers: state.referenceLayers, selectedBarangay: state.selectedBarangay, selectedMunicipality: state.selectedMunicipality, setBaseMap: state.setBaseMap, setFilters: state.setFilters, setLocationFilter: state.setLocationFilter, toggleElementLayer: state.toggleElementLayer, toggleEvacuationCenters: state.toggleEvacuationCenters, toggleFilter: state.toggleFilter, toggleIncidents: state.toggleIncidents })));
   const allTypes=HAZARD_TYPES.map(t=>t.id);
   const hasLegacy=s.hazards.some(h=>LEGACY_TYPES.some(t=>t.id===h.type));
   const legacyOn=LEGACY_TYPES.some(t=>s.activeFilters.includes(t.id));

@@ -1,5 +1,6 @@
 import { useState, useEffect, useId } from 'react';
 import { useStore } from '../lib/store';
+import { useShallow } from 'zustand/react/shallow';
 import { EvacuationCenterAPI } from '../lib/api';
 import { motion } from 'framer-motion';
 import { X, MapPin } from 'lucide-react';
@@ -20,12 +21,7 @@ const fieldClass = 'w-full min-h-12 bg-surface-container-lowest border border-ou
 const labelClass = 'block text-[11px] font-bold text-on-surface/60 uppercase tracking-[0.05em] mb-2';
 
 export function EvacuationCenterModal() {
-  const {
-    isEvacuationCenterModalOpen,
-    evacuationCenterTempCoords,
-    closeEvacuationCenterModal,
-    setEvacuationCenters,
-  } = useStore();
+  const { isEvacuationCenterModalOpen, evacuationCenterTempCoords, closeEvacuationCenterModal, setEvacuationCenters } = useStore(useShallow(state => ({ isEvacuationCenterModalOpen: state.isEvacuationCenterModalOpen, evacuationCenterTempCoords: state.evacuationCenterTempCoords, closeEvacuationCenterModal: state.closeEvacuationCenterModal, setEvacuationCenters: state.setEvacuationCenters })));
   if (!isEvacuationCenterModalOpen || !evacuationCenterTempCoords) return null;
   return <EvacuationCenterForm coords={evacuationCenterTempCoords} onClose={closeEvacuationCenterModal} onSaved={setEvacuationCenters} />;
 }

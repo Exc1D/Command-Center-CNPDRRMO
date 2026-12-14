@@ -26,10 +26,10 @@ const noClasses:string[]=[];
 const cache=new Map<string,any>();
 function ReferenceLayer({id}:{id:string}) {
   const map=useMap();
-  const state=useStore();
-  const activeSusceptibilityFilters=id==='flood'?state.activeSusceptibilityFilters:noClasses;
-  const selectedMunicipality=id==='population'?state.selectedMunicipality:'';
-  const isMapAuthorized=id==='population'?state.isMapAuthorized:false;
+  // Each layer subscribes only to the filters it draws with, so other layers do not reload on unrelated changes.
+  const activeSusceptibilityFilters=useStore(state=>id==='flood'?state.activeSusceptibilityFilters:noClasses);
+  const selectedMunicipality=useStore(state=>id==='population'?state.selectedMunicipality:'');
+  const isMapAuthorized=useStore(state=>id==='population'?state.isMapAuthorized:false);
   // On the interactive map, hazard zones and population dots let clicks through so the barangay is selected.
   const isPlanningMode=usePlanningStore(s=>s.isPlanningMode);
   const passClicks=(id in SUSCEPTIBILITY_KEY || id==='population') && !isPlanningMode;
@@ -119,7 +119,8 @@ function ReferenceLayer({id}:{id:string}) {
   return status?<div role="status" className="bg-white/95 text-slate-800 rounded-xl px-3 py-2 text-xs shadow max-w-xs">{status}{failed && <> <button className="underline min-h-11 px-1" onClick={()=>setRetry(n=>n+1)}>Retry</button></>}</div>:null;
 }
 export function ReferenceMapLayers() {
-  const {referenceLayers,elementLayers}=useStore();
+  const referenceLayers=useStore(state=>state.referenceLayers);
+  const elementLayers=useStore(state=>state.elementLayers);
   const isPlanningMode=usePlanningStore(state=>state.isPlanningMode);
   const controls = useRef<HTMLDivElement>(null);
   useEffect(() => {

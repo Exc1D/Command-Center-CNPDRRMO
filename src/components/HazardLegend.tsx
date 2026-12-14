@@ -1,8 +1,9 @@
 import { useStore } from '../lib/store';
+import { useShallow } from 'zustand/react/shallow';
 import { REFERENCE_LAYERS } from '../lib/reference';
 
 export function HazardLegend({ filterFlood = false }: { filterFlood?: boolean }) {
-  const { referenceLayers, activeSusceptibilityFilters, toggleSusceptibilityFilter } = useStore();
+  const { referenceLayers, activeSusceptibilityFilters, toggleSusceptibilityFilter } = useStore(useShallow(state => ({ referenceLayers: state.referenceLayers, activeSusceptibilityFilters: state.activeSusceptibilityFilters, toggleSusceptibilityFilter: state.toggleSusceptibilityFilter })));
   const layers = REFERENCE_LAYERS.filter(layer => referenceLayers.includes(layer.id));
   return <div aria-label="Hazard legend">
     {!layers.length && <p className="text-xs">Select reference hazard layers to show their legend.</p>}

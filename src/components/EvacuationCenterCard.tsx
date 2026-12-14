@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { useStore } from '../lib/store';
+import { useShallow } from 'zustand/react/shallow';
 import { X, Users, MapPin } from 'lucide-react';
 import { CENTER_STATUS, centerOccupancyTone, formatDate } from '../lib/utils';
 import { EvacuationCenterAPI } from '../lib/api';
@@ -23,7 +24,7 @@ const COUNT_FIELDS = [
 ] as const;
 
 function OccupancyEditor({ center }: { center: EvacuationCenter }) {
-  const { setEvacuationCenters, setSelectedEvacuationCenter } = useStore();
+  const { setEvacuationCenters, setSelectedEvacuationCenter } = useStore(useShallow(state => ({ setEvacuationCenters: state.setEvacuationCenters, setSelectedEvacuationCenter: state.setSelectedEvacuationCenter })));
   const [status, setStatus] = useState(center.status ?? 'standby');
   const [counts, setCounts] = useState(() => Object.fromEntries(COUNT_FIELDS.map(([field]) => [field, center[field] ?? 0])) as Record<typeof COUNT_FIELDS[number][0], number>);
   const [saving, setSaving] = useState(false);
@@ -74,7 +75,7 @@ function OccupancyEditor({ center }: { center: EvacuationCenter }) {
 }
 
 export function EvacuationCenterCard() {
-  const { selectedEvacuationCenter, setSelectedEvacuationCenter, isMapAuthorized, setEvacuationCenters } = useStore();
+  const { selectedEvacuationCenter, setSelectedEvacuationCenter, isMapAuthorized, setEvacuationCenters } = useStore(useShallow(state => ({ selectedEvacuationCenter: state.selectedEvacuationCenter, setSelectedEvacuationCenter: state.setSelectedEvacuationCenter, isMapAuthorized: state.isMapAuthorized, setEvacuationCenters: state.setEvacuationCenters })));
 
   if (!selectedEvacuationCenter) return null;
 
