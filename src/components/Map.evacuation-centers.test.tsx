@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { CENTER_TYPE_LABELS, escapeHtml, loadEvacuationCenters } from './Map';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, waitFor } from '@testing-library/react';
+import DangerMap, { CENTER_TYPE_LABELS, loadEvacuationCenters } from './Map';
 import { useStore } from '../lib/store';
 import { ec1, ec2 } from '../test/fixtures/evacuationCenters';
 
@@ -21,8 +22,19 @@ describe('evacuation center map data', () => {
     expect(useStore.getState().evacuationCenters).toEqual([ec1, ec2]);
   });
 
-  it('escapes popup content', () => {
-    expect(escapeHtml('<script>alert("xss")</script>')).toBe('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;');
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('opens the center card from a marker without a duplicate map popup', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    getAllCenters.mockResolvedValue([ec1]);
+    useStore.setState({ evacuationCentersVisible: true, selectedHazard: null, selectedEvacuationCenter: null });
+    const view = render(<DangerMap />);
+    await waitFor(() => expect(view.container.querySelector('.evacuation-center-marker')).not.toBeNull());
+    fireEvent.click(view.container.querySelector('.evacuation-center-marker')!);
+    expect(useStore.getState().selectedEvacuationCenter).toEqual(ec1);
+    expect(view.container.querySelector('.leaflet-popup')).toBeNull();
+    view.unmount();
+    useStore.setState({ evacuationCentersVisible: false, selectedEvacuationCenter: null });
   });
 
   it('maps known center types', () => {

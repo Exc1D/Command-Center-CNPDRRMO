@@ -20,12 +20,6 @@ L.Icon.Default.mergeOptions({
   shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
 });
 
-export function escapeHtml(str: string): string {
-  return str.replace(/[&<>"']/g, (c) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-  })[c] || c);
-}
-
 export const CENTER_TYPE_LABELS: Record<string, string> = {
   school: 'School',
   barangay_hall: 'Barangay Hall',
@@ -70,7 +64,6 @@ const evacuationCenterIcon = (color: string) => L.divIcon({
   </div>`,
   iconSize: [32, 32],
   iconAnchor: [16, 32],
-  popupAnchor: [0, -32],
 });
 
 export function MonitoringPins() {
@@ -229,16 +222,6 @@ function EvacuationCenterMarkersHandler() {
         icon: evacuationCenterIcon(centerOccupancyTone(center).color), pmIgnore: true
       }) as any;
       marker._evacuationCenterMarker = true;
-
-      marker.bindPopup(`
-        <div style="min-width: 150px;">
-          <strong style="font-size: 14px;">${escapeHtml(String(center.name || 'Unnamed center'))}</strong>
-          <p style="margin: 4px 0; color: #666; font-size: 12px;">${CENTER_TYPE_LABELS[center.type] || ''}</p>
-          <p style="margin: 2px 0; font-size: 12px; font-weight: 600;">${centerOccupancyTone(center).label}</p>
-          <p style="margin: 2px 0; font-size: 12px;">Inside now: ${Number(center.personsNow ?? 0)} / ${Number(center.capacity)} persons (${Number(center.familiesNow ?? 0)} families)</p>
-          <p style="margin: 2px 0; font-size: 12px;">${escapeHtml(String(center.barangay || ''))}${center.municipality ? `, ${escapeHtml(String(center.municipality))}` : ''}</p>
-        </div>
-      `);
 
       marker.on('click', () => {
         setSelectedEvacuationCenter(center);

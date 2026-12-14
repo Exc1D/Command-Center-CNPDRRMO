@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import type { Hazard } from './db';
 import { useStore, DISASTER_TYPES } from './store';
 import { h1, h2, h3, h4 } from '../test/fixtures/hazards';
 import { ec1, ec2, ec3 } from '../test/fixtures/evacuationCenters';
@@ -194,4 +195,17 @@ it('keeps resource pins out of incident results even with an imported resource f
   useStore.getState().setHazards([resource]);
   expect(useStore.getState().hazards).toEqual([resource]);
   expect(useStore.getState().filteredHazards).toEqual([]);
+});
+
+it('shows one detail card at a time: picking an incident closes the center card and vice versa', () => {
+  useStore.setState(useStore.getInitialState());
+  const hazard = { id: 'h1', type: 'flood', severity: 'Minor', notes: '', geometry: { type: 'Point', coordinates: [123, 14] }, dateAdded: '2026-01-01T00:00:00Z' } as Hazard;
+  useStore.getState().setSelectedEvacuationCenter(ec1);
+  useStore.getState().setSelectedHazard(hazard);
+  expect(useStore.getState()).toMatchObject({ selectedHazard: hazard, selectedEvacuationCenter: null });
+  useStore.getState().setSelectedEvacuationCenter(ec1);
+  expect(useStore.getState()).toMatchObject({ selectedHazard: null, selectedEvacuationCenter: ec1 });
+  // Clearing one card leaves the other alone.
+  useStore.getState().setSelectedHazard(null);
+  expect(useStore.getState().selectedEvacuationCenter).toBe(ec1);
 });
