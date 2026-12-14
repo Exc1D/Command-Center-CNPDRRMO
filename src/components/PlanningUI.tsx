@@ -1,5 +1,6 @@
 import { ReferenceControls } from './ReferenceControls';
 import { SymbolOptions } from './SymbolOptions';
+import { PlanningProperties } from './PlanningProperties';
 import { askConfirm, askText } from './ConfirmDialog';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 import { useEffect, useRef, useState } from 'react';
@@ -515,34 +516,5 @@ export function PlanningOverlay() {
       </div>
       <PlanningProperties canEdit={canEdit} />
     </>
-  );
-}
-
-function PlanningProperties({ canEdit }: { canEdit: boolean }) {
-  const planning = usePlanningStore();
-  const scenario = planning.history?.present;
-  const selected = scenario?.objects.filter(object => planning.selectedIds.includes(object.id)) ?? [];
-  const object = selected.length === 1 ? selected[0] : null;
-  if (!scenario || !object) return null;
-  const canToggleLock = canEdit && (!object || !scenario.layers[object.layer].locked);
-  canEdit = canToggleLock && !object?.locked;
-  return (
-    <div className="planning-properties absolute right-4 top-4 z-[650] w-[300px] bg-surface-container-lowest border border-outline-variant/45 rounded-2xl shadow-panel p-5 max-h-[calc(100%-7rem)] overflow-y-auto">
-      <div className="flex justify-between items-center mb-4"><div><p className="text-[10px] font-bold uppercase tracking-[0.1em] text-tertiary mb-1">Plan contents</p><h3 className="text-base font-bold">{object ? 'Object properties' : 'Object inventory'}</h3></div>{object && <button className="w-11 h-11 grid place-items-center rounded-xl hover:bg-surface-container" aria-label="Close object properties" onClick={() => planning.select([])}><X size={18} /></button>}</div>
-      <>
-        {object.kind === 'symbol' && <label className="block text-xs font-semibold mb-3">Symbol type<select aria-label="Object symbol" disabled={!canEdit} value={object.symbolKey} onChange={event => planning.updateObject(object.id, { symbolKey: event.target.value })} className="block w-full min-h-12 mt-1 bg-surface-container border border-outline-variant/45 px-3 rounded-xl text-sm disabled:opacity-40"><SymbolOptions /></select></label>}
-        <label className="text-[9px] uppercase">Label</label><input aria-label="Object label" disabled={!canEdit} value={object.label ?? ''} onChange={event => planning.updateObject(object.id, { label: event.target.value })} className="w-full p-2 bg-surface-container-lowest rounded text-xs mb-2" />
-        <div className="grid grid-cols-2 gap-2 mb-2"><label className="text-[9px] uppercase">Color<input aria-label="Object color" disabled={!canEdit} type="color" value={object.style.color} onChange={event => planning.updateObject(object.id, { style: { ...object.style, color: event.target.value } })} className="block w-full h-8" /></label><label className="text-[9px] uppercase">Width<select aria-label="Object width" disabled={!canEdit} value={object.style.width} onChange={event => planning.updateObject(object.id, { style: { ...object.style, width: Number(event.target.value) } })} className="block w-full h-8 bg-surface-container-lowest rounded"><option value="2">Thin</option><option value="3">Medium</option><option value="6">Thick</option></select></label></div>
-        {!['symbol', 'text'].includes(object.kind) && <select aria-label="Object line style" disabled={!canEdit} value={object.style.lineStyle} onChange={event => planning.updateObject(object.id, { style: { ...object.style, lineStyle: event.target.value as PlanningObject['style']['lineStyle'] } })} className="w-full p-2 bg-surface-container-lowest rounded text-xs mb-2"><option value="solid">Solid</option><option value="dashed">Dashed</option><option value="dotted">Dotted</option></select>}
-        {['polygon', 'rectangle', 'circle'].includes(object.kind) && <label className="text-[9px] uppercase block mb-2">Fill opacity<input aria-label="Object fill opacity" disabled={!canEdit} type="range" min="0" max="0.8" step="0.1" value={object.style.fillOpacity} onChange={event => planning.updateObject(object.id, { style: { ...object.style, fillOpacity: Number(event.target.value) } })} className="w-full" /></label>}
-        {object.kind === 'text' && <><textarea aria-label="Text content" disabled={!canEdit} value={object.text ?? ''} onChange={event => planning.updateObject(object.id, { text: event.target.value })} className="w-full p-2 bg-surface-container-lowest rounded text-xs mb-2" /><select aria-label="Text size" disabled={!canEdit} value={object.textSize ?? 'medium'} onChange={event => planning.updateObject(object.id, { textSize: event.target.value as PlanningObject['textSize'] })} className="w-full p-2 bg-surface-container-lowest rounded text-xs mb-2"><option>small</option><option>medium</option><option>large</option></select><div className="flex gap-4 mb-2"><label className="text-xs flex gap-1"><input disabled={!canEdit} type="checkbox" checked={Boolean(object.bold)} onChange={event => planning.updateObject(object.id, { bold: event.target.checked })} />Bold</label><label className="text-xs flex gap-1"><input disabled={!canEdit} type="checkbox" checked={Boolean(object.textBackground)} onChange={event => planning.updateObject(object.id, { textBackground: event.target.checked })} />Background</label></div></>}
-        {object.kind === 'symbol' && <><label className="text-[9px] uppercase">Quantity</label><input disabled={!canEdit} type="number" min={1} value={object.quantity ?? 1} onChange={event => planning.updateObject(object.id, { quantity: Math.max(1, Number(event.target.value)) })} className="w-full p-2 bg-surface-container-lowest rounded text-xs mb-2" /><textarea disabled={!canEdit} value={object.notes ?? ''} onChange={event => planning.updateObject(object.id, { notes: event.target.value })} className="w-full p-2 bg-surface-container-lowest rounded text-xs mb-2" placeholder="Notes" /><select disabled={!canEdit} value={object.symbolSize ?? 'medium'} onChange={event => planning.updateObject(object.id, { symbolSize: event.target.value as PlanningObject['symbolSize'] })} className="w-full p-2 bg-surface-container-lowest rounded text-xs mb-2"><option>small</option><option>medium</option><option>large</option></select></>}
-        {object.kind === 'line' && <select disabled={!canEdit} value={object.arrows ?? 'end'} onChange={event => planning.updateObject(object.id, { arrows: event.target.value as PlanningObject['arrows'] })} className="w-full p-2 bg-surface-container-lowest rounded text-xs mb-2"><option value="none">No arrows</option><option value="end">End arrow</option><option value="both">Both ends</option></select>}
-        {['line', 'freehand', 'polygon', 'rectangle', 'circle'].includes(object.kind) && <label className="flex items-center gap-2 text-xs mb-2"><input disabled={!canEdit} type="checkbox" checked={Boolean(object.measurementPinned)} onChange={event => planning.updateObject(object.id, { measurementPinned: event.target.checked })} />Pin measurement</label>}
-        <label className="flex items-center gap-2 text-xs mb-2"><input disabled={!canToggleLock} type="checkbox" checked={object.locked} onChange={event => planning.updateObject(object.id, { locked: event.target.checked })} />{object.locked ? <Lock size={12} /> : <Unlock size={12} />} Locked</label>
-        <div className="grid grid-cols-2 gap-2 mb-2"><button disabled={!canEdit} onClick={() => planning.updateObject(object.id, { order: Math.max(...scenario.objects.map(item => item.order)) + 1 })} className="p-2 bg-surface-container-lowest rounded text-[10px] disabled:opacity-30">Bring forward</button><button disabled={!canEdit} onClick={() => planning.updateObject(object.id, { order: Math.min(...scenario.objects.map(item => item.order)) - 1 })} className="p-2 bg-surface-container-lowest rounded text-[10px] disabled:opacity-30">Send backward</button></div>
-        <div className="grid grid-cols-2 gap-2"><button disabled={!canEdit} onClick={() => planning.addObject({ ...structuredClone(object), id: crypto.randomUUID(), order: scenario.objects.length })} className="p-2 bg-surface-container-lowest rounded text-[10px] disabled:opacity-30">Duplicate</button><button disabled={!canEdit || object.locked} onClick={() => planning.removeObjects([object.id])} className="p-2 bg-error-container rounded text-[10px] disabled:opacity-30">Delete</button></div>
-      </>
-    </div>
   );
 }

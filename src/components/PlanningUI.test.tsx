@@ -88,7 +88,7 @@ describe('Planning UI', () => {
     usePlanningStore.getState().select([object.id]);
     render(<PlanningOverlay />);
 
-    const chooser = screen.getByRole('combobox', { name: 'Object symbol' });
+    const chooser = screen.getByRole('combobox', { name: 'Symbol type' });
     await user.selectOptions(chooser, 'medical-post');
     fireEvent.keyDown(chooser, { key: 'Backspace' });
     const updated = usePlanningStore.getState().history!.present;
