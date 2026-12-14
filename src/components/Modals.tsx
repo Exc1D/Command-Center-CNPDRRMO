@@ -130,7 +130,9 @@ export function PinModal() {
   const [isVerifying, setIsVerifying] = useState(false);
   const [success, setSuccess] = useState(false);
   const [message, setMessage] = useState('');
-  const busy = error || isVerifying || success;
+  // The server allows 5 tries per 15 minutes; once it refuses, the keypad stays off instead of inviting more tries.
+  const [lockedOut, setLockedOut] = useState(false);
+  const busy = error || isVerifying || success || lockedOut;
   // Short buzz on phones that support it; silently skipped elsewhere.
   const buzz = (pattern: number | number[]) => navigator.vibrate?.(pattern);
 
@@ -142,6 +144,7 @@ export function PinModal() {
       setIsVerifying(false);
       setSuccess(false);
       setMessage('');
+      setLockedOut(false);
     }
   }, [isPinModalOpen]);
 
@@ -160,8 +163,22 @@ export function PinModal() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ pin }),
       });
-      const data = await response.json();
-      if (data.valid) {
+      if (response.status === 429) {
+        setPin('');
+        setLockedOut(true);
+        setMessage('Too many attempts. Wait 15 minutes, then try again.');
+        buzz([40, 60, 40]);
+        return;
+      }
+      const data = await response.json().catch(() => ({}));
+      if (response.status === 400) {
+        setMessage('Enter exactly 4 digits.');
+        setError(true);
+        setTimeout(() => {
+          setPin('');
+          setError(false);
+        }, 500);
+      } else if (data.valid) {
         // Hold the green "accepted" state briefly so the unlock reads as a confirmation, not a vanish.
         setSuccess(true);
         buzz(30);

@@ -194,11 +194,34 @@ describe('PinModal', () => {
 
   it('says so when the PIN is wrong', async () => {
     const originalFetch = global.fetch;
-    global.fetch = vi.fn().mockResolvedValue({ json: async () => ({ valid: false }) }) as any;
+    global.fetch = vi.fn().mockResolvedValue({ status: 401, json: async () => ({ valid: false }) }) as any;
     try {
       render(<PinModal />);
       for (const digit of '1234') await userEvent.click(screen.getByRole('button', { name: digit }));
       expect(await screen.findByText('Wrong PIN. Try again.')).toBeInTheDocument();
+    } finally { global.fetch = originalFetch; }
+  });
+
+  it('stops taking digits once the server locks out further attempts', async () => {
+    const originalFetch = global.fetch;
+    global.fetch = vi.fn().mockResolvedValue({ status: 429, json: async () => ({ error: 'Too many attempts. Try again later.' }) }) as any;
+    try {
+      render(<PinModal />);
+      for (const digit of '1234') await userEvent.click(screen.getByRole('button', { name: digit }));
+      expect(await screen.findByText('Too many attempts. Wait 15 minutes, then try again.')).toBeInTheDocument();
+      expect(screen.queryByText('Wrong PIN. Try again.')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '1' })).toBeDisabled();
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    } finally { global.fetch = originalFetch; }
+  });
+
+  it('explains a malformed PIN instead of calling it wrong', async () => {
+    const originalFetch = global.fetch;
+    global.fetch = vi.fn().mockResolvedValue({ status: 400, json: async () => ({ error: 'Invalid PIN format' }) }) as any;
+    try {
+      render(<PinModal />);
+      for (const digit of '1234') await userEvent.click(screen.getByRole('button', { name: digit }));
+      expect(await screen.findByText('Enter exactly 4 digits.')).toBeInTheDocument();
     } finally { global.fetch = originalFetch; }
   });
 
