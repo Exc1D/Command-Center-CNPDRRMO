@@ -15,9 +15,15 @@ export function useProvinceBoundary() {
   useEffect(() => {
     let live = true;
     loadProvinceBoundary()
-      .then(boundary => { if (live) setProvince(boundary); })
-      .catch(() => { if (live) usePlanningStore.getState().setMessage('Province boundary could not be loaded'); });
-    return () => { live = false; };
+      .then(boundary => {
+        if (live) setProvince(boundary);
+      })
+      .catch(() => {
+        if (live) usePlanningStore.getState().setMessage('Province boundary could not be loaded');
+      });
+    return () => {
+      live = false;
+    };
   }, []);
   return province;
 }

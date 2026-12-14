@@ -19,7 +19,17 @@ const place = (objects: PlanningObject[]) => {
 const base = { layer: 'symbols' as const, style: { ...DEFAULT_PLANNING_STYLE }, locked: false };
 
 it('labels every symbol control and keeps targets large', () => {
-  place([{ ...base, id: 'a', kind: 'symbol', coordinates: [[122.9, 14.1]], order: 0, symbolKey: 'evacuation-center', quantity: 2 }]);
+  place([
+    {
+      ...base,
+      id: 'a',
+      kind: 'symbol',
+      coordinates: [[122.9, 14.1]],
+      order: 0,
+      symbolKey: 'evacuation-center',
+      quantity: 2,
+    },
+  ]);
   render(<PlanningProperties canEdit />);
   for (const name of ['Symbol type', 'Label', 'Color', 'Width', 'Quantity', 'Notes', 'Symbol size', 'Locked']) {
     expect(screen.getByLabelText(name)).toBeInTheDocument();
@@ -29,8 +39,28 @@ it('labels every symbol control and keeps targets large', () => {
 
 it('labels line controls and moves objects to the front or back of the stack', async () => {
   place([
-    { ...base, id: 'route', kind: 'line', layer: 'drawings', coordinates: [[122.9, 14.1], [123, 14.2]], order: 1 },
-    { ...base, id: 'other', kind: 'line', layer: 'drawings', coordinates: [[122.9, 14.1], [123, 14.2]], order: 5 },
+    {
+      ...base,
+      id: 'route',
+      kind: 'line',
+      layer: 'drawings',
+      coordinates: [
+        [122.9, 14.1],
+        [123, 14.2],
+      ],
+      order: 1,
+    },
+    {
+      ...base,
+      id: 'other',
+      kind: 'line',
+      layer: 'drawings',
+      coordinates: [
+        [122.9, 14.1],
+        [123, 14.2],
+      ],
+      order: 5,
+    },
   ]);
   render(<PlanningProperties canEdit />);
   expect(screen.getByLabelText('Line style')).toBeInTheDocument();

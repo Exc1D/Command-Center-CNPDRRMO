@@ -7,7 +7,7 @@ export const CENTER_TYPES = [
   { id: 'other', label: 'Other' },
 ] as const;
 
-export type CenterType = typeof CENTER_TYPES[number]['id'];
+export type CenterType = (typeof CENTER_TYPES)[number]['id'];
 
 export const CENTER_TYPE_IDS = CENTER_TYPES.map(type => type.id) as [CenterType, ...CenterType[]];
 

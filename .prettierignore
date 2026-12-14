@@ -1,0 +1,26 @@
+# Prettier covers only the files allow-listed below. Reformatting the rest of the repo at once would
+# conflict with open feature branches, so add a file here when you create it or substantially rewrite it.
+**/*.*
+!eslint.config.js
+!src/components/ConfirmDialog.tsx
+!src/components/ConfirmDialog.test.tsx
+!src/components/ConnectionStatus.tsx
+!src/components/ConnectionStatus.test.tsx
+!src/components/Dialog.tsx
+!src/components/Dialog.test.tsx
+!src/components/PlanImportExport.tsx
+!src/components/PlanList.tsx
+!src/components/PlanList.test.tsx
+!src/components/PlanningProperties.tsx
+!src/components/PlanningProperties.test.tsx
+!src/components/SymbolPicker.tsx
+!src/components/SyncConflictActions.tsx
+!src/components/SyncConflictActions.test.tsx
+!src/lib/centerTypes.ts
+!src/lib/download.ts
+!src/lib/download.test.ts
+!src/lib/geo.ts
+!src/lib/geo.test.ts
+!src/lib/provinceBoundary.ts
+!src/lib/useOnlineStatus.ts
+!src/lib/usePlanCanEdit.ts

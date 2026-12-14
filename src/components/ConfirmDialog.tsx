@@ -66,9 +66,14 @@ function ConfirmPanel({ request }: { request: Request }) {
     <Dialog onClose={() => finish(null)} labelledBy={`${id}-title`}>
       <form
         className="sheet-in w-full max-w-md rounded-2xl p-6 bg-surface-container-lowest shadow-ambient text-on-surface space-y-4"
-        onSubmit={event => { event.preventDefault(); if (ready) finish(field ? trimmed : ''); }}
+        onSubmit={event => {
+          event.preventDefault();
+          if (ready) finish(field ? trimmed : '');
+        }}
       >
-        <h2 id={`${id}-title`} className="text-lg font-bold">{request.title}</h2>
+        <h2 id={`${id}-title`} className="text-lg font-bold">
+          {request.title}
+        </h2>
         {request.message && <p className="text-sm leading-relaxed whitespace-pre-line">{request.message}</p>}
         {field && (
           <label className="block text-sm font-semibold" htmlFor={`${id}-field`}>
@@ -86,10 +91,19 @@ function ConfirmPanel({ request }: { request: Request }) {
           </label>
         )}
         <div className="grid grid-cols-2 gap-3 pt-2">
-          <button type="button" data-autofocus={field ? undefined : true} onClick={() => finish(null)} className="min-h-12 rounded-xl border border-outline-variant/60 bg-surface-container-lowest text-sm font-bold">
+          <button
+            type="button"
+            data-autofocus={field ? undefined : true}
+            onClick={() => finish(null)}
+            className="min-h-12 rounded-xl border border-outline-variant/60 bg-surface-container-lowest text-sm font-bold"
+          >
             {request.cancelLabel ?? 'Cancel'}
           </button>
-          <button type="submit" disabled={!ready} className={`min-h-12 rounded-xl text-sm font-bold disabled:opacity-40 ${danger ? 'bg-error-container text-on-error-container' : 'btn-primary'}`}>
+          <button
+            type="submit"
+            disabled={!ready}
+            className={`min-h-12 rounded-xl text-sm font-bold disabled:opacity-40 ${danger ? 'bg-error-container text-on-error-container' : 'btn-primary'}`}
+          >
             {request.confirmLabel}
           </button>
         </div>

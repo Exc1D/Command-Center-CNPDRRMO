@@ -1,24 +1,23 @@
 import { ReferenceControls } from './ReferenceControls';
 import { SymbolOptions } from './SymbolOptions';
 import { PlanningProperties } from './PlanningProperties';
+import { PlanBrowser, PlanStartScreen } from './PlanList';
+import { SymbolPicker } from './SymbolPicker';
+import { PlanImportExport } from './PlanImportExport';
 import { askConfirm, askText } from './ConfirmDialog';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 import { usePlanCanEdit } from '../lib/usePlanCanEdit';
 import { downloadBlob } from '../lib/download';
 import { useProvinceBoundary } from '../lib/provinceBoundary';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import {
   Archive,
   BoxSelect,
   CheckCircle2,
   Circle,
   ChevronRight,
-  Download,
   Eraser,
-  FileImage,
-  FileText,
   Hand,
-  Import,
   Lock,
   Layers3,
   MapPin,
@@ -27,7 +26,6 @@ import {
   Pentagon,
   Redo2,
   Save,
-  Search,
   Send,
   Square,
   Trash2,
@@ -77,7 +75,6 @@ const PRIMARY_TOOL_BUTTONS = [
 
 const DRAW_TOOLS = TOOL_BUTTONS.filter(item => ['freehand', 'line', 'polygon', 'rectangle', 'circle', 'eraser'].includes(item.tool));
 const DRAW_TOOL_SET = new Set<PlanningTool>(DRAW_TOOLS.map(item => item.tool));
-const SYMBOL_CATEGORIES = [...new Set(PLANNING_SYMBOLS.map(symbol => symbol.category))];
 
 function localDateTime(iso?: string) {
   if (!iso) return '';
@@ -164,25 +161,17 @@ async function exportMap(scenario: PlanningScenario, type: 'png' | 'pdf') {
 }
 
 export function PlanningSidebar() {
-  const planning = usePlanningStore(useShallow(state => ({ history: state.history, dirty: state.dirty, lockAcquired: state.lockAcquired, message: state.message, scenarios: state.scenarios, sessionId: state.sessionId, style: state.style, symbolKey: state.symbolKey, symbolSize: state.symbolSize, temporary: state.temporary, tool: state.tool, edit: state.edit, load: state.load, newBoard: state.newBoard, setLockAcquired: state.setLockAcquired, setMessage: state.setMessage, setStyle: state.setStyle, setSymbolKey: state.setSymbolKey, setSymbolSize: state.setSymbolSize })));
+  const planning = usePlanningStore(useShallow(state => ({ history: state.history, dirty: state.dirty, lockAcquired: state.lockAcquired, message: state.message, scenarios: state.scenarios, sessionId: state.sessionId, style: state.style, symbolKey: state.symbolKey, symbolSize: state.symbolSize, temporary: state.temporary, edit: state.edit, load: state.load, newBoard: state.newBoard, setLockAcquired: state.setLockAcquired, setMessage: state.setMessage })));
   const operational = useStore(useShallow(state => ({ isMapAuthorized: state.isMapAuthorized, openPinModal: state.openPinModal, applyPlanningMapState: state.applyPlanningMapState })));
-  const [query, setQuery] = useState('');
-  const [status, setStatus] = useState<'draft' | 'published' | 'archived'>('draft');
-  const [symbolQuery, setSymbolQuery] = useState('');
-  const [symbolCategory, setSymbolCategory] = useState('Life Safety');
   const [sidebarTab, setSidebarTab] = useState<'brief' | 'map' | 'review'>('brief');
   const [loadingPlans, setLoadingPlans] = useState(true);
   const [publishing, setPublishing] = useState(false);
   const [templates, setTemplates] = useState<PlanningTemplate[]>([]);
   const province = useProvinceBoundary();
-  const importInput = useRef<HTMLInputElement>(null);
   const online = useOnlineStatus();
+  const canEdit = usePlanCanEdit();
   const isMapAuthorized = operational.isMapAuthorized;
   const scenario = planning.history?.present;
-  const filteredSymbols = PLANNING_SYMBOLS.filter(symbol => {
-    const matchesSearch = `${symbol.label} ${symbol.category}`.toLowerCase().includes(symbolQuery.toLowerCase());
-    return matchesSearch && (symbolQuery.trim() || symbol.category === symbolCategory);
-  });
 
   useEffect(() => {
     const { setMessage } = planningActions();
@@ -190,13 +179,8 @@ export function PlanningSidebar() {
     PlanningAPI.templates(isMapAuthorized).then(setTemplates).catch(() => setMessage('Shared templates could not be loaded'));
   }, [isMapAuthorized]);
 
-  const scenarios = planning.scenarios.filter(item => {
-    const matchesQuery = item.name.toLowerCase().includes(query.toLowerCase());
-    if (status === 'archived') return matchesQuery && Boolean(item.archivedAt);
-    if (status === 'published') return matchesQuery && !item.archivedAt && Boolean(item.publishedRevision);
-    return matchesQuery && !item.archivedAt && !item.publishedRevision;
-  });
-  const recentPlans = planning.scenarios.filter(item => !item.archivedAt).slice(0, 3);
+  const reportError = (fallback: string) => (error: unknown) => planning.setMessage(error instanceof Error ? error.message : fallback);
+  const unlock = () => operational.openPinModal('unlock');
 
   const openScenario = async (next: PlanningScenario) => {
     if (planning.dirty && !await confirmDiscard()) return;
@@ -217,35 +201,82 @@ export function PlanningSidebar() {
     }
   };
 
+  const startNewPlan = async () => {
+    if (planning.dirty && !await confirmDiscard()) return;
+    planning.newBoard();
+    setSidebarTab('brief');
+  };
+
+  const saveTemplate = async () => {
+    const name = await askText({ title: 'Save symbol template', message: 'Saves the current symbol, color and size so every planner can reuse them.', confirmLabel: 'Save template', field: { label: 'Template name', placeholder: 'Example: Rescue team staging' } });
+    if (!name) return;
+    const { symbolKey, style, symbolSize } = planningActions();
+    const template: PlanningTemplate = { id: crypto.randomUUID(), name, symbolKey, color: style.color, size: symbolSize, updatedAt: new Date().toISOString() };
+    try {
+      await PlanningAPI.saveTemplate(template);
+      setTemplates(await PlanningAPI.templates(true));
+    } catch (error) { reportError('Could not save template')(error); }
+  };
+
+  const deleteTemplate = async (template: PlanningTemplate) => {
+    if (!await askConfirm({ title: 'Delete this template?', message: `“${template.name}” will be removed for every planner.`, confirmLabel: 'Delete template', tone: 'danger' })) return;
+    try {
+      await PlanningAPI.deleteTemplate(template.id);
+      setTemplates(await PlanningAPI.templates(true));
+    } catch (error) { reportError('Could not delete template')(error); }
+  };
+
+  if (!scenario) return <PlanStartScreen plans={planning.scenarios} loading={loadingPlans} authorized={isMapAuthorized} onUnlock={unlock} onNew={planning.newBoard} onOpen={openScenario} />;
+
   const updateMetadata = (change: Partial<PlanningScenario>) => planning.edit(current => ({ ...current, ...change }));
-  const canEdit = usePlanCanEdit();
+  const setLayerFlag = (layer: PlanningLayer, flag: 'visible' | 'locked', value: boolean) =>
+    planning.edit(current => ({ ...current, layers: { ...current.layers, [layer]: { ...current.layers[layer], [flag]: value } } }));
 
-  if (!scenario) return <aside className="planning-sidebar w-[420px] h-full bg-surface-container-low flex flex-col z-[55] border-r border-outline-variant/40">
-    <div className="p-7 border-b border-outline-variant/35">
-      <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-planning mb-2 min-h-6 pr-12">Operational planning</p>
-      <h2 className="text-2xl font-display font-extrabold tracking-tight">Plans</h2>
-    </div>
-    <div className="flex-1 overflow-y-auto p-7 custom-scrollbar">
-      {!operational.isMapAuthorized && <button onClick={() => operational.openPinModal('unlock')} className="w-full min-h-14 px-4 rounded-xl bg-planning-container text-on-planning-container text-sm font-bold mb-5">Enter operations PIN to edit plans</button>}
-      {recentPlans[0] && <button onClick={() => openScenario(recentPlans[0])} className="w-full min-h-20 p-4 text-left rounded-xl bg-planning text-on-planning mb-3">
-        <span className="block text-xs font-bold opacity-80 mb-1">Resume active plan</span>
-        <span className="block text-base font-extrabold truncate">{recentPlans[0].name}</span>
-        <span className="block text-xs opacity-75 mt-1">Updated {format(new Date(recentPlans[0].updatedAt), 'MMM d, HH:mm')}</span>
-      </button>}
-      <button disabled={!operational.isMapAuthorized} onClick={planning.newBoard} className="w-full min-h-14 px-4 rounded-xl border border-outline-variant/60 bg-surface-container-lowest text-sm font-bold disabled:opacity-45">
-        New plan
-      </button>
+  // Starts the next event from this plan: a new unsaved draft with the same map work but no dates.
+  const duplicatePlan = () => {
+    planning.load({ ...structuredClone(scenario), id: crypto.randomUUID(), name: `Copy of ${scenario.name}`.slice(0, 120), draftVersion: 0, archivedAt: undefined, validFrom: undefined, validUntil: undefined, updatedAt: new Date().toISOString() }, true);
+    planning.setMessage('Copied as a new draft. Set its start and end times, then save.');
+    setSidebarTab('brief');
+  };
 
-      <div className="mt-7">
-        <div className="flex items-center justify-between mb-3"><h3 className="text-sm font-bold">Recent plans</h3><span className="text-xs text-on-surface/50">{planning.scenarios.length}</span></div>
-        {loadingPlans && <p className="text-xs text-on-surface/55 py-4">Loading plans...</p>}
-        {!loadingPlans && recentPlans.length === 0 && <p className="text-xs text-on-surface/55 py-4">No saved plans yet.</p>}
-        <div className="space-y-2">{recentPlans.slice(1).map(item => <button key={item.id} onClick={() => openScenario(item)} className="w-full min-h-14 px-3 py-2 text-left rounded-xl border border-outline-variant/40 bg-surface-container-lowest">
-          <span className="block text-sm font-bold truncate">{item.name}</span><span className="text-[11px] text-on-surface/55">Draft version {item.draftVersion}</span>
-        </button>)}</div>
-      </div>
-    </div>
-  </aside>;
+  const exportPlanFile = () => downloadBlob(new Blob([exportScenario(scenario, templates)], { type: 'application/json' }), `${scenario.name.replace(/\W+/g, '-')}.cnplan`);
+
+  const exportMapImage = (type: 'png' | 'pdf') => {
+    const label = type === 'png' ? 'Map PNG' : 'Briefing PDF';
+    exportMap(scenario, type).catch(error => { console.warn(`${label} export failed`, error); planning.setMessage(`${label} export failed. Try again.`); });
+  };
+
+  const importPlan = async (file: File) => {
+    try {
+      if (!province) throw new Error('Province boundary is still loading');
+      const imported = importPlanningFile(await file.text(), province);
+      planning.load(imported.scenario, true);
+      setSidebarTab('brief');
+      if (isMapAuthorized) {
+        await Promise.all(imported.templates.map(template => PlanningAPI.saveTemplate(template)));
+        setTemplates(await PlanningAPI.templates(true));
+      } else setTemplates(current => [...new Map([...current, ...imported.templates].map(template => [template.id, template])).values()]);
+      const count = imported.templates.length;
+      planning.setMessage(`Imported as a new draft${count ? ` with ${count} template${count === 1 ? '' : 's'}` : ''}`);
+    } catch (error) { reportError('The plan file is not valid')(error); }
+  };
+
+  const toggleArchive = async () => {
+    if (!scenario.archivedAt && !await askConfirm({ title: 'Archive this plan?', message: 'It moves to the Archived list. You can restore it later.', confirmLabel: 'Archive plan' })) return;
+    planning.edit(current => ({ ...current, archivedAt: current.archivedAt ? undefined : new Date().toISOString() }));
+    await saveCurrentPlanningScenario();
+  };
+
+  const deletePlan = async () => {
+    const typed = await askText({ title: 'Delete this plan permanently?', message: 'Every draft and published revision of this plan is removed. This cannot be undone.', confirmLabel: 'Delete plan', tone: 'danger', field: { label: `Type “${scenario.name}” to confirm`, mustEqual: scenario.name } });
+    if (typed === null) return;
+    try {
+      await PlanningAPI.remove(scenario, planning.sessionId);
+      planning.newBoard();
+      setSidebarTab('brief');
+      await refreshScenarios();
+    } catch (error) { reportError('The plan could not be deleted')(error); }
+  };
 
   const validation = validateForPublish(scenario);
   const unlabeledObjects = scenario.objects.filter(object => object.kind !== 'text' && !object.label?.trim()).length;
@@ -257,7 +288,6 @@ export function PlanningSidebar() {
     { label: 'Mapped items', tab: 'map' as const, complete: scenario.objects.length > 0 },
     { label: 'Classification', tab: 'brief' as const, complete: Boolean(scenario.classification) },
   ];
-  const SelectedSymbolIcon = getPlanningSymbolIcon(planning.symbolKey);
   const canPublish = !planning.temporary && canEdit && online && !planning.dirty && validation.errors.length === 0;
   const publishBlockers = [
     ...(!operational.isMapAuthorized ? ['Enter the operations PIN to edit this plan'] : []),
@@ -276,7 +306,7 @@ export function PlanningSidebar() {
       planning.setMessage(`Revision ${published.revision} published. The approved plan is available on the operational map.`);
       await refreshScenarios();
     } catch (error) {
-      planning.setMessage(error instanceof Error ? error.message : 'The plan could not be published');
+      reportError('The plan could not be published')(error);
     } finally { setPublishing(false); }
   };
 
@@ -290,18 +320,12 @@ export function PlanningSidebar() {
           </div>
           <div className="flex shrink-0 -mr-2">
           {/* Starts the next event from this plan: a new unsaved draft with the same map work but no dates. */}
-          <button className="min-h-11 px-2.5 rounded-lg text-xs font-semibold text-on-surface/65 hover:bg-surface-container hover:text-on-surface" onClick={() => {
-            planning.load({ ...structuredClone(scenario), id: crypto.randomUUID(), name: `Copy of ${scenario.name}`.slice(0, 120), draftVersion: 0, archivedAt: undefined, validFrom: undefined, validUntil: undefined, updatedAt: new Date().toISOString() }, true);
-            planning.setMessage('Copied as a new draft. Set its start and end times, then save.');
-            setSidebarTab('brief');
-          }}>Duplicate</button>
-          <button className="min-h-11 px-2.5 rounded-lg text-xs font-semibold text-on-surface/65 hover:bg-surface-container hover:text-on-surface" onClick={async () => {
-            if (!planning.dirty || await confirmDiscard()) { planning.newBoard(); setSidebarTab('brief'); }
-          }}>New</button>
+          <button className="min-h-11 px-2.5 rounded-lg text-xs font-semibold text-on-surface/65 hover:bg-surface-container hover:text-on-surface" onClick={duplicatePlan}>Duplicate</button>
+          <button className="min-h-11 px-2.5 rounded-lg text-xs font-semibold text-on-surface/65 hover:bg-surface-container hover:text-on-surface" onClick={startNewPlan}>New</button>
           </div>
         </div>
 
-        {!operational.isMapAuthorized && <button onClick={() => operational.openPinModal('unlock')} className="w-full min-h-12 px-4 rounded-xl bg-planning-container text-on-planning-container text-sm font-bold mb-3">Enter operations PIN to edit this plan</button>}
+        {!operational.isMapAuthorized && <button onClick={unlock} className="w-full min-h-12 px-4 rounded-xl bg-planning-container text-on-planning-container text-sm font-bold mb-3">Enter operations PIN to edit this plan</button>}
 
         <div className="grid grid-cols-3 gap-1.5 mt-4" role="tablist" aria-label="Planning panel">
           {([['brief', '1 Brief'], ['map', '2 Map'], ['review', '3 Review']] as const).map(([tab, label]) => <button key={tab} type="button" role="tab" aria-selected={sidebarTab === tab} onClick={() => setSidebarTab(tab)} className={`h-11 rounded-lg text-xs font-bold transition-colors ${sidebarTab === tab ? 'bg-on-surface text-surface-container-lowest' : 'bg-surface-container text-on-surface/70 hover:bg-surface-container-high'}`}>{label}</button>)}
@@ -320,45 +344,28 @@ export function PlanningSidebar() {
             </select></label>
           </section>
 
-          <details className="border-t border-outline-variant/35 pt-3">
-            <summary className="min-h-12 flex items-center justify-between text-sm font-bold cursor-pointer">Open another plan <ChevronRight size={17} /></summary>
-            <div className="pt-2">
-              <div className="relative mb-3"><Search size={17} className="absolute left-3 top-3.5 text-on-surface/40" /><input aria-label="Search scenarios" value={query} onChange={event => setQuery(event.target.value)} className="w-full h-12 pl-10 pr-3 rounded-xl border border-outline-variant/45 bg-surface-container-lowest text-sm" placeholder="Search plans" /></div>
-              <div className="grid grid-cols-3 gap-1.5 mb-3">{(['draft', 'published', 'archived'] as const).map(item => <button key={item} onClick={() => setStatus(item)} className={`h-11 rounded-lg text-[11px] capitalize font-bold ${status === item ? 'bg-on-surface text-surface-container-lowest' : 'bg-surface-container-lowest text-on-surface/65'}`}>{item}</button>)}</div>
-              <div className="max-h-52 overflow-y-auto space-y-2">{scenarios.length === 0 && <p className="py-5 text-center text-xs text-on-surface/50">No plans in this view</p>}{scenarios.map(item => <button key={item.id} onClick={() => openScenario(item)} className={`w-full min-h-14 text-left px-3 py-2 rounded-xl border text-sm ${item.id === scenario.id && !planning.temporary ? 'border-planning bg-planning-container text-on-planning-container font-bold' : 'border-outline-variant/35 bg-surface-container-lowest'}`}><span className="block truncate">{item.name}</span><span className="text-[11px] opacity-60">Draft {item.draftVersion}{item.publishedRevision ? `, published ${item.publishedRevision}` : ''}</span></button>)}</div>
-            </div>
-          </details>
+          <PlanBrowser plans={planning.scenarios} currentId={planning.temporary ? undefined : scenario.id} onOpen={openScenario} />
         </div>}
 
         {sidebarTab === 'map' && <div className="space-y-6">
-          <details open={planning.tool === 'symbol'}>
-            <summary className="min-h-14 flex items-center gap-3 text-sm font-bold cursor-pointer"><SelectedSymbolIcon size={24} aria-hidden /><span className="flex-1">Symbols</span><ChevronRight size={17} /></summary>
-            <div className="pt-3">
-            <div className="relative mb-3"><Search size={17} className="absolute left-3 top-3.5 text-on-surface/40" /><input aria-label="Search DRRM symbols" value={symbolQuery} onChange={event => setSymbolQuery(event.target.value)} className="w-full h-12 bg-surface-container-lowest border border-outline-variant/45 pl-10 pr-3 rounded-xl text-sm" placeholder="Search all symbols" /></div>
-            {!symbolQuery.trim() && <select aria-label="Symbol category" value={symbolCategory} onChange={event => setSymbolCategory(event.target.value)} className="w-full h-12 mb-3 bg-surface-container-lowest border border-outline-variant/45 px-3 rounded-xl text-sm">{SYMBOL_CATEGORIES.map(category => <option key={category}>{category}</option>)}</select>}
-            <div className="grid grid-cols-2 gap-2">{filteredSymbols.map(symbol => {
-              const Icon = getPlanningSymbolIcon(symbol.key);
-              const selected = planning.symbolKey === symbol.key;
-              return <button key={symbol.key} aria-pressed={selected} onClick={() => planning.setSymbolKey(symbol.key)} className={`min-h-[68px] px-3 rounded-xl border flex items-center gap-3 text-left transition-colors ${selected ? 'border-planning bg-planning text-on-planning' : 'border-outline-variant/55 bg-surface-container-lowest hover:bg-surface-container'}`}><Icon size={24} strokeWidth={2.1} className="shrink-0" /><span className="text-xs font-bold leading-tight">{symbol.label}</span></button>;
-            })}</div>
-            {filteredSymbols.length === 0 && <p className="py-5 text-center text-xs text-on-surface/55">No symbols match that search.</p>}
-            <details className="mt-3"><summary className="min-h-11 cursor-pointer text-xs font-semibold py-3">Size and templates</summary>
-            <div className="grid grid-cols-[1fr_auto] gap-2 mt-2"><select aria-label="Symbol size" value={planning.symbolSize} onChange={event => planning.setSymbolSize(event.target.value as typeof planning.symbolSize)} className="h-12 bg-surface-container-lowest border border-outline-variant/45 px-3 rounded-xl text-sm capitalize"><option>small</option><option>medium</option><option>large</option></select><button disabled={!operational.isMapAuthorized} onClick={async () => {
-              const name = await askText({ title: 'Save symbol template', message: 'Saves the current symbol, color and size so every planner can reuse them.', confirmLabel: 'Save template', field: { label: 'Template name', placeholder: 'Example: Rescue team staging' } });
-              if (!name) return;
-              const template: PlanningTemplate = { id: crypto.randomUUID(), name, symbolKey: planning.symbolKey, color: planning.style.color, size: planning.symbolSize, updatedAt: new Date().toISOString() };
-              try { await PlanningAPI.saveTemplate(template); setTemplates(await PlanningAPI.templates(true)); } catch (error) { planning.setMessage(error instanceof Error ? error.message : 'Could not save template'); }
-            }} className="h-12 px-4 bg-surface-container-lowest border border-outline-variant/45 rounded-xl text-xs font-bold disabled:opacity-40">Save template</button></div>
-            {templates.length > 0 && <details className="mt-3"><summary className="min-h-11 flex items-center text-xs font-bold cursor-pointer">Shared symbol templates</summary><div className="space-y-2 mt-2">{templates.map(template => <div key={template.id} className="flex gap-2"><button onClick={() => { planning.setStyle({ color: template.color }); planning.setSymbolSize(template.size); planning.setSymbolKey(template.symbolKey); }} className="flex-1 min-h-11 px-3 bg-surface-container-lowest rounded-lg text-xs text-left truncate">{template.name}</button><button aria-label={`Delete ${template.name}`} disabled={!operational.isMapAuthorized} onClick={async () => { if (!await askConfirm({ title: 'Delete this template?', message: `“${template.name}” will be removed for every planner.`, confirmLabel: 'Delete template', tone: 'danger' })) return; try { await PlanningAPI.deleteTemplate(template.id); setTemplates(await PlanningAPI.templates(true)); } catch (error) { planning.setMessage(error instanceof Error ? error.message : 'Could not delete template'); } }} className="w-11 h-11 grid place-items-center bg-error-container rounded-lg disabled:opacity-40"><X size={16} /></button></div>)}</div></details>}
-            </details>
-            </div>
-          </details>
+          <SymbolPicker templates={templates} canManageTemplates={isMapAuthorized} onSaveTemplate={saveTemplate} onDeleteTemplate={deleteTemplate} />
 
           <details className="border-t border-outline-variant/35 pt-3">
             <summary className="min-h-12 flex items-center justify-between text-sm font-bold cursor-pointer"><span className="flex items-center gap-2"><Layers3 size={17} /> Map reference and layers</span><ChevronRight size={17} /></summary>
             <div className="pt-3 space-y-4">
               <ReferenceControls />
-              <div className="space-y-2">{(Object.keys(scenario.layers) as PlanningLayer[]).map(layer => <div key={layer} className="min-h-14 flex items-center gap-3 bg-surface-container-lowest border border-outline-variant/35 rounded-xl px-3 text-sm"><input className="w-5 h-5" disabled={!canEdit} aria-label={`Show ${layer}`} type="checkbox" checked={scenario.layers[layer].visible} onChange={event => planning.edit(current => ({ ...current, layers: { ...current.layers, [layer]: { ...current.layers[layer], visible: event.target.checked } } }))} /><span className="flex-1 capitalize font-semibold">{layer}</span><label className="min-h-11 flex items-center gap-2 px-2 text-xs"><input className="w-5 h-5" disabled={!canEdit} aria-label={`Lock ${layer}`} type="checkbox" checked={scenario.layers[layer].locked} onChange={event => planning.edit(current => ({ ...current, layers: { ...current.layers, [layer]: { ...current.layers[layer], locked: event.target.checked } } }))} /><Lock size={15} /> Lock</label></div>)}</div>
+              <div className="space-y-2">
+                {(Object.keys(scenario.layers) as PlanningLayer[]).map(layer => (
+                  <div key={layer} className="min-h-14 flex items-center gap-3 bg-surface-container-lowest border border-outline-variant/35 rounded-xl px-3 text-sm">
+                    <input className="w-5 h-5" disabled={!canEdit} aria-label={`Show ${layer}`} type="checkbox" checked={scenario.layers[layer].visible} onChange={event => setLayerFlag(layer, 'visible', event.target.checked)} />
+                    <span className="flex-1 capitalize font-semibold">{layer}</span>
+                    <label className="min-h-11 flex items-center gap-2 px-2 text-xs">
+                      <input className="w-5 h-5" disabled={!canEdit} aria-label={`Lock ${layer}`} type="checkbox" checked={scenario.layers[layer].locked} onChange={event => setLayerFlag(layer, 'locked', event.target.checked)} />
+                      <Lock size={15} /> Lock
+                    </label>
+                  </div>
+                ))}
+              </div>
 
             </div>
           </details>
@@ -374,14 +381,24 @@ export function PlanningSidebar() {
 
           <section className="border-t border-outline-variant/35 pt-5">
             <h3 className="text-sm font-bold mb-3">Plan summary</h3>
-            <dl className="space-y-3 text-sm"><div className="flex justify-between gap-4"><dt className="text-on-surface/55">Mapped actions</dt><dd className="font-bold">{scenario.objects.length}</dd></div><div className="flex justify-between gap-4"><dt className="text-on-surface/55">Resource quantity</dt><dd className="font-bold">{resourceTotal}</dd></div><div className="flex justify-between gap-4"><dt className="text-on-surface/55">Draft version</dt><dd className="font-bold">{scenario.draftVersion}</dd></div><div className="flex justify-between gap-4"><dt className="text-on-surface/55">Last saved</dt><dd className="font-bold">{planning.temporary ? 'Not saved' : format(new Date(scenario.updatedAt), 'MMM d, HH:mm')}</dd></div></dl>
+            <dl className="space-y-3 text-sm">
+              {([
+                ['Mapped actions', scenario.objects.length],
+                ['Resource quantity', resourceTotal],
+                ['Draft version', scenario.draftVersion],
+                ['Last saved', planning.temporary ? 'Not saved' : format(new Date(scenario.updatedAt), 'MMM d, HH:mm')],
+              ] as const).map(([label, value]) => (
+                <div key={label} className="flex justify-between gap-4"><dt className="text-on-surface/55">{label}</dt><dd className="font-bold">{value}</dd></div>
+              ))}
+            </dl>
           </section>
 
-          <details className="border-t border-outline-variant/35 pt-3"><summary className="min-h-12 cursor-pointer text-sm font-bold py-3">Import and export</summary><div className="grid grid-cols-2 gap-2"><button onClick={() => downloadBlob(new Blob([exportScenario(scenario, templates)], { type: 'application/json' }), `${scenario.name.replace(/\W+/g, '-')}.cnplan`)} className="h-12 bg-surface-container-lowest border border-outline-variant/40 rounded-xl text-xs font-bold flex items-center justify-center gap-2"><Download size={16} /> Plan file</button><button onClick={() => importInput.current?.click()} className="h-12 bg-surface-container-lowest border border-outline-variant/40 rounded-xl text-xs font-bold flex items-center justify-center gap-2"><Import size={16} /> Import plan</button><button onClick={() => exportMap(scenario, 'png').catch(error => { console.warn('Map PNG export failed', error); planning.setMessage('Map PNG export failed. Try again.'); })} className="h-12 bg-surface-container-lowest border border-outline-variant/40 rounded-xl text-xs font-bold flex items-center justify-center gap-2"><FileImage size={16} /> Map PNG</button><button onClick={() => exportMap(scenario, 'pdf').catch(error => { console.warn('Briefing PDF export failed', error); planning.setMessage('Briefing PDF export failed. Try again.'); })} className="h-12 bg-surface-container-lowest border border-outline-variant/40 rounded-xl text-xs font-bold flex items-center justify-center gap-2"><FileText size={16} /> Briefing PDF</button></div>
-            <input ref={importInput} type="file" accept=".cnplan,application/json" hidden onChange={async event => { const file = event.target.files?.[0]; if (!file) return; try { if (!province) throw new Error('Province boundary is still loading'); const imported = importPlanningFile(await file.text(), province); planning.load(imported.scenario, true); setSidebarTab('brief'); if (operational.isMapAuthorized) { await Promise.all(imported.templates.map(template => PlanningAPI.saveTemplate(template))); setTemplates(await PlanningAPI.templates(true)); } else setTemplates(current => [...new Map([...current, ...imported.templates].map(template => [template.id, template])).values()]); planning.setMessage(`Imported as a new draft${imported.templates.length ? ` with ${imported.templates.length} template${imported.templates.length === 1 ? '' : 's'}` : ''}`); } catch (error) { planning.setMessage(error instanceof Error ? error.message : 'The plan file is not valid'); } event.target.value = ''; }} />
-          </details>
+          <PlanImportExport onExportPlan={exportPlanFile} onImportPlan={importPlan} onExportMap={exportMapImage} />
 
-          {!planning.temporary && <section className="grid grid-cols-2 gap-2 border-t border-outline-variant/35 pt-5"><button disabled={!canEdit} onClick={async () => { if (!scenario.archivedAt && !await askConfirm({ title: 'Archive this plan?', message: 'It moves to the Archived list. You can restore it later.', confirmLabel: 'Archive plan' })) return; planning.edit(current => ({ ...current, archivedAt: current.archivedAt ? undefined : new Date().toISOString() })); await saveCurrentPlanningScenario(); }} className="h-12 bg-surface-container-lowest border border-outline-variant/40 rounded-xl text-xs font-bold disabled:opacity-40"><Archive size={15} className="inline mr-2" />{scenario.archivedAt ? 'Restore plan' : 'Archive plan'}</button><button disabled={!canEdit} onClick={async () => { const typed = await askText({ title: 'Delete this plan permanently?', message: 'Every draft and published revision of this plan is removed. This cannot be undone.', confirmLabel: 'Delete plan', tone: 'danger', field: { label: `Type “${scenario.name}” to confirm`, mustEqual: scenario.name } }); if (typed === null) return; try { await PlanningAPI.remove(scenario, planning.sessionId); planning.newBoard(); setSidebarTab('brief'); await refreshScenarios(); } catch (error) { planning.setMessage(error instanceof Error ? error.message : 'The plan could not be deleted'); } }} className="h-12 bg-error-container text-on-error-container rounded-xl text-xs font-bold disabled:opacity-40"><Trash2 size={15} className="inline mr-2" />Delete plan</button></section>}
+          {!planning.temporary && <section className="grid grid-cols-2 gap-2 border-t border-outline-variant/35 pt-5">
+            <button disabled={!canEdit} onClick={toggleArchive} className="h-12 bg-surface-container-lowest border border-outline-variant/40 rounded-xl text-xs font-bold disabled:opacity-40"><Archive size={15} className="inline mr-2" />{scenario.archivedAt ? 'Restore plan' : 'Archive plan'}</button>
+            <button disabled={!canEdit} onClick={deletePlan} className="h-12 bg-error-container text-on-error-container rounded-xl text-xs font-bold disabled:opacity-40"><Trash2 size={15} className="inline mr-2" />Delete plan</button>
+          </section>}
         </div>}
       </div>
 

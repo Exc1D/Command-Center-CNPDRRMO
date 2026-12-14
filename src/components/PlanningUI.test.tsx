@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { PlanningOverlay, PlanningSidebar } from './PlanningUI';
+import { ConfirmHost } from './ConfirmDialog';
+import { PlanningAPI } from '../lib/planningApi';
 import { createPlanningScenario, DEFAULT_PLANNING_STYLE, exportScenario, importScenario, PLANNING_SYMBOLS } from '../lib/planning';
 import { usePlanningStore } from '../lib/planningStore';
 import { useStore } from '../lib/store';
@@ -15,6 +17,7 @@ vi.mock('../lib/planningApi', () => ({
     templates: vi.fn().mockResolvedValue([]),
     saveTemplate: vi.fn(),
     deleteTemplate: vi.fn(),
+    remove: vi.fn().mockResolvedValue(undefined),
   },
 }));
 
@@ -174,5 +177,21 @@ describe('Planning UI', () => {
     }
     expect(screen.queryByText('Reconnect before publishing')).not.toBeInTheDocument();
   });
-});
 
+  it('deletes a saved plan only after its name is typed', async () => {
+    const user = userEvent.setup();
+    const scenario = createPlanningScenario('Typhoon Ofel');
+    usePlanningStore.getState().load(scenario);
+    usePlanningStore.getState().setLockAcquired(true);
+    render(<><PlanningSidebar /><ConfirmHost /></>);
+    await user.click(await screen.findByRole('tab', { name: '3 Review' }));
+    await user.click(screen.getByRole('button', { name: 'Delete plan' }));
+    const field = screen.getByLabelText('Type “Typhoon Ofel” to confirm');
+    const confirm = screen.getAllByRole('button', { name: 'Delete plan' }).at(-1)!;
+    await user.type(field, 'Typhoon');
+    expect(confirm).toBeDisabled();
+    await user.type(field, ' Ofel');
+    await user.click(confirm);
+    expect(PlanningAPI.remove).toHaveBeenCalledWith(expect.objectContaining({ id: scenario.id }), expect.any(String));
+  });
+});

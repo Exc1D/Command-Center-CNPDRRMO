@@ -20,10 +20,17 @@ afterEach(() => {
 
 function Opener() {
   const [open, setOpen] = useState(false);
-  return <>
-    <button onClick={() => setOpen(true)}>Open it</button>
-    {open && <Dialog onClose={() => setOpen(false)} labelledBy="t"><h2 id="t">Title</h2><input aria-label="First" data-autofocus /></Dialog>}
-  </>;
+  return (
+    <>
+      <button onClick={() => setOpen(true)}>Open it</button>
+      {open && (
+        <Dialog onClose={() => setOpen(false)} labelledBy="t">
+          <h2 id="t">Title</h2>
+          <input aria-label="First" data-autofocus />
+        </Dialog>
+      )}
+    </>
+  );
 }
 
 it('opens as a labelled modal, focuses the marked field, closes on Esc and returns focus to the opener', async () => {
@@ -44,7 +51,9 @@ it('keeps Esc from reaching shortcuts on the page behind', async () => {
     await userEvent.click(screen.getByRole('button', { name: 'Open it' }));
     await userEvent.keyboard('{Escape}');
     expect(behind).not.toHaveBeenCalledWith(expect.objectContaining({ key: 'Escape' }));
-  } finally { window.removeEventListener('keydown', behind); }
+  } finally {
+    window.removeEventListener('keydown', behind);
+  }
 });
 
 it('closes the incident form with Esc', async () => {

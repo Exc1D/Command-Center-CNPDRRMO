@@ -18,7 +18,9 @@ interface DialogProps {
 export function Dialog({ onClose, labelledBy, label, children, className = '' }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const onCloseRef = useRef(onClose);
-  useLayoutEffect(() => { onCloseRef.current = onClose; });
+  useLayoutEffect(() => {
+    onCloseRef.current = onClose;
+  });
 
   useLayoutEffect(() => {
     const dialog = ref.current;
@@ -41,7 +43,10 @@ export function Dialog({ onClose, labelledBy, label, children, className = '' }:
       aria-labelledby={labelledBy}
       aria-label={label}
       className={`app-dialog backdrop-in ${className}`}
-      onCancel={event => { event.preventDefault(); onCloseRef.current(); }}
+      onCancel={event => {
+        event.preventDefault();
+        onCloseRef.current();
+      }}
       onKeyDown={event => {
         if (event.key !== 'Escape') return;
         // Handled here so the browser's own cancel does not also fire, and map shortcuts behind the dialog stay put.

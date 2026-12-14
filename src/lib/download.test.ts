@@ -19,5 +19,7 @@ it('clicks a temporary link and revokes the URL only after the download has star
     expect(document.querySelector('a[download]')).toBeNull();
     vi.advanceTimersByTime(1000);
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:report');
-  } finally { vi.unstubAllGlobals(); }
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
