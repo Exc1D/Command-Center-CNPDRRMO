@@ -312,11 +312,14 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
   app.post("/api/evacuation-centers", route('save evacuation center', async (req, res) => {
     const parsed = evacuationCenterSchema.refine(cumulativeCoversNow, 'Cumulative counts cannot be below current counts').safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Invalid evacuation center data', details: parsed.error.flatten() });
-    const { id, name, type, capacity, municipality, barangay, coordinates, dateAdded, status, familiesNow, personsNow, familiesCumulative, personsCumulative, occupancyUpdatedAt } = parsed.data;
+    const { id, name, type, capacity, coordinates, dateAdded, status, familiesNow, personsNow, familiesCumulative, personsCumulative, occupancyUpdatedAt } = parsed.data;
+    const location = canonicalLocation(parsed.data.municipality, parsed.data.barangay);
+    if (!location) return res.status(400).json({ error: 'Select a valid municipality and barangay' });
+    const { municipality, barangay } = location;
     await execute(db, `
       INSERT INTO evacuation_centers (id, name, type, capacity, municipality, barangay, coordinates, dateAdded, status, familiesNow, personsNow, familiesCumulative, personsCumulative, occupancyUpdatedAt)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `, id, name, type, capacity, municipality || '', barangay || '', JSON.stringify(coordinates), dateAdded, status ?? 'standby', familiesNow ?? 0, personsNow ?? 0, familiesCumulative ?? 0, personsCumulative ?? 0, occupancyUpdatedAt);
+    `, id, name, type, capacity, municipality, barangay, JSON.stringify(coordinates), dateAdded, status ?? 'standby', familiesNow ?? 0, personsNow ?? 0, familiesCumulative ?? 0, personsCumulative ?? 0, occupancyUpdatedAt);
     res.status(201).json({ success: true, id, version: 1 });
   }, 'Evacuation center already exists'));
 
@@ -326,7 +329,18 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
     const updateSchema = evacuationCenterSchema.partial().omit({ id: true, version: true }).extend({ version: z.number().int().positive() }).refine(cumulativeCoversNow, 'Cumulative counts cannot be below current counts');
     const parsed = updateSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Invalid update data', details: parsed.error.flatten() });
-    const { name, type, capacity, municipality, barangay, coordinates, dateAdded, status, familiesNow, personsNow, familiesCumulative, personsCumulative, occupancyUpdatedAt, version } = parsed.data;
+    const { name, type, capacity, coordinates, dateAdded, status, familiesNow, personsNow, familiesCumulative, personsCumulative, occupancyUpdatedAt, version } = parsed.data;
+    let { municipality, barangay } = parsed.data;
+    // Like hazards: only a changed location is checked, so the occupancy editor can resend older free-text locations as they are.
+    if ((municipality !== undefined || barangay !== undefined)) {
+      const current = await one<{ municipality: string; barangay: string }>(db, 'SELECT municipality, barangay FROM evacuation_centers WHERE id = ?', id);
+      if (!current) return res.status(404).json({ error: 'Evacuation center not found' });
+      if ((municipality !== undefined && municipality !== current.municipality) || (barangay !== undefined && barangay !== current.barangay)) {
+        const location = canonicalLocation(municipality ?? current.municipality, barangay ?? current.barangay);
+        if (!location) return res.status(400).json({ error: 'Select a valid municipality and barangay' });
+        ({ municipality, barangay } = location);
+      }
+    }
     const result = await execute(db, `
       UPDATE evacuation_centers
       SET name = COALESCE(?, name),

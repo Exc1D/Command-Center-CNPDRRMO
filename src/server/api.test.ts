@@ -111,20 +111,37 @@ describe('production API', () => {
   });
 
   it('uses the authenticated session—not a raw PIN header—for center deletion', async () => {
-    const center = { id: crypto.randomUUID(), name: 'School', type: 'school', capacity: 100, municipality: 'Daet', barangay: 'Centro', coordinates: [122.98, 14.13], dateAdded: new Date().toISOString() };
+    const center = { id: crypto.randomUUID(), name: 'School', type: 'school', capacity: 100, municipality: 'Daet', barangay: 'Bagasbas', coordinates: [122.98, 14.13], dateAdded: new Date().toISOString() };
     await authorize();
     expect((await client.post('/api/evacuation-centers').send(center)).status).toBe(201);
     expect((await client.delete(`/api/evacuation-centers/${center.id}`)).status).toBe(200);
   });
 
   it('defaults new centers to standby and keeps cumulative occupancy at or above current', async () => {
-    const center = { id: crypto.randomUUID(), name: 'School', type: 'school', capacity: 100, coordinates: [122.98, 14.13], dateAdded: new Date().toISOString() };
+    const center = { id: crypto.randomUUID(), name: 'School', type: 'school', capacity: 100, municipality: 'Daet', barangay: 'Bagasbas', coordinates: [122.98, 14.13], dateAdded: new Date().toISOString() };
     await authorize();
     expect((await client.post('/api/evacuation-centers').send(center)).status).toBe(201);
     expect((await client.get('/api/evacuation-centers')).body[0]).toMatchObject({ status: 'standby', personsNow: 0, personsCumulative: 0 });
     expect((await client.put(`/api/evacuation-centers/${center.id}`).send({ version: 1, personsNow: 40, personsCumulative: 30 })).status).toBe(400);
     expect((await client.put(`/api/evacuation-centers/${center.id}`).send({ version: 1, status: 'open', familiesNow: 10, personsNow: 40, familiesCumulative: 12, personsCumulative: 55 })).status).toBe(200);
     expect((await client.get('/api/evacuation-centers')).body[0]).toMatchObject({ status: 'open', familiesNow: 10, personsNow: 40, familiesCumulative: 12, personsCumulative: 55, version: 2 });
+  });
+
+  it('stores evacuation-center locations from the reference list and checks only changed locations on update', async () => {
+    await authorize();
+    const center = { id: crypto.randomUUID(), name: 'School', type: 'school', capacity: 100, municipality: 'daet ', barangay: 'bagasbas', coordinates: [122.98, 14.13], dateAdded: new Date().toISOString() };
+    expect((await client.post('/api/evacuation-centers').send({ ...center, id: crypto.randomUUID(), barangay: 'Centro' })).status).toBe(400);
+    expect((await client.post('/api/evacuation-centers').send({ ...center, id: crypto.randomUUID(), municipality: undefined, barangay: undefined })).status).toBe(400);
+    expect((await client.post('/api/evacuation-centers').send(center)).status).toBe(201);
+    expect((await client.get('/api/evacuation-centers')).body[0]).toMatchObject({ municipality: 'Daet', barangay: 'Bagasbas' });
+    expect((await client.put(`/api/evacuation-centers/${center.id}`).send({ version: 1, municipality: 'Daet', barangay: 'Nowhere' })).status).toBe(400);
+    expect((await client.put(`/api/evacuation-centers/${center.id}`).send({ version: 1, barangay: 'alawihao' })).status).toBe(200);
+    expect((await client.get('/api/evacuation-centers')).body[0]).toMatchObject({ municipality: 'Daet', barangay: 'Alawihao', version: 2 });
+
+    // A center saved before the location list was enforced keeps its text when only occupancy changes.
+    const legacyId = crypto.randomUUID();
+    await db.execute({ sql: "INSERT INTO evacuation_centers (id, name, type, capacity, municipality, barangay, coordinates, dateAdded) VALUES (?, 'Old hall', 'other', 50, 'Daet Capital', 'Poblacion', '[122.98,14.13]', ?)", args: [legacyId, new Date().toISOString()] });
+    expect((await client.put(`/api/evacuation-centers/${legacyId}`).send({ version: 1, municipality: 'Daet Capital', barangay: 'Poblacion', status: 'open', personsNow: 5, personsCumulative: 5 })).status).toBe(200);
   });
 });
 

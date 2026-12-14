@@ -79,13 +79,8 @@ describe('EvacuationCenterModal - Integration', () => {
   it('auto-populates municipality and barangay after location detection', async () => {
     render(<EvacuationCenterModal />);
 
-    await waitFor(() => {
-      const municipalityInput = screen.getByPlaceholderText('Municipality') as HTMLInputElement;
-      expect(municipalityInput.value).toBe('Daet');
-    });
-
-    const barangayInput = screen.getByPlaceholderText('Barangay') as HTMLInputElement;
-    expect(barangayInput.value).toBe('Bagasbas');
+    await waitFor(() => expect(screen.getByLabelText('Municipality')).toHaveValue('Daet'));
+    expect(screen.getByLabelText('Barangay')).toHaveValue('Bagasbas');
   });
 
   it('saves new evacuation center and refreshes list', async () => {
@@ -145,30 +140,22 @@ describe('EvacuationCenterModal - Integration', () => {
   it('allows manual override of auto-detected municipality', async () => {
     render(<EvacuationCenterModal />);
 
-    await waitFor(() => {
-      const municipalityInput = screen.getByPlaceholderText('Municipality') as HTMLInputElement;
-      expect(municipalityInput.value).toBe('Daet');
-    });
+    await waitFor(() => expect(screen.getByLabelText('Municipality')).toHaveValue('Daet'));
 
-    const municipalityInput = screen.getByPlaceholderText('Municipality');
-    await userEvent.clear(municipalityInput);
-    await userEvent.type(municipalityInput, 'Caramoran');
+    await userEvent.selectOptions(screen.getByLabelText('Municipality'), 'Labo');
 
-    expect((municipalityInput as HTMLInputElement).value).toBe('Caramoran');
+    expect(screen.getByLabelText('Municipality')).toHaveValue('Labo');
+    // A barangay from the old municipality never carries over.
+    expect(screen.getByLabelText('Barangay')).toHaveValue('');
   });
 
   it('allows manual override of auto-detected barangay', async () => {
     render(<EvacuationCenterModal />);
 
-    await waitFor(() => {
-      const barangayInput = screen.getByPlaceholderText('Barangay') as HTMLInputElement;
-      expect(barangayInput.value).toBe('Bagasbas');
-    });
+    await waitFor(() => expect(screen.getByLabelText('Barangay')).toHaveValue('Bagasbas'));
 
-    const barangayInput = screen.getByPlaceholderText('Barangay');
-    await userEvent.clear(barangayInput);
-    await userEvent.type(barangayInput, 'Henoga');
+    await userEvent.selectOptions(screen.getByLabelText('Barangay'), 'Alawihao');
 
-    expect((barangayInput as HTMLInputElement).value).toBe('Henoga');
+    expect(screen.getByLabelText('Barangay')).toHaveValue('Alawihao');
   });
 });

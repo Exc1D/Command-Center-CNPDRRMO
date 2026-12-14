@@ -67,7 +67,7 @@ describe('EvacuationCenterModal', () => {
 
     expect(screen.getByText('New Evacuation Center')).toBeInTheDocument();
     expect(screen.getByText('Add Evacuation Center')).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByPlaceholderText('Municipality')).toHaveValue('Daet'));
+    await waitFor(() => expect(screen.getByLabelText('Municipality')).toHaveValue('Daet'));
   });
 
   it('does not render when isEvacuationCenterModalOpen is false', () => {
@@ -83,10 +83,11 @@ describe('EvacuationCenterModal', () => {
 
     await waitFor(() => {
       expect(screen.getByPlaceholderText('e.g. San Jose Elementary School')).toBeInTheDocument();
-      expect(screen.getByRole('combobox')).toBeInTheDocument();
-      expect(screen.getByPlaceholderText('e.g. 150')).toBeInTheDocument();
-      expect(screen.getByPlaceholderText('Municipality')).toBeInTheDocument();
-      expect(screen.getByPlaceholderText('Barangay')).toBeInTheDocument();
+      expect(screen.getByLabelText('Center Name')).toBeInTheDocument();
+      expect(screen.getByLabelText('Type')).toBeInTheDocument();
+      expect(screen.getByLabelText('Capacity (persons)')).toBeInTheDocument();
+      expect(screen.getByLabelText('Municipality')).toHaveValue('Daet');
+      expect(screen.getByLabelText('Barangay')).toHaveValue('Bagasbas');
     });
   });
 
@@ -145,5 +146,28 @@ describe('EvacuationCenterModal', () => {
 
     const saveButton = await screen.findByRole('button', { name: 'Save Center' });
     expect(saveButton).toBeEnabled();
+  });
+
+  it('keeps Save disabled until a listed municipality and barangay are chosen', async () => {
+    render(<EvacuationCenterModal />);
+    await waitFor(() => expect(screen.getByLabelText('Barangay')).toHaveValue('Bagasbas'));
+    await userEvent.type(screen.getByLabelText('Center Name'), 'Test Center');
+    await userEvent.type(screen.getByLabelText('Capacity (persons)'), '100');
+    await userEvent.selectOptions(screen.getByLabelText('Municipality'), 'Labo');
+    expect(screen.getByRole('button', { name: 'Location Required' })).toBeDisabled();
+    await userEvent.selectOptions(screen.getByLabelText('Barangay'), 'Anahaw');
+    expect(screen.getByRole('button', { name: 'Save Center' })).toBeEnabled();
+  });
+
+  it('shows why a save failed and keeps the entries', async () => {
+    mockAddCenter.mockRejectedValue(new Error('Authorization required'));
+    render(<EvacuationCenterModal />);
+    await waitFor(() => expect(screen.getByLabelText('Barangay')).toHaveValue('Bagasbas'));
+    await userEvent.type(screen.getByLabelText('Center Name'), 'Test Center');
+    await userEvent.type(screen.getByLabelText('Capacity (persons)'), '100');
+    await userEvent.click(screen.getByRole('button', { name: 'Save Center' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save the center: Authorization required');
+    expect(screen.getByLabelText('Center Name')).toHaveValue('Test Center');
+    expect(useStore.getState().isEvacuationCenterModalOpen).toBe(true);
   });
 });
