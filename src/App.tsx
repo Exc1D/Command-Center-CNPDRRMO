@@ -3,6 +3,7 @@ import { useStore } from "./lib/store";
 import { EvacuationCenterAPI, HazardAPI } from "./lib/api";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Dialog } from "./components/Dialog";
+import { ConfirmHost, askConfirm } from "./components/ConfirmDialog";
 import Sidebar from "./components/Sidebar";
 import DangerMap from "./components/Map";
 import { DropTagModal, PopUpCard, PinModal } from "./components/Modals";
@@ -128,11 +129,14 @@ export default function App() {
             href={planning.isPlanningMode ? '/' : '/planning'}
             onClick={event => {
               if (!planning.isPlanningMode || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; // new tab/window: this page stays, so keep its lock and unsaved-changes guard.
-              if (planning.dirty && !confirm('Discard unsaved planning changes?')) { event.preventDefault(); return; }
-              usePlanningStore.setState({ dirty: false }); // already confirmed; skip the second beforeunload prompt.
-              const scenario = planning.history?.present;
-              if (scenario && planning.lockAcquired) // keepalive lets the release finish after the page navigates away.
-              fetch(`/api/planning/scenarios/${scenario.id}/lock`, { method: 'DELETE', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: planning.sessionId }) }).catch(() => {});
+              if (!planning.dirty) { releasePlanningLock(); return; } // the link navigates on its own
+              const href = event.currentTarget.href;
+              event.preventDefault();
+              void askConfirm({ title: 'Discard unsaved planning changes?', message: 'Your latest plan edits have not been saved.', confirmLabel: 'Discard changes', cancelLabel: 'Keep editing', tone: 'danger' }).then(discard => {
+                if (!discard) return;
+                releasePlanningLock();
+                window.location.assign(href);
+              });
             }}
             className="nav-text-button inline-flex items-center"
           >
@@ -199,8 +203,18 @@ export default function App() {
       <EditHazardModal />
       <EvacuationCenterModal />
       <EvacuationCenterCard />
+      <ConfirmHost />
     </div>
   );
+}
+
+// Leaving /planning: skip the second beforeunload prompt and hand the edit lock back.
+function releasePlanningLock() {
+  const planning = usePlanningStore.getState();
+  usePlanningStore.setState({ dirty: false });
+  const scenario = planning.history?.present;
+  if (scenario && planning.lockAcquired) // keepalive lets the release finish after the page navigates away.
+    fetch(`/api/planning/scenarios/${scenario.id}/lock`, { method: 'DELETE', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: planning.sessionId }) }).catch(() => {});
 }
 
 const SUMMARY_HIDDEN_KEY = 'summaryHidden';

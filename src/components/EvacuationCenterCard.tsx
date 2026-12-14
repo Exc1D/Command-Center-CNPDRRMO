@@ -5,6 +5,7 @@ import { X, Users, MapPin } from 'lucide-react';
 import { CENTER_STATUS, centerOccupancyTone, formatDate } from '../lib/utils';
 import { EvacuationCenterAPI } from '../lib/api';
 import type { EvacuationCenter } from '../lib/db';
+import { askConfirm } from './ConfirmDialog';
 
 const CENTER_TYPE_LABELS: Record<string, string> = {
   school: 'School',
@@ -165,13 +166,13 @@ export function EvacuationCenterCard() {
           </div>
         </div>}
         {isMapAuthorized && <button onClick={async () => {
-          if (!confirm(`Delete evacuation center “${selectedEvacuationCenter.name}”?`)) return;
+          if (!await askConfirm({ title: 'Delete this evacuation center?', message: `“${selectedEvacuationCenter.name}” and its occupancy counts will be removed for everyone. This cannot be undone.`, confirmLabel: 'Delete center', tone: 'danger' })) return;
           try {
             await EvacuationCenterAPI.deleteCenter(selectedEvacuationCenter.id);
             setEvacuationCenters(await EvacuationCenterAPI.getAllCenters());
             setSelectedEvacuationCenter(null);
           } catch { /* the shared sync banner reports authorization and validation failures */ }
-        }} className="mt-4 w-full flex items-center justify-center gap-2 bg-error-container py-2 rounded text-xs font-bold"><X size={14} />Delete center</button>}
+        }} className="mt-4 w-full min-h-11 flex items-center justify-center gap-2 bg-error-container py-2 rounded text-xs font-bold"><X size={14} />Delete center</button>}
       </div>
     </motion.div>
   );

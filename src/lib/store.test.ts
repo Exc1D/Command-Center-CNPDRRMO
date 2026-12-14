@@ -26,7 +26,6 @@ describe('useStore', () => {
       dropTagTempGeometry: null,
       isPinModalOpen: false,
       pinActionType: null,
-      pinActionData: null,
       isAnalyticsOpen: false,
       isEditModalOpen: false,
       editModalHazard: null,

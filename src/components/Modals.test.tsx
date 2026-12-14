@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, waitFor, cleanup, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { DropTagModal, PinModal } from './Modals';
+import { DropTagModal, PinModal, PopUpCard } from './Modals';
+import { ConfirmHost } from './ConfirmDialog';
 import { HazardAPI } from '../lib/api';
 import { useStore } from '../lib/store';
 
@@ -53,7 +54,8 @@ const mockDetectLocation = vi.fn().mockResolvedValue({
   barangay: 'Bagasbas',
 });
 
-vi.mock('../lib/utils', () => ({
+vi.mock('../lib/utils', async importOriginal => ({
+  ...(await importOriginal<typeof import('../lib/utils')>()),
   detectLocationFromGeometry: (...args: any[]) => mockDetectLocation(...args),
 }));
 
@@ -139,11 +141,9 @@ describe('PinModal', () => {
     mockDeleteHazard.mockResolvedValue(undefined);
     mockGetAllHazards.mockResolvedValue([]);
 
-    // Open the modal in delete mode
     useStore.setState({
       isPinModalOpen: true,
-      pinActionType: 'delete',
-      pinActionData: 'test-hazard-id',
+      pinActionType: 'unlock',
     });
   });
 
@@ -152,7 +152,6 @@ describe('PinModal', () => {
     useStore.setState({
       isPinModalOpen: false,
       pinActionType: null,
-      pinActionData: null,
     });
   });
 
@@ -258,4 +257,39 @@ it('uses a population estimate without treating unknown population as zero and p
     await userEvent.click(screen.getByRole('button',{name:'Save Incident'}));
     await waitFor(()=>expect(mockAddHazard).toHaveBeenCalledWith(expect.objectContaining({affectedPopulation:9,affectedPopulationBasis:'population_estimate',notes:expect.stringContaining('500 m radius')})));
   }finally{global.fetch=originalFetch;cleanup();}
+});
+
+describe('PopUpCard delete', () => {
+  const hazard = { id: 'test-hazard-id', type: 'flood', severity: 'Moderate', title: 'Flooding at Bagasbas', municipality: 'Daet', barangay: 'Bagasbas', notes: '', geometry: { type: 'Point', coordinates: [122.98, 14.13] }, dateAdded: '2026-01-01T00:00:00Z' };
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockDeleteHazard.mockResolvedValue(undefined);
+    mockGetAllHazards.mockResolvedValue([]);
+    useStore.setState({ ...useStore.getInitialState(), isMapAuthorized: true, selectedHazard: hazard as any });
+  });
+  afterEach(() => { cleanup(); useStore.setState(useStore.getInitialState()); });
+
+  it('asks for confirmation in the app instead of the PIN keypad, then deletes', async () => {
+    render(<><PopUpCard /><ConfirmHost /><PinModal /></>);
+    await userEvent.click(screen.getByRole('button', { name: /Delete report/ }));
+    expect(screen.queryByText('Enter PIN')).not.toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', { name: 'Delete this report?' });
+    expect(dialog).toHaveTextContent('Flooding at Bagasbas');
+    expect(mockDeleteHazard).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete report' }));
+    await waitFor(() => expect(mockDeleteHazard).toHaveBeenCalledWith('test-hazard-id'));
+    await waitFor(() => expect(useStore.getState().selectedHazard).toBeNull());
+  });
+
+  it('keeps the report when the confirmation is cancelled and reports a failed delete', async () => {
+    render(<><PopUpCard /><ConfirmHost /></>);
+    await userEvent.click(screen.getByRole('button', { name: /Delete report/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(mockDeleteHazard).not.toHaveBeenCalled();
+    mockDeleteHazard.mockRejectedValue(new Error('offline'));
+    await userEvent.click(screen.getByRole('button', { name: /Delete report/ }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete report' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not delete this report. Try again.');
+    expect(useStore.getState().selectedHazard?.id).toBe('test-hazard-id');
+  });
 });

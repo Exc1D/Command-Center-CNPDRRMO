@@ -9,6 +9,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Edit3, X, AlertTriangle, ShieldAlert, Check, Delete } from 'lucide-react';
 import { detectLocationFromGeometry, formatDate } from '../lib/utils';
 import { Dialog } from './Dialog';
+import { askConfirm } from './ConfirmDialog';
 
 export function DropTagModal() {
   const {isDropTagModalOpen,dropTagTempGeometry,closeDropTagModal}=useStore();
@@ -16,9 +17,30 @@ export function DropTagModal() {
 }
 
 export function PopUpCard() {
-  const { selectedHazard, setSelectedHazard, setHazards, openPinModal, openEditModal, isMapAuthorized } = useStore();
+  const { selectedHazard, setSelectedHazard, setHazards, openEditModal, isMapAuthorized } = useStore();
+  const [deleteError, setDeleteError] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const selectedId = selectedHazard?.id;
+  useEffect(() => { setDeleteError(''); }, [selectedId]);
 
   if (!selectedHazard) return null;
+
+  // Editing is already unlocked here and the server checks the session on DELETE, so a confirmation is enough.
+  const deleteReport = async () => {
+    const name = selectedHazard.title || hazardDefinition(selectedHazard.type)?.label || 'this report';
+    if (!await askConfirm({ title: 'Delete this report?', message: `“${name}” will be removed from the map for everyone. This cannot be undone.`, confirmLabel: 'Delete report', tone: 'danger' })) return;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await HazardAPI.deleteHazard(selectedHazard.id);
+      setHazards(await HazardAPI.getAllHazards());
+      setSelectedHazard(null);
+    } catch {
+      setDeleteError('Could not delete this report. Try again.');
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const typeDef = hazardDefinition(selectedHazard.type);
   const isResource = selectedHazard.type === 'resource';
@@ -110,11 +132,13 @@ export function PopUpCard() {
             >
               <Edit3 className="w-4 h-4" /> Modify Record
             </button>
+            {deleteError && <p role="alert" className="text-sm font-semibold text-primary">{deleteError}</p>}
             <button 
-              onClick={() => openPinModal('delete', selectedHazard.id)}
-              className="w-full flex items-center justify-center gap-2 bg-error-container/50 text-[var(--color-primary-container)] hover:bg-[#ffdad6] py-2.5 text-[11px] font-bold uppercase tracking-[0.05em] transition-colors rounded-md"
+              onClick={deleteReport}
+              disabled={deleting}
+              className="disabled:opacity-50 w-full flex items-center justify-center gap-2 bg-error-container/50 text-[var(--color-primary-container)] hover:bg-[#ffdad6] py-2.5 text-[11px] font-bold uppercase tracking-[0.05em] transition-colors rounded-md"
             >
-              <X className="w-4 h-4" /> Delete report
+              <X className="w-4 h-4" /> {deleting ? 'Deleting…' : 'Delete report'}
             </button>
           </div>
         )}
@@ -124,10 +148,9 @@ export function PopUpCard() {
 }
 
 export function PinModal() {
-  const { isPinModalOpen, pinActionType, pinActionData, closePinModal, setHazards, setSelectedHazard, setMapAuthorized } = useStore();
+  const { isPinModalOpen, closePinModal, setMapAuthorized } = useStore();
   const [pin, setPin] = useState('');
   const [error, setError] = useState(false);
-  const [operationError, setOperationError] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
   const [success, setSuccess] = useState(false);
   const [message, setMessage] = useState('');
@@ -141,7 +164,6 @@ export function PinModal() {
     if (isPinModalOpen) {
       setPin('');
       setError(false);
-      setOperationError(false);
       setIsVerifying(false);
       setSuccess(false);
       setMessage('');
@@ -184,11 +206,7 @@ export function PinModal() {
         setSuccess(true);
         buzz(30);
         await new Promise(resolve => setTimeout(resolve, 450));
-        if (pinActionType === 'delete') {
-          await handleDelete();
-        } else if (pinActionType === 'unlock') {
-          handleUnlock();
-        }
+        handleUnlock();
       } else {
         setMessage('Wrong PIN. Try again.');
         setError(true);
@@ -225,26 +243,6 @@ export function PinModal() {
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
   }, [isPinModalOpen, pin, busy]);
 
-  const handleDelete = async () => {
-    if (pinActionData) {
-      try {
-        await HazardAPI.deleteHazard(pinActionData);
-        const hazards = await HazardAPI.getAllHazards();
-        setHazards(hazards);
-        setSelectedHazard(null);
-        closePinModal();
-      } catch {
-        setSuccess(false);
-        setPin('');
-        setMessage('Could not delete this record. Try again.');
-        setOperationError(true);
-        setTimeout(() => {
-          setOperationError(false);
-        }, 500);
-      }
-    }
-  };
-
   const handleUnlock = () => {
     setMapAuthorized(true);
     closePinModal();
@@ -262,7 +260,7 @@ export function PinModal() {
     <Dialog onClose={closePinModal} labelledBy="pin-heading">
       <motion.div 
         initial={{ opacity: 0, scale: 0.9 }}
-        animate={error || operationError ? { opacity: 1, scale: 1, x: [-10, 10, -10, 10, 0] } : { opacity: 1, scale: 1, x: 0 }}
+        animate={error ? { opacity: 1, scale: 1, x: [-10, 10, -10, 10, 0] } : { opacity: 1, scale: 1, x: 0 }}
         transition={{ type: 'spring', duration: 0.45, bounce: 0.3, x: { duration: 0.3 } }}
         className="w-80 bg-surface-container-lowest shadow-ambient rounded-xl p-8 relative border border-white/50"
       >
@@ -275,13 +273,11 @@ export function PinModal() {
             animate={success ? { scale: [1, 1.15, 1] } : { scale: 1 }}
             className={`w-14 h-14 rounded-full flex items-center justify-center font-bold text-3xl mx-auto mb-4 transition-colors duration-300 ${success ? 'bg-success text-white' : 'bg-error-container text-[var(--color-primary-container)] shadow-[0_4px_12px_rgba(183,0,17,0.1)]'}`}
           >
-            {success ? <Check className="w-7 h-7" strokeWidth={3} /> : pinActionType === 'unlock' ? <ShieldAlert className="w-6 h-6" /> : '!'}
+            {success ? <Check className="w-7 h-7" strokeWidth={3} /> : <ShieldAlert className="w-6 h-6" />}
           </motion.div>
           <h2 id="pin-heading" className="text-xl font-display font-bold tracking-tight text-on-surface">Enter PIN</h2>
           <p className="text-[11px] text-on-surface/60 mt-2 font-medium uppercase tracking-[0.05em]">
-            {pinActionType === 'unlock' 
-              ? 'Enter the 4-digit PIN to add and edit pins on the map.' 
-              : 'Enter the 4-digit PIN to delete this record.'}
+            Enter the 4-digit PIN to add and edit pins on the map.
           </p>
         </div>
         <p role="alert" className="min-h-5 -mt-3 mb-3 text-center text-sm font-semibold text-primary">{message}</p>

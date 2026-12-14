@@ -53,8 +53,7 @@ interface AppState {
   isDropTagModalOpen: boolean;
   dropTagTempGeometry: any | null; // From geoman
   isPinModalOpen: boolean;
-  pinActionType: 'delete' | 'unlock' | null;
-  pinActionData: any;
+  pinActionType: 'unlock' | null;
   isAnalyticsOpen: boolean;
 
   // Edit hazard modal
@@ -77,7 +76,7 @@ interface AppState {
   openDropTagModal: (geom: any) => void;
   closeDropTagModal: () => void;
   
-  openPinModal: (type: 'delete' | 'unlock', data?: any) => void;
+  openPinModal: (type: 'unlock') => void;
   closePinModal: () => void;
 
   setAnalyticsOpen: (val: boolean) => void;
@@ -124,7 +123,6 @@ export const useStore = create<AppState>((set) => ({
   dropTagTempGeometry: null,
   isPinModalOpen: false,
   pinActionType: null,
-  pinActionData: null,
   isAnalyticsOpen: false,
 
   isEditModalOpen: false,
@@ -182,8 +180,8 @@ export const useStore = create<AppState>((set) => ({
   openDropTagModal: (geom) => set({ isDropTagModalOpen: true, dropTagTempGeometry: geom }),
   closeDropTagModal: () => set({ isDropTagModalOpen: false, dropTagTempGeometry: null }),
   
-  openPinModal: (type, data) => set({ isPinModalOpen: true, pinActionType: type, pinActionData: data }),
-  closePinModal: () => set({ isPinModalOpen: false, pinActionType: null, pinActionData: null }),
+  openPinModal: (type) => set({ isPinModalOpen: true, pinActionType: type }),
+  closePinModal: () => set({ isPinModalOpen: false, pinActionType: null }),
 
   setAnalyticsOpen: (val) => set({ isAnalyticsOpen: val }),
 

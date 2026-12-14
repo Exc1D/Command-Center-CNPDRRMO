@@ -1,5 +1,6 @@
 import { ReferenceControls } from './ReferenceControls';
 import { SymbolOptions } from './SymbolOptions';
+import { askConfirm, askText } from './ConfirmDialog';
 import { useEffect, useRef, useState } from 'react';
 import {
   Archive,
@@ -93,6 +94,8 @@ function localDateTime(iso?: string) {
   if (Number.isNaN(date.getTime())) return '';
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
+
+const confirmDiscard = () => askConfirm({ title: 'Discard unsaved changes?', message: 'The edits you have not saved will be lost.', confirmLabel: 'Discard changes', cancelLabel: 'Keep editing', tone: 'danger' });
 
 async function refreshScenarios() {
   usePlanningStore.getState().setScenarios(await PlanningAPI.list(useStore.getState().isMapAuthorized));
@@ -209,7 +212,7 @@ export function PlanningSidebar() {
   const recentPlans = planning.scenarios.filter(item => !item.archivedAt).slice(0, 3);
 
   const openScenario = async (next: PlanningScenario) => {
-    if (planning.dirty && !confirm('Discard unsaved changes?')) return;
+    if (planning.dirty && !await confirmDiscard()) return;
     planning.load(next);
     setSidebarTab('brief');
     operational.applyPlanningMapState(next.mapState);
@@ -219,7 +222,7 @@ export function PlanningSidebar() {
         planning.setLockAcquired(true);
       } catch (error) {
         const locked = (error as { response?: { status?: number } }).response?.status === 409;
-        if (locked && confirm('Another planner holds this edit lock. Force unlock it?')) {
+        if (locked && await askConfirm({ title: 'Another planner is editing this plan', message: 'Taking over the edit lock can discard their unsaved work. Choose “View only” to open it read-only with their live preview.', confirmLabel: 'Take over editing', cancelLabel: 'View only', tone: 'danger' })) {
           try { await PlanningAPI.acquireLock(next.id, planning.sessionId, true); planning.setLockAcquired(true); }
           catch { planning.setMessage('Could not take over the edit lock'); }
         } else planning.setMessage(locked ? 'Opened read-only with the live preview' : 'Opened offline without an edit lock');
@@ -279,7 +282,7 @@ export function PlanningSidebar() {
 
   const publish = async () => {
     if (!canPublish || publishing) return;
-    if (validation.warnings.length && !confirm(`${validation.warnings.join('. ')}. Publish anyway?`)) return;
+    if (validation.warnings.length && !await askConfirm({ title: 'Publish with warnings?', message: validation.warnings.join('\n'), confirmLabel: 'Publish anyway', cancelLabel: 'Go back' })) return;
     setPublishing(true);
     try {
       const published = await PlanningAPI.publish(scenario.id, planning.sessionId);
@@ -305,8 +308,8 @@ export function PlanningSidebar() {
             planning.setMessage('Copied as a new draft. Set its start and end times, then save.');
             setSidebarTab('brief');
           }}>Duplicate</button>
-          <button className="min-h-11 px-2.5 rounded-lg text-xs font-semibold text-on-surface/65 hover:bg-surface-container hover:text-on-surface" onClick={() => {
-            if (!planning.dirty || confirm('Discard unsaved changes?')) { planning.newBoard(); setSidebarTab('brief'); }
+          <button className="min-h-11 px-2.5 rounded-lg text-xs font-semibold text-on-surface/65 hover:bg-surface-container hover:text-on-surface" onClick={async () => {
+            if (!planning.dirty || await confirmDiscard()) { planning.newBoard(); setSidebarTab('brief'); }
           }}>New</button>
           </div>
         </div>
@@ -354,12 +357,12 @@ export function PlanningSidebar() {
             {filteredSymbols.length === 0 && <p className="py-5 text-center text-xs text-on-surface/55">No symbols match that search.</p>}
             <details className="mt-3"><summary className="min-h-11 cursor-pointer text-xs font-semibold py-3">Size and templates</summary>
             <div className="grid grid-cols-[1fr_auto] gap-2 mt-2"><select aria-label="Symbol size" value={planning.symbolSize} onChange={event => planning.setSymbolSize(event.target.value as typeof planning.symbolSize)} className="h-12 bg-surface-container-lowest border border-outline-variant/45 px-3 rounded-xl text-sm capitalize"><option>small</option><option>medium</option><option>large</option></select><button disabled={!operational.isMapAuthorized} onClick={async () => {
-              const name = prompt('Template name');
-              if (!name?.trim()) return;
-              const template: PlanningTemplate = { id: crypto.randomUUID(), name: name.trim(), symbolKey: planning.symbolKey, color: planning.style.color, size: planning.symbolSize, updatedAt: new Date().toISOString() };
+              const name = await askText({ title: 'Save symbol template', message: 'Saves the current symbol, color and size so every planner can reuse them.', confirmLabel: 'Save template', field: { label: 'Template name', placeholder: 'Example: Rescue team staging' } });
+              if (!name) return;
+              const template: PlanningTemplate = { id: crypto.randomUUID(), name, symbolKey: planning.symbolKey, color: planning.style.color, size: planning.symbolSize, updatedAt: new Date().toISOString() };
               try { await PlanningAPI.saveTemplate(template); setTemplates(await PlanningAPI.templates(true)); } catch (error) { planning.setMessage(error instanceof Error ? error.message : 'Could not save template'); }
             }} className="h-12 px-4 bg-surface-container-lowest border border-outline-variant/45 rounded-xl text-xs font-bold disabled:opacity-40">Save template</button></div>
-            {templates.length > 0 && <details className="mt-3"><summary className="min-h-11 flex items-center text-xs font-bold cursor-pointer">Shared symbol templates</summary><div className="space-y-2 mt-2">{templates.map(template => <div key={template.id} className="flex gap-2"><button onClick={() => { planning.setStyle({ color: template.color }); planning.setSymbolSize(template.size); planning.setSymbolKey(template.symbolKey); }} className="flex-1 min-h-11 px-3 bg-surface-container-lowest rounded-lg text-xs text-left truncate">{template.name}</button><button aria-label={`Delete ${template.name}`} disabled={!operational.isMapAuthorized} onClick={async () => { if (!confirm(`Delete template “${template.name}”?`)) return; try { await PlanningAPI.deleteTemplate(template.id); setTemplates(await PlanningAPI.templates(true)); } catch (error) { planning.setMessage(error instanceof Error ? error.message : 'Could not delete template'); } }} className="w-11 h-11 grid place-items-center bg-error-container rounded-lg disabled:opacity-40"><X size={16} /></button></div>)}</div></details>}
+            {templates.length > 0 && <details className="mt-3"><summary className="min-h-11 flex items-center text-xs font-bold cursor-pointer">Shared symbol templates</summary><div className="space-y-2 mt-2">{templates.map(template => <div key={template.id} className="flex gap-2"><button onClick={() => { planning.setStyle({ color: template.color }); planning.setSymbolSize(template.size); planning.setSymbolKey(template.symbolKey); }} className="flex-1 min-h-11 px-3 bg-surface-container-lowest rounded-lg text-xs text-left truncate">{template.name}</button><button aria-label={`Delete ${template.name}`} disabled={!operational.isMapAuthorized} onClick={async () => { if (!await askConfirm({ title: 'Delete this template?', message: `“${template.name}” will be removed for every planner.`, confirmLabel: 'Delete template', tone: 'danger' })) return; try { await PlanningAPI.deleteTemplate(template.id); setTemplates(await PlanningAPI.templates(true)); } catch (error) { planning.setMessage(error instanceof Error ? error.message : 'Could not delete template'); } }} className="w-11 h-11 grid place-items-center bg-error-container rounded-lg disabled:opacity-40"><X size={16} /></button></div>)}</div></details>}
             </details>
             </div>
           </details>
@@ -391,7 +394,7 @@ export function PlanningSidebar() {
             <input ref={importInput} type="file" accept=".cnplan,application/json" hidden onChange={async event => { const file = event.target.files?.[0]; if (!file) return; try { if (!province) throw new Error('Province boundary is still loading'); const imported = importPlanningFile(await file.text(), province); planning.load(imported.scenario, true); setSidebarTab('brief'); if (operational.isMapAuthorized) { await Promise.all(imported.templates.map(template => PlanningAPI.saveTemplate(template))); setTemplates(await PlanningAPI.templates(true)); } else setTemplates(current => [...new Map([...current, ...imported.templates].map(template => [template.id, template])).values()]); planning.setMessage(`Imported as a new draft${imported.templates.length ? ` with ${imported.templates.length} template${imported.templates.length === 1 ? '' : 's'}` : ''}`); } catch (error) { planning.setMessage(error instanceof Error ? error.message : 'The plan file is not valid'); } event.target.value = ''; }} />
           </details>
 
-          {!planning.temporary && <section className="grid grid-cols-2 gap-2 border-t border-outline-variant/35 pt-5"><button disabled={!canEdit} onClick={async () => { planning.edit(current => ({ ...current, archivedAt: current.archivedAt ? undefined : new Date().toISOString() })); await saveCurrentPlanningScenario(); }} className="h-12 bg-surface-container-lowest border border-outline-variant/40 rounded-xl text-xs font-bold disabled:opacity-40"><Archive size={15} className="inline mr-2" />{scenario.archivedAt ? 'Restore plan' : 'Archive plan'}</button><button disabled={!canEdit} onClick={async () => { const typed = prompt(`Type “${scenario.name}” to permanently delete it.`); if (typed !== scenario.name) return; try { await PlanningAPI.remove(scenario, planning.sessionId); planning.newBoard(); setSidebarTab('brief'); await refreshScenarios(); } catch (error) { planning.setMessage(error instanceof Error ? error.message : 'The plan could not be deleted'); } }} className="h-12 bg-error-container text-on-error-container rounded-xl text-xs font-bold disabled:opacity-40"><Trash2 size={15} className="inline mr-2" />Delete plan</button></section>}
+          {!planning.temporary && <section className="grid grid-cols-2 gap-2 border-t border-outline-variant/35 pt-5"><button disabled={!canEdit} onClick={async () => { if (!scenario.archivedAt && !await askConfirm({ title: 'Archive this plan?', message: 'It moves to the Archived list. You can restore it later.', confirmLabel: 'Archive plan' })) return; planning.edit(current => ({ ...current, archivedAt: current.archivedAt ? undefined : new Date().toISOString() })); await saveCurrentPlanningScenario(); }} className="h-12 bg-surface-container-lowest border border-outline-variant/40 rounded-xl text-xs font-bold disabled:opacity-40"><Archive size={15} className="inline mr-2" />{scenario.archivedAt ? 'Restore plan' : 'Archive plan'}</button><button disabled={!canEdit} onClick={async () => { const typed = await askText({ title: 'Delete this plan permanently?', message: 'Every draft and published revision of this plan is removed. This cannot be undone.', confirmLabel: 'Delete plan', tone: 'danger', field: { label: `Type “${scenario.name}” to confirm`, mustEqual: scenario.name } }); if (typed === null) return; try { await PlanningAPI.remove(scenario, planning.sessionId); planning.newBoard(); setSidebarTab('brief'); await refreshScenarios(); } catch (error) { planning.setMessage(error instanceof Error ? error.message : 'The plan could not be deleted'); } }} className="h-12 bg-error-container text-on-error-container rounded-xl text-xs font-bold disabled:opacity-40"><Trash2 size={15} className="inline mr-2" />Delete plan</button></section>}
         </div>}
       </div>
 

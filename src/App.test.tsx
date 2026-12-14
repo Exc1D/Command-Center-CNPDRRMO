@@ -184,15 +184,17 @@ describe('App', () => {
     usePlanningStore.getState().enter();
     usePlanningStore.getState().newBoard();
     usePlanningStore.getState().edit(plan => ({ ...plan, notes: 'Keep this draft' }));
-    vi.stubGlobal('confirm', vi.fn().mockReturnValue(false));
     render(<App />);
     expect(screen.getByTestId('planning-sidebar')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'View Analytics' })).not.toBeInTheDocument();
     const back = screen.getByRole('link', { name: 'Interactive map' });
     expect(back).toHaveAttribute('href', '/');
     await userEvent.click(back);
-    expect(confirm).toHaveBeenCalledWith('Discard unsaved planning changes?');
+    expect(screen.getByRole('dialog', { name: 'Discard unsaved planning changes?' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(screen.queryByRole('dialog', { name: 'Discard unsaved planning changes?' })).not.toBeInTheDocument();
     expect(usePlanningStore.getState().history?.present.notes).toBe('Keep this draft');
+    expect(usePlanningStore.getState().dirty).toBe(true);
   });
 
   it('collapses and keeps the sidebar mounted for reopening', async () => {
