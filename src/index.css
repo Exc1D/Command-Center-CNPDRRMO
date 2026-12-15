@@ -62,12 +62,61 @@ summary:active,
 .nav-text-button:focus-visible { outline: 2px solid var(--color-tertiary); outline-offset: 2px; }
 .nav-text-button:disabled { opacity: 0.4; cursor: default; }
 
-/* Monitor summary: each card is a shortcut; the chip hides or restores the strip. */
-.summary-card, .summary-chip { background: rgb(255 255 255 / 0.95); border: 1px solid rgb(0 0 0 / 0.1); box-shadow: 0 4px 16px rgb(0 0 0 / 0.1); cursor: pointer; transition: background 150ms, transform 150ms; }
-.summary-card { border-radius: 12px; padding: 8px 12px; }
-.summary-chip { border-radius: 999px; min-height: 36px; padding: 0 12px; font-size: 13px; font-weight: 600; color: var(--color-tertiary); }
-.summary-card:hover, .summary-chip:hover { background: #fff; transform: translateY(-1px); }
-.summary-card:focus-visible, .summary-chip:focus-visible { outline: 2px solid var(--color-tertiary); outline-offset: 2px; }
+/* Monitor overlay: summary strip, then the filtered-view bar, stacked in the map's top-left. */
+.map-overlay-stack { position: absolute; top: 12px; left: 64px; right: 12px; z-index: 450; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; pointer-events: none; }
+.map-overlay-stack > * { pointer-events: auto; }
+.summary-strip { display: flex; align-items: stretch; max-width: 100%; border-radius: 16px; background: rgb(255 255 255 / 0.96); border: 1px solid rgb(0 0 0 / 0.08); box-shadow: 0 6px 24px rgb(0 0 0 / 0.12); overflow: hidden; }
+.summary-card { position: relative; display: flex; align-items: flex-start; gap: 10px; min-width: 150px; padding: 10px 16px 10px 12px; border: 0; background: transparent; cursor: pointer; }
+.summary-card + .summary-card { box-shadow: inset 1px 0 0 rgb(60 60 67 / 0.12); }
+.summary-card:hover { background: rgb(118 118 128 / 0.08); }
+.summary-card:focus-visible { outline-offset: -3px; }
+.summary-icon { display: grid; place-items: center; width: 32px; height: 32px; margin-top: 2px; border-radius: 10px; background: rgb(118 118 128 / 0.12); color: rgb(60 60 67 / 0.8); flex-shrink: 0; }
+.summary-label { display: block; font-size: 12px; font-weight: 500; color: rgb(60 60 67 / 0.78); white-space: nowrap; }
+.summary-value { display: block; font-size: 20px; font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.summary-detail { display: block; font-size: 12px; color: rgb(60 60 67 / 0.78); white-space: nowrap; }
+/* Normal stays neutral; only abnormal states take color, with a bar so it doesn't rely on hue alone. */
+.summary-card[data-tone="warn"] .summary-icon { background: #fff4d6; color: #8a5a00; }
+.summary-card[data-tone="warn"] .summary-detail { color: #8a5a00; font-weight: 600; }
+.summary-card[data-tone="alert"] { background: #fff1f0; }
+.summary-card[data-tone="alert"]:hover { background: #ffe5e3; }
+.summary-card[data-tone="alert"] .summary-icon { background: #d70015; color: #fff; }
+.summary-card[data-tone="alert"] .summary-value { color: #b3001a; }
+.summary-card[data-tone="alert"] .summary-detail { color: #b3001a; font-weight: 600; }
+.summary-card[data-tone="alert"]::before, .summary-card[data-tone="warn"]::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: #d70015; }
+.summary-card[data-tone="warn"]::before { background: #e0a100; }
+.summary-hide { display: grid; place-items: center; width: 44px; flex-shrink: 0; border: 0; background: transparent; color: var(--color-tertiary); box-shadow: inset 1px 0 0 rgb(60 60 67 / 0.12); cursor: pointer; }
+.summary-hide:hover { background: rgb(0 122 255 / 0.08); }
+.summary-chip, .unlock-cta { background: rgb(255 255 255 / 0.96); border: 1px solid rgb(0 0 0 / 0.1); box-shadow: 0 4px 16px rgb(0 0 0 / 0.1); cursor: pointer; border-radius: 999px; min-height: 40px; padding: 0 14px; font-size: 14px; font-weight: 600; color: var(--color-tertiary); }
+.summary-chip:hover, .unlock-cta:hover { background: #fff; }
+.unlock-cta { min-height: 48px; padding: 0 20px; font-size: 15px; background: var(--color-tertiary); color: #fff; border-color: transparent; box-shadow: 0 8px 24px rgb(0 122 255 / 0.35); }
+.unlock-cta:hover { background: #0a6fe0; }
+.filter-bar { display: flex; align-items: center; gap: 10px; min-height: 44px; max-width: 100%; padding: 4px 4px 4px 14px; border-radius: 999px; background: #1c1c1e; color: #fff; font-size: 13px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.2); animation: pop-in 360ms var(--ease-bounce); }
+.filter-bar > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filter-reset { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: #fff; color: #1c1c1e; font-size: 13px; font-weight: 600; cursor: pointer; flex-shrink: 0; }
+.filter-reset:hover { background: #e9e9ee; }
+
+/* Header: workspace switch, exception status, clock, editing state. */
+.mode-switch { display: inline-flex; padding: 3px; border-radius: 12px; background: rgb(118 118 128 / 0.12); }
+.mode-switch a { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border-radius: 9px; color: rgb(60 60 67 / 0.85); font-size: 14px; font-weight: 600; text-decoration: none; transition: background-color 200ms ease-out, color 200ms ease-out, box-shadow 200ms ease-out; }
+.mode-switch a:hover { color: var(--color-on-surface); }
+.mode-switch a[aria-current="page"] { background: #fff; color: var(--mode-tint); box-shadow: 0 1px 4px rgb(0 0 0 / 0.12), 0 0 0 0.5px rgb(0 0 0 / 0.04); cursor: default; }
+.mode-switch a:focus-visible { outline: 2px solid var(--color-tertiary); outline-offset: 2px; }
+.header-clock { display: inline-flex; flex-direction: column; align-items: flex-end; padding: 0 10px; font-size: 11px; line-height: 1.15; color: rgb(60 60 67 / 0.75); font-variant-numeric: tabular-nums; }
+.header-clock strong { font-size: 16px; font-weight: 700; color: var(--color-on-surface); letter-spacing: -0.01em; }
+.system-status { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 999px; background: #fff4d6; color: #7a4f00; font-size: 13px; font-weight: 600; white-space: nowrap; animation: pop-in 360ms var(--ease-bounce); }
+.edit-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid rgb(60 60 67 / 0.18); border-radius: 999px; background: transparent; color: rgb(60 60 67 / 0.9); font-size: 13px; font-weight: 600; cursor: pointer; }
+.edit-chip:hover { background: rgb(118 118 128 / 0.1); }
+.edit-chip[data-on="true"] { background: #e6f7ec; border-color: #9fdcb2; color: #0b6b2c; }
+.edit-chip[data-on="true"]:hover { background: #d4f1de; }
+
+/* Sidebar basemap picker: three visible choices, one tap each. */
+.operational-sidebar fieldset.basemap-picker { padding: 0; background: transparent; }
+.basemap-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+.basemap-option { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 64px; border-radius: 12px; background: #fff; border: 2px solid transparent; color: rgb(60 60 67 / 0.85); font-size: 13px; font-weight: 600; cursor: pointer; transition: border-color 180ms ease-out, color 180ms ease-out; }
+.basemap-option:hover { color: var(--color-on-surface); }
+.basemap-option input { position: absolute; opacity: 0; pointer-events: none; }
+.basemap-option:has(input:checked) { border-color: var(--color-tertiary); color: var(--color-tertiary); }
+.basemap-option:has(input:focus-visible) { outline: 2px solid var(--color-tertiary); outline-offset: 2px; }
 
 .sidebar-rail { --sidebar-width: min(360px, calc(100vw - 64px)); position: relative; z-index: 500; width: var(--sidebar-width); flex-shrink: 0; transition: width 520ms var(--ease-spring); }
 .sidebar-rail[data-planning="true"] { --sidebar-width: min(420px, calc(100vw - 64px)); }
@@ -159,11 +208,20 @@ summary:active,
 .planning-sidebar details[open] > summary > svg { transform: rotate(90deg); }
 @keyframes panel-reveal { from { opacity: 0; } to { opacity: 1; } }
 @keyframes panel-arrive { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: translateX(0); } }
+@media (max-width: 1100px) { .app-header .brand-text p { display: none; } }
 @media (max-width: 680px) {
-  .app-header { height: auto; min-height: 76px; padding: 12px 16px 8px; flex-wrap: wrap; gap: 8px; }
+  .app-header { height: auto; min-height: 76px; padding: 10px 12px 8px; flex-wrap: wrap; gap: 8px; }
   .app-header h1 { font-size: 18px; }
-  .header-actions { width: 100%; justify-content: space-between; gap: 4px; }
-  .header-actions .nav-text-button { padding-inline: 4px; }
+  .mode-switch { order: 3; width: 100%; }
+  .mode-switch a { flex: 1; justify-content: center; }
+  .header-actions { gap: 4px; }
+  .header-actions .nav-text-button { padding-inline: 8px; }
+  .system-status > span { display: none; }
+  /* Phones: one swipeable row instead of four stacked cards over the map. */
+  .map-overlay-stack { right: 0; }
+  .summary-strip { max-width: calc(100% - 12px); overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+  .summary-strip::-webkit-scrollbar { display: none; }
+  .summary-card { min-width: 140px; scroll-snap-align: start; }
 }
 
 /* Geoman's masked data URLs are rejected by browsers after Vite processes them. */
@@ -425,20 +483,22 @@ textarea:disabled {
   display: none;
 }
 
+/* Red means danger (ISA-101); routine primary actions use the system blue. */
 .btn-primary {
-  background: var(--color-primary);
-  color: var(--color-on-primary);
+  background: var(--color-tertiary);
+  color: var(--color-on-tertiary);
   border-radius: 0.75rem;
   transition: background-color 180ms ease-out;
   border: none;
 }
 
 .btn-primary:hover {
-  background: var(--color-primary-container);
+  background: #0a6fe0;
 }
 
+/* Filled with a deeper orange: white on the system orange is only 2.2:1, this is 5:1 (WCAG 1.4.3). */
 .btn-planning {
-  background: var(--color-planning);
+  background: #b35300;
   border: none;
   border-radius: 0.75rem;
   color: var(--color-on-planning);
@@ -446,7 +506,7 @@ textarea:disabled {
 }
 
 .btn-planning:hover {
-  background: oklch(0.49 0.115 75);
+  background: #9a4700;
 }
 
 /* Customizing Geoman Controls for Editorial Resilience */
@@ -517,6 +577,19 @@ textarea:disabled {
 .reference-check input { width: 20px; height: 20px; flex-shrink: 0; accent-color: var(--color-tertiary); }
 .reference-select:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--color-tertiary); outline-offset: 2px; }
 .incident-icon { background: white; border: 2px solid currentColor; border-radius: 12px; display: grid; place-items: center; font-size: 24px; font-weight: bold; box-shadow: 0 2px 6px #0004; }
+/* Severity: ring color + size + badge shape, so it still reads in grayscale or for color-blind operators. */
+.incident-icon[class*="incident-icon--"] { position: relative; border-radius: 50%; border-width: 3px; overflow: visible; }
+.incident-icon--critical { border-color: #d70015; box-shadow: 0 0 0 3px rgb(215 0 21 / 0.25), 0 4px 12px rgb(0 0 0 / 0.35); }
+.incident-icon--severe { border-color: #e8590c; box-shadow: 0 0 0 2px rgb(232 89 12 / 0.2), 0 3px 10px rgb(0 0 0 / 0.3); }
+.incident-icon--moderate { border-color: #b58100; }
+.incident-icon--minor { border-color: #aeaeb2; border-width: 2px; opacity: 0.92; }
+.incident-badge { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 3px; border-radius: 999px; border: 2px solid #fff; color: #fff; font-size: 9px; line-height: 14px; text-align: center; box-shadow: 0 1px 3px rgb(0 0 0 / 0.35); }
+/* Critical markers ripple three times on arrival, then hold still so the room isn't distracted. */
+.incident-icon--critical::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 3px solid #d70015; animation: critical-ripple 1.6s ease-out 3; pointer-events: none; }
+@keyframes critical-ripple { from { opacity: 0.9; scale: 1; } to { opacity: 0; scale: 1.9; } }
+.severity-key { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 8px 0 4px; font-size: 12px; color: rgb(60 60 67 / 0.85); }
+.severity-key span { display: inline-flex; align-items: center; gap: 6px; }
+.severity-key i { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 3px solid; font-style: normal; }
 
 /* Map overlays must not intercept incident or planning marker placement. */
 .incident-drawing .leaflet-overlay-pane *, .incident-drawing .leaflet-marker-pane *,
@@ -534,3 +607,25 @@ textarea:disabled {
 @media (max-width: 640px) { .location-card { left: 16px; right: 16px; width: auto; bottom: 88px; } }
 .operational-sidebar .elements-group { border-radius: 12px; background: #fff; padding: 8px 16px 12px; }
 .operational-sidebar .elements-group .reference-select { background: rgb(118 118 128 / 0.12); margin: 4px 0; }
+
+/* Incident detail card: readable sizes, severity pill with a shape, full-size actions. */
+.severity-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 12px; border-radius: 999px; background: color-mix(in srgb, var(--pill) 14%, white); color: color-mix(in srgb, var(--pill) 80%, black); border: 1px solid color-mix(in srgb, var(--pill) 35%, white); font-size: 13px; font-weight: 700; }
+.incident-facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 14px; }
+.incident-facts dt { color: rgb(60 60 67 / 0.75); }
+.incident-facts dd { font-weight: 600; }
+.card-action { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border-radius: 12px; background: rgb(118 118 128 / 0.12); color: var(--color-tertiary); font-size: 15px; font-weight: 600; }
+.card-action:hover { background: rgb(118 118 128 / 0.2); }
+.card-action--danger { background: transparent; color: #c4001a; border: 1px solid rgb(196 0 26 / 0.25); }
+.card-action--danger:hover { background: #fff1f0; }
+
+/* Planning empty state: the three-step path, numbered so the order is clear. */
+.planning-steps { display: grid; gap: 10px; counter-reset: none; }
+.planning-steps li { display: flex; gap: 12px; padding: 12px 14px; border-radius: 14px; background: var(--color-surface-container-lowest); }
+.planning-steps li > span { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--color-planning-container); color: var(--color-on-planning-container); font-weight: 700; font-size: 14px; flex-shrink: 0; }
+.planning-steps strong { font-size: 15px; }
+.planning-steps p { font-size: 13px; color: rgb(60 60 67 / 0.78); margin-top: 2px; }
+
+/* Plain CSS outranks Tailwind's layered utilities, so responsive hiding for custom classes lives here. */
+@media (max-width: 767px) { .header-clock { display: none; } }
+@media (max-width: 680px) { .summary-card { flex-shrink: 0; min-width: 168px; } }
+.severity-key { display: grid; grid-template-columns: 1fr 1fr; }

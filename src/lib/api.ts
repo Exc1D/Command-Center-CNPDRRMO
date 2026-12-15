@@ -75,6 +75,7 @@ function syncedTable<T extends SyncRecord>({ table, endpoint, fields, fromServer
       try {
         if (navigator.onLine) {
           const response = await axios.get(endpoint);
+          useStore.getState().markServerFetch?.();
           return reconcile(table, (response.data as T[]).map(fromServer));
         }
       } catch (error) {

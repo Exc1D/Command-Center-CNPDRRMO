@@ -32,7 +32,8 @@ vi.mock('framer-motion', () => ({
 }));
 
 // Mock lucide-react icons
-vi.mock('lucide-react', () => ({
+vi.mock('lucide-react', async importOriginal => ({
+  ...await importOriginal<typeof import('lucide-react')>(),
   AlertTriangle: () => <span data-testid="icon-alert-triangle">AlertTriangle</span>,
   X: () => <span data-testid="icon-x">X</span>,
   Trash2: () => <span data-testid="icon-trash">Trash2</span>,

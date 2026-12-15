@@ -1,9 +1,13 @@
 import { useId } from 'react';
 import { HazardLegend } from './HazardLegend';
 import { useStore } from '../lib/store';
-import { barangaysFor, municipalities, HAZARD_TYPES, REFERENCE_LAYERS, ELEMENT_LAYERS, LEGACY_TYPES } from '../lib/reference';
+import { barangaysFor, municipalities, HAZARD_TYPES, REFERENCE_LAYERS, ELEMENT_LAYERS, LEGACY_TYPES, SEVERITY_STYLE } from '../lib/reference';
 import population from '../lib/populationSummary.json';
 import { MAP_CONFIG } from '../lib/constants';
+import { Map as MapIcon, Mountain, Satellite } from 'lucide-react';
+
+const BASEMAPS = [{id:'street',label:'Street',Icon:MapIcon},{id:'topo',label:'Terrain',Icon:Mountain},{id:'satellite',label:'Satellite',Icon:Satellite}] as const;
+const SEVERITY_KEY = Object.entries(SEVERITY_STYLE) as [string, typeof SEVERITY_STYLE[string]][];
 
 export function LocationFields({municipality,barangay,onChange,required=false}:{municipality:string;barangay:string;onChange:(m:string,b:string)=>void;required?:boolean}) {
   const id = useId();
@@ -52,7 +56,15 @@ export function ReferenceControls() {
         else s.flyTo(MAP_CONFIG.PROVINCE_CENTER,MAP_CONFIG.DEFAULT_ZOOM);
       }}/>
     </section>
-    <label className="block font-bold">Basemap<select className="reference-select mt-2" aria-label="Basemap" value={s.baseMap} onChange={e=>s.setBaseMap(e.target.value as typeof s.baseMap)}><option value="" disabled>Select basemap</option><option value="street">Street · OpenStreetMap</option><option value="topo">Topographic · OpenTopoMap</option><option value="satellite">Satellite · Esri</option></select></label>
+    {/* Roth & Harrower: show the choices instead of hiding them in a dropdown. */}
+    <fieldset className="basemap-picker"><legend>Basemap</legend>
+      <div className="basemap-options">
+        {BASEMAPS.map(({id,label,Icon})=><label key={id} className="basemap-option">
+          <input type="radio" name="basemap" value={id} checked={(s.baseMap||'street')===id} onChange={()=>s.setBaseMap(id)}/>
+          <Icon size={20} aria-hidden="true"/><span>{label}</span>
+        </label>)}
+      </div>
+    </fieldset>
     <label className="block font-bold">Hazard zones<select className="reference-select mt-2" aria-label="Hazard zones" value={s.referenceLayers[0] ?? ''} onChange={e=>useStore.setState({referenceLayers:e.target.value?[e.target.value]:[]})}>
       <option value="">Select hazard</option>
       {REFERENCE_LAYERS.map(layer=><option key={layer.id} value={layer.id}>{layer.label}</option>)}
@@ -67,6 +79,9 @@ export function ReferenceControls() {
           {incidentType==='mixed' && <option value="mixed" disabled>Several types</option>}
           {HAZARD_TYPES.map(t=><option key={t.id} value={t.id}>{t.symbol} {t.label}</option>)}
         </select>
+        {s.incidentsVisible && <div className="severity-key" aria-label="Incident marker key">
+          {SEVERITY_KEY.map(([label,style])=><span key={label}><i aria-hidden="true" style={{borderColor:style.color}}/>{style.badge && <b aria-hidden="true" style={{color:style.color}}>{style.badge}</b>}{label}</span>)}
+        </div>}
         {hasLegacy && <label className="reference-check text-xs"><input type="checkbox" disabled={!s.incidentsVisible} checked={legacyOn} onChange={()=>LEGACY_TYPES.forEach(t=>s.toggleFilter(t.id))}/>Include legacy records</label>}
       </div>
     </section>

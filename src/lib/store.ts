@@ -4,7 +4,7 @@ import type { PlanningScenario } from './planning';
 
 import { HAZARD_TYPES, FLOOD_COLORS, filterIncidents } from './reference';
 
-// '' = not chosen yet: the picker shows "Select basemap" and the map draws Street (review 4.1).
+// '' = not chosen yet: the map draws Street, so the picker marks Street as the one shown.
 type BaseMapType = '' | 'street' | 'topo' | 'satellite';
 
 interface AppState {
@@ -48,6 +48,9 @@ interface AppState {
   setSyncState: (s: { isSyncing: boolean; lastSyncError: string | null }) => void;
   clearSyncError: () => void;
   setSyncError: (msg: string) => void;
+  // When the server last answered a data fetch; null until it has. Drives the stale-data warning.
+  lastServerFetchAt: number | null;
+  markServerFetch: () => void;
 
   // Modals state
   isDropTagModalOpen: boolean;
@@ -191,4 +194,6 @@ export const useStore = create<AppState>((set) => ({
   setSyncState: (s) => set({ syncState: s }),
   clearSyncError: () => set((state) => ({ syncState: { ...state.syncState, lastSyncError: null } })),
   setSyncError: (msg) => set((state) => ({ syncState: { ...state.syncState, lastSyncError: msg } })),
+  lastServerFetchAt: null,
+  markServerFetch: () => set({ lastServerFetchAt: Date.now() }),
 }));

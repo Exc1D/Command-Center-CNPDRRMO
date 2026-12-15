@@ -226,4 +226,43 @@ describe('App', () => {
       expect(state.isAnalyticsOpen).toBe(true);
     });
   });
+
+  describe('situation awareness cues', () => {
+    const flood = (severity: string, id = severity) => ({ id, type: 'flood', severity, title: 'Flood', municipality: 'Daet', barangay: 'Bagasbas', notes: '', geometry: { type: 'Point', coordinates: [123, 14] }, dateAdded: '2026-12-01T00:00:00Z' });
+
+    it('colors only abnormal summary tiles and names the critical count', async () => {
+      mockGetAllHazards.mockResolvedValue([flood('Critical'), flood('Minor')]);
+      render(<App />);
+      const tile = await screen.findByRole('button', { name: /Incidents logged/ });
+      await waitFor(() => expect(tile).toHaveAttribute('data-tone', 'alert'));
+      expect(tile).toHaveTextContent('1 critical');
+      expect(screen.getByRole('button', { name: /Evacuees inside now/ })).toHaveAttribute('data-tone', 'normal');
+    });
+
+    it('says when the map is filtered and resets it in one tap', async () => {
+      render(<App />);
+      expect(screen.queryByRole('status', { name: 'Active map filters' })).not.toBeInTheDocument();
+      act(() => { useStore.getState().setLocationFilter('Daet', ''); useStore.getState().setFilters(['flood']); });
+      const bar = screen.getByRole('status', { name: 'Active map filters' });
+      expect(bar).toHaveTextContent('Daet · Flood only');
+      await userEvent.click(screen.getByRole('button', { name: 'Show all' }));
+      expect(useStore.getState().selectedMunicipality).toBe('');
+      expect(screen.queryByRole('status', { name: 'Active map filters' })).not.toBeInTheDocument();
+    });
+
+    it('stays silent while online and speaks up when offline', async () => {
+      render(<App />);
+      expect(screen.queryByText(/Offline · showing saved data/)).not.toBeInTheDocument();
+      const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+      act(() => window.dispatchEvent(new Event('offline')));
+      expect(screen.getByText('Offline · showing saved data')).toBeInTheDocument();
+      online.mockRestore();
+    });
+
+    it('shows the editing state in the header and opens the PIN to unlock', async () => {
+      render(<App />);
+      await userEvent.click(screen.getByRole('button', { name: 'View only. Unlock editing' }));
+      expect(useStore.getState()).toMatchObject({ isPinModalOpen: true, pinActionType: 'unlock' });
+    });
+  });
 });
