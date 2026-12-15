@@ -239,6 +239,15 @@ describe('App', () => {
       expect(screen.getByRole('button', { name: /Evacuees inside now/ })).toHaveAttribute('data-tone', 'normal');
     });
 
+    it('keeps normal summary tiles to one line', async () => {
+      mockGetAllHazards.mockResolvedValue([flood('Minor')]);
+      render(<App />);
+      const tile = await screen.findByRole('button', { name: /Incidents logged: 1/ });
+      expect(tile).toHaveAttribute('data-tone', 'normal');
+      expect(tile.querySelector('.summary-detail')).toBeNull();
+      expect(tile).toHaveTextContent('1incident');
+    });
+
     it('says when the map is filtered and resets it in one tap', async () => {
       render(<App />);
       expect(screen.queryByRole('status', { name: 'Active map filters' })).not.toBeInTheDocument();

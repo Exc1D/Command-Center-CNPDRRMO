@@ -65,31 +65,26 @@ summary:active,
 /* Monitor overlay: summary strip, then the filtered-view bar, stacked in the map's top-left. */
 .map-overlay-stack { position: absolute; top: 12px; left: 64px; right: 12px; z-index: 450; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; pointer-events: none; }
 .map-overlay-stack > * { pointer-events: auto; }
-.summary-strip { display: flex; align-items: stretch; max-width: 100%; border-radius: 16px; background: rgb(255 255 255 / 0.96); border: 1px solid rgb(0 0 0 / 0.08); box-shadow: 0 6px 24px rgb(0 0 0 / 0.12); overflow: hidden; }
-.summary-card { position: relative; display: flex; align-items: flex-start; gap: 10px; min-width: 150px; padding: 10px 16px 10px 12px; border: 0; background: transparent; cursor: pointer; }
+.summary-strip { display: flex; align-items: stretch; max-width: 100%; border-radius: 14px; background: rgb(255 255 255 / 0.94); border: 1px solid rgb(0 0 0 / 0.08); box-shadow: 0 2px 10px rgb(0 0 0 / 0.1); overflow: hidden; }
+/* Compact: one line per tile, a second line only when something is abnormal (C5 clarity over volume). */
+.summary-card { position: relative; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 14px 6px 10px; border: 0; background: transparent; cursor: pointer; }
 .summary-card + .summary-card { box-shadow: inset 1px 0 0 rgb(60 60 67 / 0.12); }
 .summary-card:hover { background: rgb(118 118 128 / 0.08); }
 .summary-card:focus-visible { outline-offset: -3px; }
-.summary-icon { display: grid; place-items: center; width: 32px; height: 32px; margin-top: 2px; border-radius: 10px; background: rgb(118 118 128 / 0.12); color: rgb(60 60 67 / 0.8); flex-shrink: 0; }
-.summary-label { display: block; font-size: 12px; font-weight: 500; color: rgb(60 60 67 / 0.78); white-space: nowrap; }
-.summary-value { display: block; font-size: 20px; font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.summary-detail { display: block; font-size: 12px; color: rgb(60 60 67 / 0.78); white-space: nowrap; }
-/* Normal stays neutral; only abnormal states take color, with a bar so it doesn't rely on hue alone. */
+.summary-icon { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; color: rgb(60 60 67 / 0.7); flex-shrink: 0; }
+.summary-line { display: block; white-space: nowrap; font-size: 13px; color: rgb(60 60 67 / 0.85); }
+.summary-value { font-size: 17px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--color-on-surface); margin-right: 4px; }
+.summary-detail { display: block; font-size: 12px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
+/* Normal stays neutral. Abnormal colors only the icon, number and detail, never the whole tile (C2), and the icon keeps its shape (C3). */
 .summary-card[data-tone="warn"] .summary-icon { background: #fff4d6; color: #8a5a00; }
-.summary-card[data-tone="warn"] .summary-detail { color: #8a5a00; font-weight: 600; }
-.summary-card[data-tone="alert"] { background: #fff1f0; }
-.summary-card[data-tone="alert"]:hover { background: #ffe5e3; }
+.summary-card[data-tone="warn"] .summary-detail { color: #8a5a00; }
 .summary-card[data-tone="alert"] .summary-icon { background: #d70015; color: #fff; }
 .summary-card[data-tone="alert"] .summary-value { color: #b3001a; }
-.summary-card[data-tone="alert"] .summary-detail { color: #b3001a; font-weight: 600; }
-.summary-card[data-tone="alert"]::before, .summary-card[data-tone="warn"]::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: #d70015; }
-.summary-card[data-tone="warn"]::before { background: #e0a100; }
+.summary-card[data-tone="alert"] .summary-detail { color: #b3001a; }
 .summary-hide { display: grid; place-items: center; width: 44px; flex-shrink: 0; border: 0; background: transparent; color: var(--color-tertiary); box-shadow: inset 1px 0 0 rgb(60 60 67 / 0.12); cursor: pointer; }
 .summary-hide:hover { background: rgb(0 122 255 / 0.08); }
-.summary-chip, .unlock-cta { background: rgb(255 255 255 / 0.96); border: 1px solid rgb(0 0 0 / 0.1); box-shadow: 0 4px 16px rgb(0 0 0 / 0.1); cursor: pointer; border-radius: 999px; min-height: 40px; padding: 0 14px; font-size: 14px; font-weight: 600; color: var(--color-tertiary); }
+.summary-chip, .unlock-cta { background: rgb(255 255 255 / 0.96); border: 1px solid rgb(0 0 0 / 0.1); box-shadow: 0 2px 10px rgb(0 0 0 / 0.1); cursor: pointer; border-radius: 999px; min-height: 44px; padding: 0 16px; font-size: 14px; font-weight: 600; color: var(--color-tertiary); }
 .summary-chip:hover, .unlock-cta:hover { background: #fff; }
-.unlock-cta { min-height: 48px; padding: 0 20px; font-size: 15px; background: var(--color-tertiary); color: #fff; border-color: transparent; box-shadow: 0 8px 24px rgb(0 122 255 / 0.35); }
-.unlock-cta:hover { background: #0a6fe0; }
 .filter-bar { display: flex; align-items: center; gap: 10px; min-height: 44px; max-width: 100%; padding: 4px 4px 4px 14px; border-radius: 999px; background: #1c1c1e; color: #fff; font-size: 13px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.2); animation: pop-in 360ms var(--ease-bounce); }
 .filter-bar > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .filter-reset { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: #fff; color: #1c1c1e; font-size: 13px; font-weight: 600; cursor: pointer; flex-shrink: 0; }
@@ -221,7 +216,7 @@ summary:active,
   .map-overlay-stack { right: 0; }
   .summary-strip { max-width: calc(100% - 12px); overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
   .summary-strip::-webkit-scrollbar { display: none; }
-  .summary-card { min-width: 140px; scroll-snap-align: start; }
+  .summary-card { scroll-snap-align: start; }
 }
 
 /* Geoman's masked data URLs are rejected by browsers after Vite processes them. */
@@ -579,13 +574,13 @@ textarea:disabled {
 .incident-icon { background: white; border: 2px solid currentColor; border-radius: 12px; display: grid; place-items: center; font-size: 24px; font-weight: bold; box-shadow: 0 2px 6px #0004; }
 /* Severity: ring color + size + badge shape, so it still reads in grayscale or for color-blind operators. */
 .incident-icon[class*="incident-icon--"] { position: relative; border-radius: 50%; border-width: 3px; overflow: visible; }
-.incident-icon--critical { border-color: #d70015; box-shadow: 0 0 0 3px rgb(215 0 21 / 0.25), 0 4px 12px rgb(0 0 0 / 0.35); }
-.incident-icon--severe { border-color: #e8590c; box-shadow: 0 0 0 2px rgb(232 89 12 / 0.2), 0 3px 10px rgb(0 0 0 / 0.3); }
+.incident-icon--critical { border-color: #d70015; box-shadow: 0 2px 8px rgb(0 0 0 / 0.3); }
+.incident-icon--severe { border-color: #e8590c; }
 .incident-icon--moderate { border-color: #b58100; }
 .incident-icon--minor { border-color: #aeaeb2; border-width: 2px; opacity: 0.92; }
-.incident-badge { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 3px; border-radius: 999px; border: 2px solid #fff; color: #fff; font-size: 9px; line-height: 14px; text-align: center; box-shadow: 0 1px 3px rgb(0 0 0 / 0.35); }
-/* Critical markers ripple three times on arrival, then hold still so the room isn't distracted. */
-.incident-icon--critical::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 3px solid #d70015; animation: critical-ripple 1.6s ease-out 3; pointer-events: none; }
+.incident-badge { position: absolute; top: -5px; right: -5px; min-width: 16px; height: 16px; padding: 0 2px; border-radius: 999px; border: 2px solid #fff; color: #fff; font-size: 8px; line-height: 12px; text-align: center; box-shadow: 0 1px 3px rgb(0 0 0 / 0.35); }
+/* Critical markers ripple once on arrival, then hold still so the room isn't distracted. */
+.incident-icon--critical::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 3px solid #d70015; animation: critical-ripple 1.6s ease-out 1; pointer-events: none; }
 @keyframes critical-ripple { from { opacity: 0.9; scale: 1; } to { opacity: 0; scale: 1.9; } }
 .severity-key { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 8px 0 4px; font-size: 12px; color: rgb(60 60 67 / 0.85); }
 .severity-key span { display: inline-flex; align-items: center; gap: 6px; }
@@ -627,5 +622,5 @@ textarea:disabled {
 
 /* Plain CSS outranks Tailwind's layered utilities, so responsive hiding for custom classes lives here. */
 @media (max-width: 767px) { .header-clock { display: none; } }
-@media (max-width: 680px) { .summary-card { flex-shrink: 0; min-width: 168px; } }
+@media (max-width: 680px) { .summary-card { flex-shrink: 0; } }
 .severity-key { display: grid; grid-template-columns: 1fr 1fr; }

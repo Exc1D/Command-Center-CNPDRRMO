@@ -192,7 +192,7 @@ export default function App() {
           {!planning.isPlanningMode && <MonitorSummary />}
           {!planning.isPlanningMode && !isMapAuthorized && (
             <button onClick={() => useStore.getState().openPinModal('unlock')} className="unlock-cta absolute bottom-12 sm:bottom-6 left-1/2 -translate-x-1/2 z-[450] flex items-center gap-2 whitespace-nowrap">
-              <LockKeyhole size={16} aria-hidden="true" /> Unlock editing to add reports
+              <LockKeyhole size={16} aria-hidden="true" /> Unlock to add reports
             </button>
           )}
           <PopUpCard />
@@ -306,11 +306,12 @@ function MonitorSummary() {
   const incidentDetail = [summary.critical && `${summary.critical} critical`, summary.severe && `${summary.severe} severe`].filter(Boolean).join(' · ')
     || (summary.incidents ? 'None critical or severe' : 'None reported');
   // Tone only rises above normal for an abnormal state, so a red tile always means "look here".
-  const items: { label: string; value: string; detail: string; hint: string; tone: Tone; Icon: typeof House; onClick: () => void }[] = [
-    { label: 'Incidents logged', value: summary.incidents.toLocaleString(), detail: incidentDetail, hint: 'Open analytics', tone: summary.critical ? 'alert' : summary.severe ? 'warn' : 'normal', Icon: summary.critical ? AlertOctagon : TriangleAlert, onClick: () => useStore.getState().setAnalyticsOpen(true) },
-    { label: 'Roads not passable', value: summary.roadsClosed.toLocaleString(), detail: summary.roadsLimited ? `${summary.roadsLimited} limited access` : summary.roadsClosed ? 'Tap to show the next one' : 'None reported', hint: summary.roadsClosed ? 'Show next closed road on the map' : 'No closed roads', tone: summary.roadsClosed ? 'alert' : summary.roadsLimited ? 'warn' : 'normal', Icon: Construction, onClick: nextClosedRoad },
-    { label: 'Centers open', value: `${summary.openCenters} of ${summary.totalCenters}`, detail: summary.fullCenters ? `${summary.fullCenters} full` : summary.openCenters ? 'Space available' : 'None open', hint: 'Show evacuation centers on the map', tone: summary.fullCenters ? 'warn' : 'normal', Icon: House, onClick: showCenters },
-    { label: 'Evacuees inside now', value: plural(summary.personsNow, 'person'), detail: `${summary.familiesNow.toLocaleString()} ${summary.familiesNow === 1 ? 'family' : 'families'}`, hint: 'Show evacuation centers on the map', tone: 'normal', Icon: UsersRound, onClick: showCenters },
+  // Each tile reads as one line ("7 incidents"); the detail line appears only when the tile is abnormal.
+  const items: { label: string; short: string; value: string; detail: string; hint: string; tone: Tone; Icon: typeof House; onClick: () => void }[] = [
+    { label: 'Incidents logged', short: summary.incidents === 1 ? 'incident' : 'incidents', value: summary.incidents.toLocaleString(), detail: incidentDetail, hint: 'Open analytics', tone: summary.critical ? 'alert' : summary.severe ? 'warn' : 'normal', Icon: summary.critical ? AlertOctagon : TriangleAlert, onClick: () => useStore.getState().setAnalyticsOpen(true) },
+    { label: 'Roads not passable', short: summary.roadsClosed === 1 ? 'road closed' : 'roads closed', value: summary.roadsClosed.toLocaleString(), detail: summary.roadsLimited ? `${summary.roadsLimited} limited access` : summary.roadsClosed ? 'Tap to show the next one' : 'None reported', hint: summary.roadsClosed ? 'Show next closed road on the map' : 'No closed roads', tone: summary.roadsClosed ? 'alert' : summary.roadsLimited ? 'warn' : 'normal', Icon: Construction, onClick: nextClosedRoad },
+    { label: 'Centers open', short: 'centers open', value: `${summary.openCenters}/${summary.totalCenters}`, detail: summary.fullCenters ? `${summary.fullCenters} full` : summary.openCenters ? 'Space available' : 'None open', hint: 'Show evacuation centers on the map', tone: summary.fullCenters ? 'warn' : 'normal', Icon: House, onClick: showCenters },
+    { label: 'Evacuees inside now', short: summary.personsNow === 1 ? 'evacuee' : 'evacuees', value: summary.personsNow.toLocaleString(), detail: `${plural(summary.personsNow, 'person')}, ${summary.familiesNow.toLocaleString()} ${summary.familiesNow === 1 ? 'family' : 'families'}`, hint: 'Show evacuation centers on the map', tone: 'normal', Icon: UsersRound, onClick: showCenters },
   ];
 
   if (hidden) return (
@@ -324,13 +325,12 @@ function MonitorSummary() {
   return (
     <div className="map-overlay-stack">
       <section aria-label="Province summary" className="summary-strip">
-        {items.map(({ label, value, detail, hint, tone, Icon, onClick }) => (
-          <button key={label} onClick={onClick} title={hint} data-tone={tone} className="summary-card text-left">
-            <span className="summary-icon" aria-hidden="true"><Icon size={18} /></span>
-            <span className="min-w-0">
-              <span className="summary-label">{label}</span>
-              <span className="summary-value">{value}</span>
-              <span className="summary-detail">{detail}</span>
+        {items.map(({ label, short, value, detail, hint, tone, Icon, onClick }) => (
+          <button key={label} onClick={onClick} title={`${label}: ${value}. ${detail}. ${hint}`} aria-label={`${label}: ${value}, ${detail}`} data-tone={tone} className="summary-card text-left">
+            <span className="summary-icon" aria-hidden="true"><Icon size={16} /></span>
+            <span className="min-w-0" aria-hidden="true">
+              <span className="summary-line"><span className="summary-value">{value}</span>{short}</span>
+              {tone !== 'normal' && <span className="summary-detail">{detail}</span>}
             </span>
           </button>
         ))}
@@ -370,8 +370,8 @@ function FilterBar() {
 }
 
 const GUIDE_STEPS = [
-  ['Monitor: see what is happening', 'The map shows incidents, closed roads and evacuation centers. A red ring with ◆ is critical, orange with ▲ is severe. The strip at the top turns red or amber only when something needs attention; tap a tile to jump to it.'],
-  ['Report: add to the picture', 'Tap “View only” at the top right, or “Unlock editing” at the bottom of the map, and enter the PIN. Then use the pin buttons on the left edge of the map to add incidents, evacuation centers or road status.'],
+  ['Monitor: see what is happening', 'The map shows incidents, closed roads and evacuation centers. A red ring with ◆ is critical, orange with ▲ is severe. The strip at the top stays grey until something needs attention, then names it in red or amber; tap a tile to jump to it.'],
+  ['Report: add to the picture', 'Tap “View only” at the top right, or “Unlock to add reports” at the bottom of the map, and enter the PIN. Then use the pin buttons on the left edge of the map to add incidents, evacuation centers or road status.'],
   ['Planning: build a response', 'Switch to Planning at the top left to draft a response plan on its own page. Work through the three tabs in order: 1 Brief, 2 Map, 3 Review.'],
   ['Analytics: check the numbers', 'Analytics gives a situation overview, shows where to focus and lists the latest reports. If the map is filtered, a dark bar says so, and “Show all” brings back the whole province. Tap Help to see this guide again.'],
 ];

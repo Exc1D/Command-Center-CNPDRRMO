@@ -32,3 +32,14 @@ These are the criteria used to review and redesign the interface in December 202
 | Small summary labels were 11 px at 55–60% opacity, below 4.5:1 contrast. | C8 | 12 px at higher contrast. |
 | There was no clock on a wall-display tool. | C10 | Live clock in the header. |
 | On phones, the summary cards wrapped into four rows over the map. | C5, C8 | One horizontally scrolling row. |
+
+## Second pass: calmer map overlays (December 2026)
+
+Review feedback: the first redesign's map overlays were overwhelming. The information stays, but less of it competes for attention at once.
+
+| Finding | Fails | Change |
+|---------|-------|--------|
+| The summary strip was about 110 px tall, filled whole tiles with red, and showed a detail line on every tile. | C2, C5 | Each tile is one line ("7 incidents"). A second line appears only when the tile is abnormal, and only the icon, number and detail take color. The full wording is in each tile's name and tooltip. |
+| Every marker above Minor had a badge, and critical and severe markers had glow halos, so the map was full of marks. | C2, C5 | Only critical (◆) and severe (▲) carry a badge. Moderate and minor are told apart by ring color, ring width and size. Markers are about 15% smaller, and the halos are gone. Critical still draws on top. |
+| Critical markers rippled three times on arrival. | C2 | They ripple once, as the criteria table already said. |
+| The blue "Unlock editing to add reports" button competed with the map, and the header already has the editing chip. | C2, C9 | A quieter white "Unlock to add reports" pill. |
