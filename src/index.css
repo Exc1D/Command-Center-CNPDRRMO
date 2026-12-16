@@ -793,3 +793,14 @@ textarea:disabled {
 .alert-status-chip[data-level="blue"] { background: #e8f0fe; color: #1d4ed8; box-shadow: inset 0 0 0 1px rgb(29 78 216 / 0.3); }
 .alert-status-chip[data-level="red"] { background: #fde8e8; color: #b91c1c; box-shadow: inset 0 0 0 1px rgb(185 28 28 / 0.35); }
 .handover-summary { padding: 10px 12px; border-radius: 12px; background: rgb(118 118 128 / 0.08); font-size: 13px; display: grid; gap: 4px; margin-bottom: 8px; }
+
+/* Phase 7: keyboard shortcuts and wall display (G12, G14). */
+.shortcut-list { display: grid; gap: 8px; margin: 0; }
+.shortcut-list div { display: grid; grid-template-columns: 56px 1fr; align-items: center; gap: 12px; }
+.shortcut-list dd { margin: 0; font-size: 14px; }
+kbd { display: inline-block; min-width: 28px; padding: 2px 8px; border-radius: 6px; border: 1px solid rgb(60 60 67 / 0.25); border-bottom-width: 2px; font: 600 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; background: #fff; }
+/* Wall display: read from across the room. Bigger summary, no side panel, no editing controls. */
+[data-wall="true"] .sidebar-rail, [data-wall="true"] .header-search, [data-wall="true"] .unlock-cta, [data-wall="true"] .leaflet-pm-toolbar { display: none !important; }
+[data-wall="true"] .summary-strip { font-size: 1.25em; }
+[data-wall="true"] .summary-value { font-size: 1.6em; }
+[data-wall="true"] .header-clock { font-size: 1.25em; display: inline-flex !important; }

@@ -88,7 +88,7 @@ export function AckButton({ hazard, compact }: { hazard: Hazard; compact?: boole
   </>;
 }
 
-function showOnMap(hazard: Hazard) {
+export function showOnMap(hazard: Hazard) {
   const point = getCentroid(hazard.geometry);
   if (point) useStore.getState().flyTo([point.lat, point.lng], MAP_CONFIG.BARANGAY_ZOOM);
   useStore.getState().setSelectedHazard(hazard);

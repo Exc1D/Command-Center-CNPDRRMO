@@ -1,7 +1,8 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useStore } from "./lib/store";
 import { MapSearch } from "./components/Search";
 import { AlertStatusChip, loadAlertStatus } from "./components/AlertStatus";
+import { initialWallMode, setWallMode, ShortcutsDialog, useMonitorShortcuts } from "./components/Shortcuts";
 import { DisplacedAPI, EvacuationCenterAPI, HazardAPI } from "./lib/api";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import Sidebar from "./components/Sidebar";
@@ -41,6 +42,11 @@ export default function App() {
   const [sidebarOpen,setSidebarOpen] = useState(() => window.matchMedia?.('(min-width: 768px)').matches ?? true);
   const planning = usePlanningStore();
   const [guideOpen, setGuideOpen] = useState(() => !readFlag(GUIDE_SEEN_KEY));
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const wallMode = useStore(state => state.wallMode);
+  useEffect(() => { if (initialWallMode()) setWallMode(true); }, []);
+  const toggleSidebar = useCallback(() => setSidebarOpen(open => !open), []);
+  const openShortcuts = useCallback(() => setShortcutsOpen(true), []);
   // Until the first load finishes, an empty map means "not known yet", not "nothing is happening" (C4).
   const [loaded, setLoaded] = useState(false);
   useEffect(() => { document.title = planning.isPlanningMode ? 'Response Planning CNPDRRMO' : 'Interactive Map CNPDRRMO'; }, [planning.isPlanningMode]);
@@ -58,6 +64,7 @@ export default function App() {
   // A shared workstation left unlocked locks itself (decision D1).
   useIdleLock();
   useCriticalNotifications();
+  useMonitorShortcuts({ enabled: !planning.isPlanningMode && !guideOpen && !shortcutsOpen, toggleSidebar, openHelp: openShortcuts });
 
   useEffect(() => {
     const refresh = async () => {
@@ -97,7 +104,7 @@ export default function App() {
   }, [isMapAuthorized, setEvacuationCenters, setHazards]);
 
   return (
-    <div data-mode={planning.isPlanningMode ? "planning" : "monitor"} className="app-shell w-full h-screen bg-surface text-on-surface font-sans overflow-hidden flex flex-col relative">
+    <div data-mode={planning.isPlanningMode ? "planning" : "monitor"} data-wall={wallMode && !planning.isPlanningMode ? "true" : undefined} className="app-shell w-full h-screen bg-surface text-on-surface font-sans overflow-hidden flex flex-col relative">
       {/* Sync Error Banner */}
       {syncState.lastSyncError && (
         <div role="alert" className="sync-error">
@@ -174,7 +181,8 @@ export default function App() {
           <SystemStatus />
           <HeaderClock />
           <span className="header-divider max-md:hidden" aria-hidden="true" />
-          {!planning.isPlanningMode && <EditingChip />}
+          {!planning.isPlanningMode && !wallMode && <EditingChip />}
+          {!planning.isPlanningMode && wallMode && <button className="nav-text-button" onClick={() => setWallMode(false)}>Exit wall display</button>}
           {!planning.isPlanningMode && <button
             onClick={() => setAnalyticsOpen(!isAnalyticsOpen)}
             aria-label="View Analytics"
@@ -241,6 +249,7 @@ export default function App() {
         </section>
       </main>
 
+      {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
       {guideOpen && <QuickGuide onClose={() => { writeFlag(GUIDE_SEEN_KEY, true); setGuideOpen(false); }} />}
       <DropTagModal />
       <PinModal />
@@ -442,10 +451,10 @@ function FilterBar() {
 }
 
 const GUIDE_STEPS = [
-  ['Monitor: see what is happening', 'The map shows incidents, closed roads and evacuation centers. A red ring with ◆ is critical, orange with ▲ is severe. The strip at the top stays grey until something needs attention, then names it in red or amber; tap a tile to jump to it.'],
-  ['Report: add to the picture', 'Tap “View only” at the top right, or “Unlock to add reports” at the bottom of the map, and enter the PIN. Then use the pin buttons on the left edge of the map to add incidents, evacuation centers or road status.'],
+  ['Monitor: see what is happening', 'The map shows incidents, closed roads, lifelines and evacuation centers. A red ring with ◆ is critical, orange with ▲ is severe. The strip at the top stays grey until something needs attention. A new severe or critical report pulses and waits in the header until someone acknowledges it.'],
+  ['Report: add to the picture', 'Tap “View only” at the top right, give your name and role, and enter the PIN. Then use the pin buttons on the left edge of the map to add incidents, evacuation centers, road or lifeline status. Every change is logged under your name.'],
   ['Planning: build a response', 'Switch to Planning at the top of the screen to draft a response plan on its own page. Work through the three tabs in order: 1 Brief, 2 Map, 3 Review.'],
-  ['Analytics: check the numbers', 'Analytics gives a situation overview, shows where to focus and lists the latest reports. If the map is filtered, a blue “Filtered view” bar says so, and “Show all” brings back the whole province. Tap Help to see this guide again.'],
+  ['Analytics: report and hand over', 'Analytics gives the situation overview, the alert status, people outside centers, numbered situation reports and the operations log for handover. Press / to search, ? for keyboard shortcuts, and tap Help to see this guide again.'],
 ];
 
 function QuickGuide({ onClose }: { onClose: () => void }) {

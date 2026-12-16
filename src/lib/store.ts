@@ -34,6 +34,7 @@ interface AppState {
   evacuationCenters: EvacuationCenter[];
   displaced: DisplacedCount[];
   alertStatus: AlertStatus | null;
+  wallMode: boolean;
   setAlertStatus: (status: AlertStatus | null) => void;
   setDisplaced: (rows: DisplacedCount[]) => void;
   evacuationCentersVisible: boolean;
@@ -134,6 +135,7 @@ export const useStore = create<AppState>((set) => ({
   evacuationCenters: [],
   displaced: [],
   alertStatus: null,
+  wallMode: false,
   setAlertStatus: (alertStatus) => set({ alertStatus }),
   setDisplaced: (displaced) => set({ displaced }),
   evacuationCentersVisible: false,
