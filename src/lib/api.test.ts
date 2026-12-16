@@ -29,6 +29,91 @@ beforeEach(async () => {
   useStore.setState({ syncState: { isSyncing: false, lastSyncError: null } });
 });
 
+describe('freshness and ordering', () => {
+  it('drops a slow, older poll that answers after a newer one', async () => {
+    let answerOld!: (value: unknown) => void;
+    api.get.mockImplementationOnce(() => new Promise(resolve => { answerOld = resolve; }));
+    api.get.mockResolvedValueOnce({ data: [{ ...hazard('a'), version: 2, notes: 'newer' }] });
+    const older = HazardAPI.getAllHazards();
+    const newer = await HazardAPI.getAllHazards();
+    expect(newer).toMatchObject([{ id: 'a', notes: 'newer' }]);
+    answerOld({ data: [{ ...hazard('a'), version: 1, notes: 'older' }, hazard('gone')] });
+    expect(await older).toMatchObject([{ id: 'a', notes: 'newer' }]);
+    expect(await db.hazards.get('a')).toMatchObject({ notes: 'newer', version: 2 });
+    expect(await db.hazards.get('gone')).toBeUndefined();
+  });
+
+  it('keeps a record saved at a newer version than the server snapshot', async () => {
+    await db.hazards.put({ ...hazard('a', 'synced'), version: 3, notes: 'just edited' });
+    api.get.mockResolvedValueOnce({ data: [{ ...hazard('a'), version: 2, notes: 'before the edit' }] });
+    expect(await HazardAPI.getAllHazards()).toMatchObject([{ id: 'a', version: 3, notes: 'just edited' }]);
+  });
+
+  it('does not let a poll requested before a local save delete or overwrite it', async () => {
+    let answer!: (value: unknown) => void;
+    api.get.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
+    await db.hazards.put({ ...hazard('edited', 'synced'), notes: 'before' });
+    await db.hazards.put(hazard('removed', 'synced'));
+    const poll = HazardAPI.getAllHazards();
+    // While the poll is in flight: one report is created, one edited and one deleted on this device.
+    api.post.mockResolvedValueOnce({ data: { version: 1 } });
+    await HazardAPI.addHazard({ ...hazard('created'), notes: 'new' });
+    api.put.mockResolvedValueOnce({ data: { version: 1 } });
+    await HazardAPI.updateHazard({ ...hazard('edited'), notes: 'after' });
+    api.delete.mockResolvedValueOnce({});
+    await HazardAPI.deleteHazard('removed');
+    // The snapshot predates all three: no "created", old "edited" text, and "removed" still present.
+    answer({ data: [{ ...hazard('edited'), notes: 'before' }, hazard('removed')] });
+    const shown = await poll;
+    expect(shown.map(h => h.id).sort()).toEqual(['created', 'edited']);
+    expect(await db.hazards.get('created')).toMatchObject({ notes: 'new', syncStatus: 'synced' });
+    expect(await db.hazards.get('edited')).toMatchObject({ notes: 'after' });
+    expect(await db.hazards.get('removed')).toBeUndefined();
+  });
+
+  it('still removes a record the server deleted once a newer poll is requested', async () => {
+    api.post.mockResolvedValueOnce({ data: { version: 1 } });
+    await HazardAPI.addHazard(hazard('a'));
+    api.get.mockResolvedValueOnce({ data: [] });
+    expect(await HazardAPI.getAllHazards()).toEqual([]);
+    expect(await db.hazards.get('a')).toBeUndefined();
+  });
+
+  it('marks a feed fresh only after its snapshot is saved', async () => {
+    useStore.setState({ feedFetchedAt: {}, feedAnswered: {}, lastServerFetchAt: null });
+    const put = vi.spyOn(db.hazards, 'bulkPut').mockRejectedValueOnce(new Error('quota exceeded'));
+    api.get.mockResolvedValueOnce({ data: [hazard('a')] });
+    await HazardAPI.getAllHazards();
+    expect(useStore.getState().feedAnswered).toEqual({});
+    expect(useStore.getState().lastServerFetchAt).toBeNull();
+    put.mockRestore();
+  });
+
+  it('counts a feed that has never answered from when it was first asked', () => {
+    useStore.setState({ feedFetchedAt: {}, feedAnswered: {}, lastServerFetchAt: null });
+    const now = vi.spyOn(Date, 'now');
+    now.mockReturnValue(1_000); useStore.getState().markServerAsk('/api/evacuation-centers');
+    now.mockReturnValue(2_000); useStore.getState().markServerAsk('/api/hazards');
+    // Nothing has answered yet: still loading, not "fresh" and not "stale".
+    expect(useStore.getState().lastServerFetchAt).toBeNull();
+    now.mockReturnValue(3_000); useStore.getState().markServerFetch('/api/hazards');
+    now.mockReturnValue(9_000); useStore.getState().markServerAsk('/api/evacuation-centers');
+    // The silent centers feed holds the picture's age at its first ask.
+    expect(useStore.getState().lastServerFetchAt).toBe(1_000);
+    now.mockRestore();
+  });
+
+  it('reports the oldest feed time, so one fresh feed cannot hide a stale one', () => {
+    useStore.setState({ feedFetchedAt: {}, feedAnswered: {}, lastServerFetchAt: null });
+    const now = vi.spyOn(Date, 'now');
+    now.mockReturnValue(1_000); useStore.getState().markServerFetch('/api/hazards');
+    now.mockReturnValue(2_000); useStore.getState().markServerFetch('/api/evacuation-centers');
+    now.mockReturnValue(9_000); useStore.getState().markServerFetch('/api/evacuation-centers');
+    expect(useStore.getState().lastServerFetchAt).toBe(1_000);
+    now.mockRestore();
+  });
+});
+
 describe('offline reconciliation', () => {
   it('syncs offline pin symbols and preserves conflicts that differ only by symbol', async () => {
     Object.defineProperty(navigator, 'onLine', { value: false });

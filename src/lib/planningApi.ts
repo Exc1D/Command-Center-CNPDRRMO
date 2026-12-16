@@ -178,6 +178,12 @@ export const PlanningAPI = {
     if (template) await db.planningTemplates.put({ ...template, syncStatus: 'pending_delete' });
   },
 
+  // Plans and templates saved on this device that the server has not received yet.
+  async countPending() {
+    const isPending = (record: { syncStatus?: string }) => record.syncStatus?.startsWith('pending_') ?? false;
+    return (await db.planningScenarios.filter(isPending).count()) + (await db.planningTemplates.filter(isPending).count());
+  },
+
   async syncPending(sessionId: string = crypto.randomUUID()) {
     if (!navigator.onLine) return;
     const pending = await db.planningScenarios.filter(scenario => scenario.syncStatus?.startsWith('pending_') ?? false).toArray();

@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, screen, waitFor, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -5,6 +6,7 @@ import App from './App';
 import { HazardAPI } from './lib/api';
 import { useStore } from './lib/store';
 import { usePlanningStore } from './lib/planningStore';
+import { PlanningAPI } from './lib/planningApi';
 
 // Hoisted mock functions - must be declared before vi.mock()
 const mockGetAllHazards = vi.hoisted(() => vi.fn());
@@ -276,6 +278,31 @@ describe('App', () => {
       act(() => window.dispatchEvent(new Event('offline')));
       expect(screen.getByText('Offline · showing saved data')).toBeInTheDocument();
       online.mockRestore();
+    });
+
+    it('counts planning drafts that are only on this device', async () => {
+      const count = vi.spyOn(PlanningAPI, 'countPending').mockResolvedValue(2);
+      act(() => useStore.setState({ pendingPlanningChanges: 0, isMapAuthorized: false }));
+      render(<App />);
+      expect(await screen.findByText('2 changes not sent yet')).toBeInTheDocument();
+      count.mockRestore();
+      act(() => useStore.setState({ pendingPlanningChanges: 0 }));
+    });
+
+    it('puts a stale picture ahead of unsent changes', async () => {
+      render(<App />);
+      const old = Date.now() - 5 * 60_000;
+      act(() => useStore.setState({ pendingPlanningChanges: 1, isMapAuthorized: false, feedFetchedAt: { '/api/hazards': old }, lastServerFetchAt: old }));
+      const status = screen.getByText(/^Not updated since/).closest('.system-status')!;
+      expect(status).toHaveTextContent(/1 change not sent yet$/);
+      act(() => useStore.setState({ pendingPlanningChanges: 0 }));
+    });
+
+    it('names the feed that has gone quiet', async () => {
+      render(<App />);
+      const old = Date.now() - 5 * 60_000;
+      act(() => useStore.setState({ pendingPlanningChanges: 0, feedFetchedAt: { '/api/hazards': Date.now(), '/api/evacuation-centers': old }, lastServerFetchAt: old }));
+      expect(screen.getByText(/^Evacuation centers not updated since/)).toBeInTheDocument();
     });
 
     it('shows the editing state in the header and opens the PIN to unlock', async () => {

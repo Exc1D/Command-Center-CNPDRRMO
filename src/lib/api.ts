@@ -22,20 +22,35 @@ function reportQueued(error: unknown) {
   useStore.getState().setSyncError(OFFLINE_WARNING);
 }
 
-async function reconcile<T extends SyncRecord>(table: Table<T, string>, server: T[]) {
+// Merges a server snapshot into the local table. `changedSince(id)` is true for a record written on this
+// device after the snapshot was requested: the snapshot cannot know about that write, so it must neither
+// overwrite the record nor delete it as missing. Runs in one transaction so no write can land mid-merge.
+async function reconcile<T extends SyncRecord>(table: Table<T, string>, server: T[], changedSince: (id: string) => boolean = () => false) {
+  return table.db.transaction('rw', table, () => merge(table, server, changedSince));
+}
+
+async function merge<T extends SyncRecord>(table: Table<T, string>, server: T[], changedSince: (id: string) => boolean) {
   const local = await table.toArray();
   const pending = local.filter(item => item.syncStatus?.startsWith('pending_'));
   const conflicts = new Map(local.filter(item => item.syncStatus === 'conflict').map(item => [item.id, item]));
   const pendingIds = new Set(pending.map(item => item.id));
   const serverIds = new Set(server.map(item => item.id));
-  const stale = local.filter(item => !item.syncStatus?.startsWith('pending_') && item.syncStatus !== 'conflict' && !serverIds.has(item.id)).map(item => item.id);
-  const merged = server.filter(item => !pendingIds.has(item.id)).map(item => {
+  const stale = local.filter(item => !item.syncStatus?.startsWith('pending_') && item.syncStatus !== 'conflict' && !serverIds.has(item.id) && !changedSince(item.id)).map(item => item.id);
+  const localById = new Map(local.map(item => [item.id, item]));
+  // A record deleted here after the poll began is still in the snapshot; it must not come back.
+  const merged = server.filter(item => !pendingIds.has(item.id) && (localById.has(item.id) || !changedSince(item.id))).map(item => {
+    // A record saved here after the poll began, or already at a newer version, is kept rather than rolled
+    // back to the older server snapshot.
+    const known = localById.get(item.id);
+    if (known && (changedSince(item.id) || (known.version ?? 0) > (item.version ?? 0))) return known;
     const conflict = conflicts.get(item.id);
     return conflict ? { ...item, conflictData: conflict.conflictData, syncStatus: 'conflict' } as T : item;
   });
   if (stale.length) await table.bulkDelete(stale);
   await table.bulkPut(merged);
-  return [...merged, ...pending.filter(item => item.syncStatus !== 'pending_delete'), ...[...conflicts.values()].filter(item => !serverIds.has(item.id))];
+  const staleIds = new Set(stale);
+  const kept = local.filter(item => !serverIds.has(item.id) && !pendingIds.has(item.id) && !conflicts.has(item.id) && !staleIds.has(item.id));
+  return [...merged, ...kept, ...pending.filter(item => item.syncStatus !== 'pending_delete'), ...[...conflicts.values()].filter(item => !serverIds.has(item.id))];
 }
 
 const comparable = (record: object, field: string) =>
@@ -52,20 +67,29 @@ function syncedTable<T extends SyncRecord>({ table, endpoint, fields, fromServer
   resetsError: boolean;
 }) {
   type Draft = Omit<T, 'syncStatus'>;
-  const save = (record: Draft, syncStatus: SyncStatus, version = record.version) => table.put({ ...record, version, syncStatus } as T);
-  const markSynced = (id: string, version: number | undefined) => table.update(id, record => {
+  let running: Promise<void> | null = null;
+  // Polls can overlap on a slow link. Each fetch takes a ticket; a response older than one already
+  // applied is dropped, so a slow earlier poll can never restore older reports over newer ones.
+  let issued = 0, applied = 0;
+  // The poll count at each record's last local write. A poll whose ticket is not newer than that write
+  // was requested before it, so its snapshot may predate the record.
+  const touched = new Map<string, number>();
+  const touch = (id: string) => touched.set(id, issued);
+  const save = (record: Draft, syncStatus: SyncStatus, version = record.version) => { touch(record.id); return table.put({ ...record, version, syncStatus } as T); };
+  const markSynced = (id: string, version: number | undefined) => { touch(id); return table.update(id, record => {
     record.version = version;
     record.syncStatus = 'synced';
-  });
-  let running: Promise<void> | null = null;
+  }); };
 
   async function resolveConflict(error: unknown, local: Draft) {
     if (!axios.isAxiosError(error) || error.response?.status !== 409 || !error.response.data?.current) return 'unhandled' as const;
     const current = fromServer(error.response.data.current);
     if (fields.every(field => comparable(current, field) === comparable(local, field))) {
+      touch(current.id);
       await table.put(current);
       return 'idempotent' as const;
     }
+    touch(current.id);
     await table.put({ ...current, conflictData: JSON.stringify(local), syncStatus: 'conflict' });
     return 'conflict' as const;
   }
@@ -74,9 +98,16 @@ function syncedTable<T extends SyncRecord>({ table, endpoint, fields, fromServer
     async getAll(): Promise<T[]> {
       try {
         if (navigator.onLine) {
+          const ticket = ++issued;
+          useStore.getState().markServerAsk?.(endpoint);
           const response = await axios.get(endpoint);
-          useStore.getState().markServerFetch?.();
-          return reconcile(table, (response.data as T[]).map(fromServer));
+          if (ticket > applied) {
+            applied = ticket;
+            const records = await reconcile(table, (response.data as T[]).map(fromServer), id => (touched.get(id) ?? -1) >= ticket);
+            // Fresh only once the snapshot is actually on screen and in the cache.
+            useStore.getState().markServerFetch?.(endpoint);
+            return records;
+          }
         }
       } catch (error) {
         console.warn(`Failed to fetch ${label.toLowerCase()}s; using the local cache.`, error);
@@ -126,11 +157,13 @@ function syncedTable<T extends SyncRecord>({ table, endpoint, fields, fromServer
       try {
         if (navigator.onLine) {
           await axios.delete(`${endpoint}/${id}`);
+          touch(id);
           await table.delete(id);
           return;
         }
       } catch (error) {
         if (statusOf(error) === 404) {
+          touch(id);
           await table.delete(id);
           return;
         }
@@ -186,6 +219,7 @@ function syncedTable<T extends SyncRecord>({ table, endpoint, fields, fromServer
           await process('pending_delete', async record => {
             try { await axios.delete(`${endpoint}/${record.id}`); }
             catch (error) { if (statusOf(error) !== 404) throw error; }
+            touch(record.id);
             await table.delete(record.id);
           });
         } finally {

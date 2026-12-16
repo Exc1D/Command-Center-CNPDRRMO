@@ -48,9 +48,17 @@ interface AppState {
   setSyncState: (s: { isSyncing: boolean; lastSyncError: string | null }) => void;
   clearSyncError: () => void;
   setSyncError: (msg: string) => void;
-  // When the server last answered a data fetch; null until it has. Drives the stale-data warning.
+  // How current each feed is: when the server last answered it, or, for a feed that has never answered,
+  // when it was first asked. lastServerFetchAt is the oldest of them, so one fresh feed never hides a
+  // stale or silent one. It stays null until some feed has answered, which is what "still loading" means.
+  feedFetchedAt: Record<string, number>;
+  feedAnswered: Record<string, true>;
   lastServerFetchAt: number | null;
-  markServerFetch: () => void;
+  markServerAsk: (feed?: string) => void;
+  markServerFetch: (feed?: string) => void;
+  // Planning drafts and templates saved on this device but not yet on the server.
+  pendingPlanningChanges: number;
+  setPendingPlanningChanges: (count: number) => void;
 
   // Modals state
   isDropTagModalOpen: boolean;
@@ -194,6 +202,19 @@ export const useStore = create<AppState>((set) => ({
   setSyncState: (s) => set({ syncState: s }),
   clearSyncError: () => set((state) => ({ syncState: { ...state.syncState, lastSyncError: null } })),
   setSyncError: (msg) => set((state) => ({ syncState: { ...state.syncState, lastSyncError: msg } })),
+  feedFetchedAt: {},
+  feedAnswered: {},
   lastServerFetchAt: null,
-  markServerFetch: () => set({ lastServerFetchAt: Date.now() }),
+  markServerAsk: (feed = 'default') => set(state => {
+    if (feed in state.feedFetchedAt) return {};
+    const feedFetchedAt = { ...state.feedFetchedAt, [feed]: Date.now() };
+    const answered = Object.keys(state.feedAnswered).length > 0;
+    return { feedFetchedAt, lastServerFetchAt: answered ? Math.min(...Object.values(feedFetchedAt)) : null };
+  }),
+  markServerFetch: (feed = 'default') => set(state => {
+    const feedFetchedAt = { ...state.feedFetchedAt, [feed]: Date.now() };
+    return { feedFetchedAt, feedAnswered: { ...state.feedAnswered, [feed]: true }, lastServerFetchAt: Math.min(...Object.values(feedFetchedAt)) };
+  }),
+  pendingPlanningChanges: 0,
+  setPendingPlanningChanges: (count) => set({ pendingPlanningChanges: count }),
 }));
