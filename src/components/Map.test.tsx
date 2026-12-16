@@ -72,3 +72,15 @@ it('keeps resource pins visible without hazard filters and opens their saved det
   expect(screen.queryByTitle('Team Alpha')).not.toBeInTheDocument();
   view.unmount();
 });
+
+it('encodes incident severity in ring, size and badge shape, not color alone', () => {
+  const critical = incidentIcon('flood', null, undefined, 'Critical').options;
+  const minor = incidentIcon('flood', null, undefined, 'Minor').options;
+  expect(critical.className?.split(/\s+/)).toContain('incident-icon--critical');
+  expect(critical.html).toContain('◆');
+  expect((critical.iconSize as [number, number])[0]).toBeGreaterThan((minor.iconSize as [number, number])[0]);
+  expect(minor.html).not.toContain('incident-badge');
+  // Moderate stays unbadged so only the incidents that need action carry an extra mark.
+  expect(incidentIcon('flood', null, undefined, 'Moderate').options.html).not.toContain('incident-badge');
+  expect(incidentIcon('flood', null, undefined, 'Severe').options.html).toContain('▲');
+});

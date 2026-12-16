@@ -29,6 +29,8 @@ it('shows the map legend in Planning even before a scenario is created', () => {
   expect(screen.queryByText('Hazard legend')).not.toBeInTheDocument();
   act(() => usePlanningStore.setState({ isPlanningMode: true }));
   const legend=screen.getByText('Hazard legend').closest('details')!;
-  expect(legend).toHaveAttribute('open');
+  // Folded while no hazard layer is on, so an empty legend doesn't take space over the map.
+  expect(legend).not.toHaveAttribute('open');
   expect(within(legend).getByText('Select reference hazard layers to show their legend.')).toBeInTheDocument();
+
 });

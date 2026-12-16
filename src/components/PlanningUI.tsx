@@ -30,6 +30,8 @@ import {
   Unlock,
   Upload,
   X,
+  LockKeyhole,
+  Plus,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { resolveModernColors } from '../lib/resolveModernColors';
@@ -174,6 +176,12 @@ async function exportMap(scenario: PlanningScenario, type: 'png' | 'pdf') {
   pdf.save(`${safeName}.pdf`);
 }
 
+const PLAN_STEPS = [
+  ['Brief', 'Name the plan and write the situation and objectives.'],
+  ['Map', 'Place teams, routes, evacuation centers and notes on the map.'],
+  ['Review', 'Check the plan, then publish it for the operations room.'],
+];
+
 export function PlanningSidebar() {
   const planning = usePlanningStore();
   const operational = useStore();
@@ -231,25 +239,33 @@ export function PlanningSidebar() {
   const canEdit = operational.isMapAuthorized && (planning.temporary || planning.lockAcquired || !navigator.onLine);
 
   if (!scenario) return <aside className="planning-sidebar w-[420px] h-full bg-surface-container-low flex flex-col z-[55] border-r border-outline-variant/40">
-    <div className="p-7 border-b border-outline-variant/35">
-      <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-planning mb-2 min-h-6 pr-12">Operational planning</p>
-      <h2 className="text-2xl font-display font-extrabold tracking-tight">Plans</h2>
-    </div>
-    <div className="flex-1 overflow-y-auto p-7 custom-scrollbar">
-      {!operational.isMapAuthorized && <button onClick={() => operational.openPinModal('unlock')} className="w-full min-h-14 px-4 rounded-xl bg-planning-container text-on-planning-container text-sm font-bold mb-5">Enter operations PIN to edit plans</button>}
+    {/* The header switch already says "Planning" (C9), so the panel title stays as quiet as "Map layers" (C5). */}
+    <div className="flex-1 overflow-y-auto sidebar-scroll custom-scrollbar">
+      <h2 className="sidebar-title">Plans</h2>
+      {!operational.isMapAuthorized && <div className="rounded-2xl bg-surface-container-lowest p-4 mb-5 shadow-sm">
+        <p className="flex items-center gap-2 text-sm font-bold"><LockKeyhole size={16} aria-hidden="true" className="text-planning" />View only</p>
+        <p className="text-sm text-on-surface/75 mt-1 mb-3">You can open and read plans. Creating or changing a plan needs the operations PIN.</p>
+        <button onClick={() => operational.openPinModal('unlock')} className="btn-planning w-full min-h-12 px-4 text-sm font-bold">Enter operations PIN to edit plans</button>
+      </div>}
       {recentPlans[0] && <button onClick={() => openScenario(recentPlans[0])} className="w-full min-h-20 p-4 text-left rounded-xl bg-planning text-on-planning mb-3">
         <span className="block text-xs font-bold opacity-80 mb-1">Resume active plan</span>
         <span className="block text-base font-extrabold truncate">{recentPlans[0].name}</span>
         <span className="block text-xs opacity-75 mt-1">Updated {format(new Date(recentPlans[0].updatedAt), 'MMM d, HH:mm')}</span>
       </button>}
-      <button disabled={!operational.isMapAuthorized} onClick={planning.newBoard} className="w-full min-h-14 px-4 rounded-xl border border-outline-variant/60 bg-surface-container-lowest text-sm font-bold disabled:opacity-45">
-        New plan
-      </button>
+      {/* View only: the PIN card above is the one way forward, so a greyed-out "New plan" would only add noise (C5). */}
+      {operational.isMapAuthorized && <button onClick={planning.newBoard} className={`w-full min-h-14 px-4 rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2 disabled:opacity-45 ${operational.isMapAuthorized && !recentPlans[0] ? 'btn-planning' : 'border border-outline-variant/60 bg-surface-container-lowest'}`}>
+        <Plus size={18} aria-hidden="true" />New plan
+      </button>}
 
       <div className="mt-7">
-        <div className="flex items-center justify-between mb-3"><h3 className="text-sm font-bold">Recent plans</h3><span className="text-xs text-on-surface/50">{planning.scenarios.length}</span></div>
+        <div className="flex items-center justify-between mb-3"><h3 className="text-sm font-bold">Recent plans</h3><span className="text-xs text-on-surface/70">{planning.scenarios.length}</span></div>
         {loadingPlans && <p className="text-xs text-on-surface/55 py-4">Loading plans...</p>}
-        {!loadingPlans && recentPlans.length === 0 && <p className="text-xs text-on-surface/55 py-4">No saved plans yet.</p>}
+        {!loadingPlans && recentPlans.length === 0 && <div className="py-2">
+          <p className="text-sm text-on-surface/75 mb-4">No saved plans yet. A plan comes together in three steps:</p>
+          <ol className="planning-steps">
+            {PLAN_STEPS.map(([title, body], index) => <li key={title}><span aria-hidden="true">{index + 1}</span><div><strong>{title}</strong><p>{body}</p></div></li>)}
+          </ol>
+        </div>}
         <div className="space-y-2">{recentPlans.slice(1).map(item => <button key={item.id} onClick={() => openScenario(item)} className="w-full min-h-14 px-3 py-2 text-left rounded-xl border border-outline-variant/40 bg-surface-container-lowest">
           <span className="block text-sm font-bold truncate">{item.name}</span><span className="text-[11px] text-on-surface/55">Draft version {item.draftVersion}</span>
         </button>)}</div>

@@ -18,6 +18,14 @@ export const LEGACY_TYPES = [
 ];
 // Road and bridge status reuses incident storage; its status lives in the severity field.
 export const ROAD_TYPE = {id:'road',label:'Road / Bridge Status',color:'#475569',symbol:'═'};
+// Severity reads three ways at once (ISA-101 / WCAG 1.4.1): ring color, marker size and a shaped badge.
+export const SEVERITY_STYLE: Record<string,{color:string;size:number;badge:string;rank:number}> = {
+  // Only critical and severe carry a badge: fewer marks on the map, and the two that need action still read without color.
+  Critical:{color:'#d70015',size:40,badge:'◆',rank:4},
+  Severe:{color:'#e8590c',size:36,badge:'▲',rank:3},
+  Moderate:{color:'#b58100',size:32,badge:'',rank:2},
+  Minor:{color:'#8e8e93',size:30,badge:'',rank:1},
+};
 export const ROAD_STATUS: Record<string,string> = {Passable:'#15803d','Limited access':'#d97706','Not passable':'#dc2626'};
 export const hazardDefinition = (id: string) => [...HAZARD_TYPES, ...LEGACY_TYPES, ROAD_TYPE].find(t => t.id === id);
 export const FLOOD_COLORS: Record<string,string> = {'Very High':'#12003c',High:'#3e0683',Moderate:'#a61fec',Low:'#d5beee'};

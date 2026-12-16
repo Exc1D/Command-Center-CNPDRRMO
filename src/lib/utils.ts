@@ -31,11 +31,16 @@ export function centerOccupancyTone(center: Pick<EvacuationCenter, 'status' | 'p
 }
 
 // Province-wide headline counts for the Monitor view. Only open or full centers count as sheltering people.
-export function monitorSummary(hazards: { type: string; severity: string }[], centers: Pick<EvacuationCenter, 'status' | 'personsNow' | 'familiesNow'>[]) {
+export function monitorSummary(hazards: { type: string; severity: string }[], centers: (Pick<EvacuationCenter, 'status' | 'personsNow' | 'familiesNow'> & { capacity?: number })[]) {
   const sheltering = centers.filter(center => center.status === 'open' || center.status === 'full');
+  const incidents = hazards.filter(hazard => hazard.type !== 'resource' && hazard.type !== 'road');
   return {
-    incidents: hazards.filter(hazard => hazard.type !== 'resource' && hazard.type !== 'road').length,
+    incidents: incidents.length,
+    critical: incidents.filter(hazard => hazard.severity === 'Critical').length,
+    severe: incidents.filter(hazard => hazard.severity === 'Severe').length,
     roadsClosed: hazards.filter(hazard => hazard.type === 'road' && hazard.severity === 'Not passable').length,
+    roadsLimited: hazards.filter(hazard => hazard.type === 'road' && hazard.severity === 'Limited access').length,
+    fullCenters: sheltering.filter(center => center.status === 'full' || (center.capacity != null && (center.personsNow ?? 0) >= center.capacity)).length,
     openCenters: sheltering.length,
     totalCenters: centers.length,
     personsNow: sheltering.reduce((sum, center) => sum + (center.personsNow ?? 0), 0),

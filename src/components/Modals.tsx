@@ -1,13 +1,15 @@
 import { IncidentForm } from './IncidentForm';
-import { hazardDefinition, ROAD_STATUS } from '../lib/reference';
+import { hazardDefinition, ROAD_STATUS, SEVERITY_STYLE } from '../lib/reference';
 import { PLANNING_SYMBOLS } from '../lib/planning';
 import { useState, useEffect } from 'react';
 import { useStore, DISASTER_TYPES } from '../lib/store';
 import { HazardAPI } from '../lib/api';
 import { v4 as uuidv4 } from 'uuid';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Edit3, X, AlertTriangle, ShieldAlert, Check, Delete } from 'lucide-react';
-import { detectLocationFromGeometry, formatDate } from '../lib/utils';
+import { Edit3, X, AlertTriangle, ShieldAlert, Check, Delete, CloudUpload, Crosshair, Trash2 } from 'lucide-react';
+import { detectLocationFromGeometry, formatDate, getCentroid } from '../lib/utils';
+import { formatDistanceToNowStrict } from 'date-fns';
+import { MAP_CONFIG } from '../lib/constants';
 
 export function DropTagModal() {
   const {isDropTagModalOpen,dropTagTempGeometry,closeDropTagModal}=useStore();
@@ -16,6 +18,13 @@ export function DropTagModal() {
 
 export function PopUpCard() {
   const { selectedHazard, setSelectedHazard, setHazards, openPinModal, openEditModal, isMapAuthorized } = useStore();
+  // Re-render every 30 s so "12 minutes ago" stays true while the card is open (C10).
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!selectedHazard) return;
+    const timer = window.setInterval(() => setTick(tick => tick + 1), 30_000);
+    return () => window.clearInterval(timer);
+  }, [selectedHazard]);
 
   if (!selectedHazard) return null;
 
@@ -24,99 +33,97 @@ export function PopUpCard() {
   const isRoad = selectedHazard.type === 'road';
   const symbolLabel = PLANNING_SYMBOLS.find(symbol => symbol.key === selectedHazard.symbolKey)?.label;
 
+  const severityStyle = !isResource && !isRoad ? SEVERITY_STYLE[selectedHazard.severity] : undefined;
+  const accent = isRoad ? ROAD_STATUS[selectedHazard.severity] : severityStyle?.color ?? typeDef?.color;
+  const kind = isResource ? 'Resource pin' : isRoad ? 'Road / bridge status' : 'Incident report';
+  const added = new Date(selectedHazard.dateAdded);
+  const age = Number.isNaN(added.getTime()) ? '' : formatDistanceToNowStrict(added, { addSuffix: true });
+  const zoomTo = () => { const point = getCentroid(selectedHazard.geometry); if (point) useStore.getState().flyTo([point.lat, point.lng], MAP_CONFIG.BARANGAY_ZOOM); };
+
   return (
     <motion.div 
       key={selectedHazard.id}
-      initial={{ opacity: 0, y: 24, scale: 0.94 }}
+      role="dialog"
+      aria-labelledby="incident-card-title"
+      // Settles in without overshoot, so the card arrives calmly (C2).
+      initial={{ opacity: 0, y: 12, scale: 0.98 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: 24, scale: 0.94 }}
+      exit={{ opacity: 0, y: 12, scale: 0.98 }}
+      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
       style={{ transformOrigin: 'bottom right' }}
-      className="absolute bottom-6 right-6 z-[400] w-80 bg-surface-container-lowest shadow-ambient overflow-hidden rounded-xl border border-white/50"
+      className="incident-card absolute bottom-6 right-6 z-[400] w-[min(360px,calc(100%-32px))] max-h-[calc(100%-48px)] overflow-y-auto bg-surface-container-lowest shadow-panel rounded-2xl"
     >
-      <div 
-        className="h-1.5 w-full" 
-        style={{ backgroundColor: isRoad ? ROAD_STATUS[selectedHazard.severity] : typeDef?.color }}
-      />
-      <div className="p-6">
-        <div className="flex justify-between items-start mb-4">
-          <div>
-            <div className="text-[10px] uppercase text-tertiary mb-1 font-bold tracking-[0.05em]">{isResource ? 'Resource Pin' : isRoad ? 'Road / Bridge Status' : 'Active Hazard Profile'}</div>
-            <h3 className="text-xl font-display font-bold text-on-surface leading-tight mb-1">
+      <div className="h-1 w-full" style={{ backgroundColor: accent }} />
+      <div className="p-5 space-y-4">
+        <div className="flex justify-between items-start gap-3">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-on-surface/70">{kind}{age && <> · <time dateTime={selectedHazard.dateAdded}>{age}</time></>}</p>
+            <h3 id="incident-card-title" className="text-xl font-display font-bold text-on-surface leading-tight mt-0.5">
               {selectedHazard.title || typeDef?.label}
             </h3>
-            <p className="text-xs font-semibold text-on-surface/60 mb-3">{[typeDef?.label, symbolLabel].filter(Boolean).join(' · ')}</p>
-            {isRoad && <span className="inline-block px-3 py-1 text-[10px] uppercase tracking-[0.05em] font-bold rounded-sm text-white" style={{ backgroundColor: ROAD_STATUS[selectedHazard.severity] }}>{selectedHazard.severity}</span>}
-            {!isResource && !isRoad && <span className={`inline-block px-3 py-1 text-[10px] uppercase tracking-[0.05em] font-bold rounded-sm border ${
-              selectedHazard.severity === 'Critical' ? 'bg-error-container text-[var(--color-primary-container)] border-error-container' :
-              selectedHazard.severity === 'Severe' ? 'bg-[#ffe4cc] text-[#ea580c] border-transparent' :
-              selectedHazard.severity === 'Moderate' ? 'bg-[#fef3c7] text-[#ca8a04] border-transparent' :
-              'bg-surface-container text-tertiary border-transparent'
-            }`}>
-              {selectedHazard.severity}
-            </span>}
+            <p className="text-sm text-on-surface/75 mt-1">{[typeDef?.label, symbolLabel].filter(Boolean).join(' · ')}</p>
           </div>
-          <button onClick={() => setSelectedHazard(null)} className="text-on-surface/40 hover:text-on-surface transition-colors">
-            <X className="w-5 h-5" />
+          <button onClick={() => setSelectedHazard(null)} aria-label="Close details" className="location-card-close w-10! h-10!">
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
-        
-        <div className="space-y-4 mb-6"><p className="text-sm">{selectedHazard.municipality || "Location unknown"} · {selectedHazard.barangay || "Barangay unknown"}</p>{!isResource && !isRoad && <p className="text-sm">Affected population: {selectedHazard.affectedPopulation == null ? "Unknown" : selectedHazard.affectedPopulation.toLocaleString()} {selectedHazard.affectedPopulationBasis === "population_estimate" && "(provisional population estimate)"}</p>}
-          <div>
-            <p className="text-[9px] uppercase font-bold text-on-surface/50 tracking-[0.05em]">Timestamp</p>
-            <p className="text-sm text-on-surface/80 font-sans font-medium mt-1">{formatDate(selectedHazard.dateAdded, 'MM/dd/yyyy HH:mm:ss')}</p>
-          </div>
-          <div>
-            <p className="text-[9px] uppercase font-bold text-on-surface/50 tracking-[0.05em]">Field Context</p>
-            <p className="text-xs text-on-surface/80 leading-relaxed bg-surface-container-low p-3 mt-1 rounded-sm border border-outline-variant/30 font-medium whitespace-pre-wrap">
-              {selectedHazard.notes || <span className="italic text-on-surface/40">No operational notes provided.</span>}
-            </p>
-          </div>
-          {selectedHazard.syncStatus && selectedHazard.syncStatus !== 'synced' && selectedHazard.syncStatus !== 'conflict' && (
-             <div>
-               <p className="text-[9px] uppercase font-bold text-primary tracking-[0.05em] flex items-center gap-1">
-                 <AlertTriangle size={10}/> Local Buffer Active
-               </p>
-             </div>
-          )}
-          {selectedHazard.syncStatus === 'conflict' && (
-            <div className="rounded-sm bg-error-container p-3 text-[10px]">
-              <p className="font-bold uppercase mb-2"><AlertTriangle size={10} className="inline mr-1" />Sync conflict — server version shown</p>
-              <div className="flex gap-2">
-                <button className="flex-1 bg-surface-container-lowest rounded p-2 font-bold" onClick={async () => {
-                  await HazardAPI.acceptHazardConflict(selectedHazard.id);
-                  const hazards = await HazardAPI.getAllHazards();
-                  setHazards(hazards);
-                  setSelectedHazard(hazards.find(item => item.id === selectedHazard.id) ?? null);
-                }}>Keep server</button>
-                <button disabled={!isMapAuthorized} className="flex-1 bg-primary text-on-primary rounded p-2 font-bold disabled:opacity-40" onClick={async () => {
-                  await HazardAPI.applyHazardConflict(selectedHazard.id);
-                  const hazards = await HazardAPI.getAllHazards();
-                  setHazards(hazards);
-                  setSelectedHazard(hazards.find(item => item.id === selectedHazard.id) ?? null);
-                }}>Apply local</button>
-              </div>
-            </div>
-          )}
+
+        {(isRoad || severityStyle || (!isResource && selectedHazard.severity)) && (
+          <span className="severity-pill" style={{ ['--pill' as string]: accent }}>
+            {severityStyle?.badge && <span aria-hidden="true">{severityStyle.badge}</span>}
+            {selectedHazard.severity}{!isRoad && ' severity'}
+          </span>
+        )}
+
+        <dl className="incident-facts">
+          <dt>Location</dt><dd>{[selectedHazard.barangay || 'Barangay unknown', selectedHazard.municipality || 'Location unknown'].join(', ')}</dd>
+          {!isResource && !isRoad && <><dt>People affected</dt><dd>{selectedHazard.affectedPopulation == null ? 'Not reported' : selectedHazard.affectedPopulation.toLocaleString()}{selectedHazard.affectedPopulationBasis === 'population_estimate' && <span className="block text-xs font-normal text-on-surface/70">Provisional population estimate</span>}</dd></>}
+          <dt>Reported</dt><dd>{formatDate(selectedHazard.dateAdded, 'MMM d, yyyy · HH:mm')}</dd>
+        </dl>
+
+        <div>
+          <p className="text-xs font-semibold text-on-surface/70 mb-1">Field notes</p>
+          <p className="text-sm text-on-surface leading-relaxed bg-surface-container-low p-3 rounded-xl whitespace-pre-wrap">
+            {selectedHazard.notes || <span className="text-on-surface/60">No notes.</span>}
+          </p>
         </div>
 
-        {isMapAuthorized && (
-          <div className="flex flex-col gap-3">
-            <button
-              onClick={() => {
-                openEditModal(selectedHazard);
-              }}
-              className="w-full flex items-center justify-center gap-2 bg-transparent hover:bg-surface-container text-tertiary border border-surface-container py-2.5 text-[11px] font-bold uppercase tracking-[0.05em] transition-colors rounded-md"
-            >
-              <Edit3 className="w-4 h-4" /> Modify Record
-            </button>
-            <button 
-              onClick={() => openPinModal('delete', selectedHazard.id)}
-              className="w-full flex items-center justify-center gap-2 bg-error-container/50 text-[var(--color-primary-container)] hover:bg-[#ffdad6] py-2.5 text-[11px] font-bold uppercase tracking-[0.05em] transition-colors rounded-md"
-            >
-              <X className="w-4 h-4" /> Delete report
-            </button>
+        {selectedHazard.syncStatus && selectedHazard.syncStatus !== 'synced' && selectedHazard.syncStatus !== 'conflict' && (
+          <p className="flex items-center gap-2 rounded-xl bg-[#fff4d6] text-[#7a4f00] px-3 py-2 text-sm font-semibold">
+            <CloudUpload size={16} aria-hidden="true" /> Saved on this device, not yet sent to the server
+          </p>
+        )}
+        {selectedHazard.syncStatus === 'conflict' && (
+          <div className="rounded-xl bg-error-container p-3 text-sm space-y-2">
+            <p className="font-semibold flex items-center gap-2 text-on-error-container"><AlertTriangle size={16} aria-hidden="true" />Someone else changed this report. The server version is shown.</p>
+            <div className="flex gap-2">
+              <button className="flex-1 min-h-11 bg-surface-container-lowest rounded-lg font-semibold" onClick={async () => {
+                await HazardAPI.acceptHazardConflict(selectedHazard.id);
+                const hazards = await HazardAPI.getAllHazards();
+                setHazards(hazards);
+                setSelectedHazard(hazards.find(item => item.id === selectedHazard.id) ?? null);
+              }}>Keep server</button>
+              <button disabled={!isMapAuthorized} className="flex-1 min-h-11 bg-tertiary text-on-tertiary rounded-lg font-semibold disabled:opacity-40" onClick={async () => {
+                await HazardAPI.applyHazardConflict(selectedHazard.id);
+                const hazards = await HazardAPI.getAllHazards();
+                setHazards(hazards);
+                setSelectedHazard(hazards.find(item => item.id === selectedHazard.id) ?? null);
+              }}>Apply local</button>
+            </div>
           </div>
         )}
+
+        <div className="grid grid-cols-2 gap-2 pt-1">
+          <button onClick={zoomTo} className={`card-action ${isMapAuthorized ? '' : 'col-span-2'}`}>
+            <Crosshair className="w-4 h-4" aria-hidden="true" /> Zoom to
+          </button>
+          {isMapAuthorized && <button onClick={() => openEditModal(selectedHazard)} className="card-action">
+            <Edit3 className="w-4 h-4" aria-hidden="true" /> Edit
+          </button>}
+          {isMapAuthorized && <button onClick={() => openPinModal('delete', selectedHazard.id)} className="card-action card-action--danger col-span-2">
+            <Trash2 className="w-4 h-4" aria-hidden="true" /> Delete report
+          </button>}
+        </div>
       </div>
     </motion.div>
   );

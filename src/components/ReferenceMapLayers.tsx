@@ -5,15 +5,24 @@ import { useStore } from '../lib/store';
 import { usePlanningStore } from '../lib/planningStore';
 import { HazardLegend } from './HazardLegend';
 import { getPlanningSymbolIcon } from '../lib/planningIcons';
-import { REFERENCE_LAYERS, ELEMENT_LAYERS, hazardDefinition, SUSCEPTIBILITY_KEY } from '../lib/reference';
+import { REFERENCE_LAYERS, ELEMENT_LAYERS, hazardDefinition, SUSCEPTIBILITY_KEY, SEVERITY_STYLE } from '../lib/reference';
+export { SEVERITY_STYLE } from '../lib/reference';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { School, Landmark, Cross, Church, Flame, Shield, Building2, Plane, Anchor, Bus, Flag, Tent, ShoppingBasket, Briefcase, Waves, Mountain, Activity, Zap, Droplets, TrafficCone } from 'lucide-react';
 
 const icons: Record<string, typeof School> = {School, 'Municipal Hall':Landmark, 'Barangay Hall':Landmark, 'Fire Station':Flame, 'Health Center/Station':Cross, Hospital:Cross, 'Pharmacy/ Drug Store':Cross, Church, Chapel:Church, 'Police Station':Shield, 'Transportation: Port, Airport':Plane, 'Transportation: Port, Fishlanding/Dock/Pier':Anchor, 'Transportation: Terminal, PUV/Bus':Bus, 'Red Cross':Cross, Plaza:Flag, 'Military/Armed Forces':Tent, Market:ShoppingBasket, 'Multipurpose Hall':Building2, 'National Government Agency':Briefcase};
 const hazardIcons: Record<string,typeof Waves> = {flood:Droplets,storm_surge:Waves,rain_induced_landslide:Mountain,landslide:Mountain,tsunami:Waves,liquefaction:Activity,erosion:Mountain,groundshaking:Activity,earthquake_event:Zap,earthquake:Zap,road:TrafficCone};
-export function incidentIcon(type: string, symbolKey?: string | null, color?: string) {
+export function incidentIcon(type: string, symbolKey?: string | null, color?: string, severity?: string) {
   const def=hazardDefinition(type); const Icon=symbolKey ? getPlanningSymbolIcon(symbolKey) : hazardIcons[type] || Flag;
-  return L.divIcon({className:'incident-icon',html:renderToStaticMarkup(<Icon color={color ?? def?.color ?? '#555'} size={24}/>),iconSize:[36,36],iconAnchor:[18,18]});
+  const level=severity ? SEVERITY_STYLE[severity] : undefined;
+  const size=level?.size ?? 36;
+  const glyph=renderToStaticMarkup(<Icon color={color ?? def?.color ?? '#555'} size={Math.round(size*0.6)}/>);
+  const badge=level?.badge ? `<span class="incident-badge" aria-hidden="true" style="background:${level.color}">${level.badge}</span>` : '';
+  return L.divIcon({
+    className:`incident-icon${level?` incident-icon--${severity!.toLowerCase()}`:''}`,
+    html:`${glyph}${badge}`,
+    iconSize:[size,size],iconAnchor:[size/2,size/2],
+  });
 }
 function textPopup(parts: unknown[]) {
   const element=document.createElement('div');
@@ -127,7 +136,8 @@ export function ReferenceMapLayers() {
   const title=REFERENCE_LAYERS.filter(t=>referenceLayers.includes(t.id)).map(t=>t.label).join(' + ');
   return <div ref={controls} className="absolute top-3 right-3 z-[450] space-y-2 pointer-events-auto" aria-label="Layer status">
     {title && <div className="bg-white/95 text-slate-800 rounded-xl p-3 shadow max-w-sm pointer-events-none"><h2 className="font-bold text-sm">{title}</h2></div>}
-    {isPlanningMode && <details open className="bg-white/95 text-slate-800 rounded-xl p-3 shadow max-w-sm"><summary className="cursor-pointer font-bold text-sm min-h-8">Hazard legend</summary><div className="max-h-[35vh] overflow-y-auto"><HazardLegend /></div></details>}
+    {/* Planning keeps the legend at hand, but folded to a one-line chip until a hazard layer is on (C5). */}
+    {isPlanningMode && <details open={referenceLayers.length>0} className="bg-white/95 text-slate-800 rounded-xl p-3 shadow max-w-sm"><summary className="cursor-pointer font-bold text-sm min-h-8">Hazard legend</summary><div className="max-h-[35vh] overflow-y-auto"><HazardLegend /></div></details>}
     {[...referenceLayers,...elementLayers].filter(id=>[...REFERENCE_LAYERS,...ELEMENT_LAYERS].some(t=>t.id===id)).map(id=><ReferenceLayer key={id} id={id}/>)}
   </div>;
 }

@@ -7,7 +7,7 @@ import { EvacuationCenterAPI } from '../lib/api';
 import { MAP_CONFIG } from '../lib/constants';
 import { usePlanningStore } from '../lib/planningStore';
 import { MapScaleControl, PlanningMapLayer, PublishedPlanningLayers } from './PlanningMapLayer';
-import { ReferenceMapLayers, incidentIcon } from './ReferenceMapLayers';
+import { ReferenceMapLayers, incidentIcon, SEVERITY_STYLE } from './ReferenceMapLayers';
 import { LocationPicker, LocationCard } from './LocationPicker';
 import { hazardDefinition, filterMapRecords, ROAD_STATUS } from '../lib/reference';
 import { centerOccupancyTone, getCentroid } from '../lib/utils';
@@ -363,7 +363,18 @@ export default function DangerMap() {
               <GeoJSON
                 key={JSON.stringify(hazard)}
                 pmIgnore={true}
-                pointToLayer={(_feature,latlng)=>L.marker(latlng,{title:hazard.title || hazardDefinition(hazard.type)?.label || 'Resource pin',alt:hazard.title || (hazard.type==='resource'?'Resource pin':'Incident'),icon:incidentIcon(hazard.type,hazard.symbolKey,hazard.type==='road'?ROAD_STATUS[hazard.severity]:undefined),pmIgnore:true})}
+                pointToLayer={(_feature,latlng)=>{
+                  const isIncident=hazard.type!=='road' && hazard.type!=='resource';
+                  const label=hazard.title || hazardDefinition(hazard.type)?.label || 'Resource pin';
+                  return L.marker(latlng,{
+                    title:isIncident?`${label} · ${hazard.severity}`:label,
+                    alt:hazard.title || (hazard.type==='resource'?'Resource pin':'Incident'),
+                    icon:incidentIcon(hazard.type,hazard.symbolKey,hazard.type==='road'?ROAD_STATUS[hazard.severity]:undefined,isIncident?hazard.severity:undefined),
+                    // Worse incidents draw on top so a cluster never hides the critical one.
+                    zIndexOffset:isIncident?(SEVERITY_STYLE[hazard.severity]?.rank ?? 0)*1000:0,
+                    pmIgnore:true,
+                  });
+                }}
                 data={geojson as any}
                 style={() => getStyle(hazard)}
                 onEachFeature={onEachFeature}
