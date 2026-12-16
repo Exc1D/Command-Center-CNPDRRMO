@@ -275,6 +275,14 @@ export const HazardAPI = {
   syncPending: hazards.syncPending,
 };
 
+// Acknowledgement is shared by the whole room, so it needs the server; it is never queued offline (C12).
+export async function acknowledgeHazard(id: string) {
+  const operator = useStore.getState().operator?.name;
+  const response = await axios.post(`/api/hazards/${id}/ack`, { editedBy: operator, editedAt: new Date().toISOString() });
+  await db.hazards.update(id, { acknowledgedAt: response.data.acknowledgedAt, acknowledgedBy: response.data.acknowledgedBy });
+  return response.data as { acknowledgedAt: string; acknowledgedBy: string };
+}
+
 export const EvacuationCenterAPI = {
   getAllCenters: centers.getAll,
   addCenter: centers.add,

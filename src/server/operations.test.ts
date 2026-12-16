@@ -106,3 +106,42 @@ describe('operator names and the operations log (C11)', () => {
     expect(diffRecord({ geometry: '{"type":"Point","coordinates":[1,2]}' }, { geometry: { type: 'Point', coordinates: [1, 2] } }, ['geometry'])).toEqual([]);
   });
 });
+
+describe('acknowledging severe and critical reports (C12)', () => {
+  let db: Database;
+  let client: ReturnType<typeof request.agent>;
+  const flood = { ...hazard, type: 'flood', severity: 'Moderate', title: 'Flooding in Bagasbas' };
+  beforeEach(async () => {
+    db = await createDatabase(':memory:');
+    client = request.agent(createApp(db, '1234'));
+    await client.post('/api/verify-pin').send({ pin: '1234', name: 'Juan Cruz', role: 'Operations' });
+  });
+  afterEach(() => db.close());
+
+  const ackState = () => one<{ acknowledgedAt: string | null; acknowledgedBy: string | null }>(db, 'SELECT acknowledgedAt, acknowledgedBy FROM hazards WHERE id = ?', hazard.id);
+
+  it('acknowledges once for the whole room and logs who did it', async () => {
+    await client.post('/api/hazards').send({ ...flood, severity: 'Critical' });
+    expect((await ackState())?.acknowledgedAt).toBeNull();
+    const first = await client.post(`/api/hazards/${hazard.id}/ack`).send({});
+    expect(first.body).toMatchObject({ acknowledgedBy: 'Juan Cruz' });
+    const again = await client.post(`/api/hazards/${hazard.id}/ack`).send({ editedBy: 'Ana Reyes' });
+    expect(again.body).toEqual(first.body);
+    expect((await one<{ count: number }>(db, "SELECT COUNT(*) AS count FROM operations_events WHERE action = 'acknowledged'"))?.count).toBe(1);
+  });
+
+  it('asks for acknowledgement again when a report is raised to Severe or Critical', async () => {
+    await client.post('/api/hazards').send(flood);
+    await client.post(`/api/hazards/${hazard.id}/ack`).send({});
+    await client.put(`/api/hazards/${hazard.id}`).send({ version: 1, severity: 'Severe' });
+    expect((await ackState())?.acknowledgedAt).toBeNull();
+    await client.post(`/api/hazards/${hazard.id}/ack`).send({});
+    await client.put(`/api/hazards/${hazard.id}`).send({ version: 2, severity: 'Moderate' });
+    expect((await ackState())?.acknowledgedBy).toBe('Juan Cruz');
+  });
+
+  it('needs a session and an existing report', async () => {
+    expect((await request(createApp(db, '1234')).post(`/api/hazards/${hazard.id}/ack`).send({})).status).toBe(401);
+    expect((await client.post(`/api/hazards/${hazard.id}/ack`).send({})).status).toBe(404);
+  });
+});

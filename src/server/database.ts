@@ -95,11 +95,16 @@ export async function createDatabase(url?: string): Promise<Database> {
     ['operations_sessions', 'started_at', 'INTEGER'],
     // Incident lifecycle (C11). Decision D3: records that predate it become Active, never Resolved by default.
     ['hazards', 'status', "TEXT NOT NULL DEFAULT 'active'"], ['hazards', 'statusUpdatedAt', 'TEXT'],
+    // Acknowledgement of Severe and Critical reports (C12), shared by the whole room (decision D2).
+    ['hazards', 'acknowledgedAt', 'TEXT'], ['hazards', 'acknowledgedBy', 'TEXT'],
   ];
+  const added = new Set<string>();
   for (const [table, column, type] of migrations) {
     const columns = (await db.execute(`PRAGMA table_info(${table})`)).rows as Row[];
-    if (!columns.some(item => item.name === column)) await db.execute(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+    if (!columns.some(item => item.name === column)) { await db.execute(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`); added.add(`${table}.${column}`); }
   }
+  // Reports that existed before acknowledgement was added are not new: never sound an alarm flood on upgrade.
+  if (added.has('hazards.acknowledgedAt')) await db.execute("UPDATE hazards SET acknowledgedAt = ?, acknowledgedBy = 'Existing before alerts' WHERE acknowledgedAt IS NULL", [new Date().toISOString()]);
 
   await db.execute("UPDATE hazards SET affectedPopulationBasis = 'population_estimate' WHERE affectedPopulationBasis = 'household_estimate'");
   return db;

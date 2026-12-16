@@ -659,8 +659,10 @@ textarea:disabled {
 .incident-icon--moderate { border-color: #b58100; }
 .incident-icon--minor { border-color: #aeaeb2; border-width: 2px; opacity: 0.92; }
 .incident-badge { position: absolute; top: -5px; right: -5px; min-width: 16px; height: 16px; padding: 0 2px; border-radius: 999px; border: 2px solid #fff; color: #fff; font-size: 8px; line-height: 12px; text-align: center; box-shadow: 0 1px 3px rgb(0 0 0 / 0.35); }
-/* Critical markers ripple once on arrival, then hold still so the room isn't distracted. */
-.incident-icon--critical::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 3px solid #d70015; animation: critical-ripple 1.6s ease-out 1; pointer-events: none; }
+/* Only unacknowledged Severe and Critical markers ripple, once each time they are drawn (C12); acknowledged ones hold still. */
+.incident-icon--new::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 3px solid currentColor; animation: critical-ripple 1.6s ease-out 1; pointer-events: none; }
+.incident-icon--critical.incident-icon--new::after { border-color: #d70015; }
+.incident-icon--severe.incident-icon--new::after { border-color: #e8590c; }
 @keyframes critical-ripple { from { opacity: 0.9; scale: 1; } to { opacity: 0; scale: 1.9; } }
 .severity-key { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 8px 0 4px; font-size: 12px; color: rgb(60 60 67 / 0.85); }
 .severity-key span { display: inline-flex; align-items: center; gap: 6px; }
@@ -747,3 +749,17 @@ textarea:disabled {
 .status-buttons button[aria-pressed="true"] { background: var(--card); color: var(--ink-1); box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); }
 .status-buttons button:disabled { opacity: 0.5; }
 .duplicate-warning { border-radius: 12px; background: #fff4d6; color: #5c3b00; padding: 12px; font-size: 14px; }
+
+/* Alarm queue (C12): saturated only while unacknowledged, calm once acknowledged. */
+.alarm-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 999px; font-size: 13px; font-weight: 700; color: #fff; background: #d70015; box-shadow: 0 1px 3px rgb(0 0 0 / 0.2); }
+.alarm-chip[data-tone="severe"] { background: #c2410c; }
+.alarm-panel { position: absolute; right: 0; top: calc(100% + 8px); z-index: 1200; width: min(440px, calc(100vw - 24px)); max-height: min(70vh, 560px); overflow-y: auto; display: grid; gap: 12px; padding: 16px; border-radius: 16px; background: var(--card); box-shadow: 0 12px 40px rgb(0 0 0 / 0.2); border: 0.5px solid var(--color-outline-variant); }
+@media (max-width: 640px) { .alarm-panel { position: fixed; left: 12px; right: 12px; top: 64px; width: auto; } }
+.alarm-list { display: grid; gap: 10px; }
+.alarm-item { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 0.5px solid var(--color-outline-variant); }
+.alarm-badge { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: #fff; font-size: 11px; flex-shrink: 0; }
+.ack-button { min-height: 44px; padding: 0 12px; border-radius: 10px; background: var(--color-tertiary); color: #fff; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.ack-button:disabled { opacity: 0.45; }
+.ack-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; color: var(--color-tertiary); flex-shrink: 0; }
+.ack-icon:hover { background: rgb(118 118 128 / 0.12); }
+.ack-callout { display: grid; gap: 8px; padding: 12px; border-radius: 12px; background: #fdecee; color: #7a0010; font-size: 14px; }

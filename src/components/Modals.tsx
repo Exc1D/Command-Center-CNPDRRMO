@@ -11,6 +11,7 @@ import { detectLocationFromGeometry, formatDate, getCentroid } from '../lib/util
 import { formatDistanceToNowStrict } from 'date-fns';
 import { MAP_CONFIG } from '../lib/constants';
 import { OPERATOR_ROLES, RecordHistory, loadSession, recentOperators, rememberOperator } from './Operations';
+import { ALARM_SEVERITIES, AckButton } from './Alerts';
 
 export function DropTagModal() {
   const {isDropTagModalOpen,dropTagTempGeometry,closeDropTagModal}=useStore();
@@ -97,6 +98,10 @@ export function PopUpCard() {
             {INCIDENT_STATUSES.map(item => <button key={item} type="button" aria-pressed={item === status} disabled={statusBusy} onClick={() => changeStatus(item)} title={INCIDENT_STATUS[item].hint}>{INCIDENT_STATUS[item].label}</button>)}
           </div>}
         </div>}
+
+        {!isResource && !isRoad && ALARM_SEVERITIES.includes(selectedHazard.severity) && (selectedHazard.acknowledgedAt
+          ? <p className="text-xs text-on-surface/75">Acknowledged by {selectedHazard.acknowledgedBy || 'staff'} {formatDistanceToNowStrict(new Date(selectedHazard.acknowledgedAt), { addSuffix: true })}</p>
+          : <div className="ack-callout"><p><strong>New</strong> · not yet acknowledged by anyone in the room</p><AckButton hazard={selectedHazard} /></div>)}
 
         <dl className="incident-facts">
           <dt>Location</dt><dd>{[selectedHazard.barangay || 'Barangay unknown', selectedHazard.municipality || 'Location unknown'].join(', ')}</dd>

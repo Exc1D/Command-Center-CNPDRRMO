@@ -19,6 +19,7 @@ import { format } from "date-fns";
 import { liveQuery } from "dexie";
 import { HAZARD_TYPES, hazardDefinition } from "./lib/reference";
 import { loadSession, signOut, useIdleLock } from "./components/Operations";
+import { AlarmChip, useCriticalNotifications } from "./components/Alerts";
 
 const AnalyticsPanel = lazy(() => import('./components/AnalyticsPanel').then(module => ({ default: module.AnalyticsPanel })));
 
@@ -53,6 +54,7 @@ export default function App() {
   useEffect(() => { void loadSession(); }, []);
   // A shared workstation left unlocked locks itself (decision D1).
   useIdleLock();
+  useCriticalNotifications();
 
   useEffect(() => {
     const refresh = async () => {
@@ -160,6 +162,7 @@ export default function App() {
           </a>
         </nav>
         <div className="header-actions flex items-center gap-2 ml-auto">
+          {!planning.isPlanningMode && <AlarmChip />}
           <SystemStatus />
           <HeaderClock />
           <span className="header-divider max-md:hidden" aria-hidden="true" />

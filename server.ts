@@ -88,6 +88,8 @@ const cumulativeCoversNow = (center: { familiesNow?: number; personsNow?: number
 // libsql rejects undefined; a missing optional value is stored as NULL.
 const bindAll = (...values: unknown[]) => values.map(value => value === undefined ? null : value) as (string | number | null)[];
 
+const ALARM_RANK: Record<string, number> = { Minor: 1, Moderate: 2, Severe: 3, Critical: 4 };
+
 const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function createApp(db: Database, correctPin: string, provinceBoundary?: Parameters<typeof createPlanningRouter>[2]) {
@@ -315,12 +317,17 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
     }
 
     const changes = diffRecord(current, { ...parsed.data, affectedPopulation, affectedPopulationBasis }, HAZARD_FIELDS);
+    // A report raised into Severe or Critical is new again and waits for acknowledgement (C12).
+    const rank = (value: unknown) => ALARM_RANK[String(value)] ?? 0;
+    const escalated = severity !== undefined && rank(severity) > rank(current.severity) && rank(severity) >= ALARM_RANK.Severe;
     const [result] = await db.batch([{ sql: `
       UPDATE hazards
       SET affectedPopulationBasis = COALESCE(?, affectedPopulationBasis),
           affectedPopulation = CASE WHEN ? THEN ? ELSE affectedPopulation END,
           type = COALESCE(?, type),
           symbolKey = CASE WHEN ? THEN ? ELSE symbolKey END,
+          acknowledgedAt = CASE WHEN ? THEN NULL ELSE acknowledgedAt END,
+          acknowledgedBy = CASE WHEN ? THEN NULL ELSE acknowledgedBy END,
           severity = COALESCE(?, severity),
           statusUpdatedAt = CASE WHEN ? THEN ? ELSE statusUpdatedAt END,
           status = COALESCE(?, status),
@@ -339,6 +346,8 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
       type,
       symbolKey !== undefined ? 1 : 0,
       symbolKey ?? null,
+      escalated ? 1 : 0,
+      escalated ? 1 : 0,
       severity,
       status !== undefined && status !== current.status ? 1 : 0,
       parsed.data.editedAt ?? new Date().toISOString(),
@@ -354,6 +363,24 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
     ) }, eventStatement(sessionOf(res), { recordType: 'hazards', recordId: id, recordTitle: title ?? String(current.title ?? ''), action: 'updated', changes, editedBy: parsed.data.editedBy, editedAt: parsed.data.editedAt, note: parsed.data.changeNote, onlyIfChanged: true })], 'write');
     if (result.rowsAffected === 0) return staleOrMissing(res, 'hazards', id, 'Hazard');
     res.json({ success: true, id, version: version + 1 });
+  }));
+
+  // Acknowledge a Severe or Critical report for the whole room (C12, decision D2). Idempotent.
+  app.post('/api/hazards/:id/ack', route('acknowledge hazard', async (req, res) => {
+    const { id } = req.params;
+    if (!uuidRegex.test(id)) return res.status(400).json({ error: 'Invalid hazard ID format' });
+    const edit = z.object(editFields).safeParse(req.body ?? {});
+    if (!edit.success) return res.status(400).json({ error: 'Invalid acknowledgement' });
+    const session = sessionOf(res);
+    const by = edit.data.editedBy || session?.operator_name || 'Unnamed operator';
+    const at = edit.data.editedAt ?? new Date().toISOString();
+    const current = await one<{ title: string }>(db, 'SELECT title FROM hazards WHERE id = ?', id);
+    if (!current) return res.status(404).json({ error: 'Hazard not found' });
+    await db.batch([
+      { sql: 'UPDATE hazards SET acknowledgedAt = ?, acknowledgedBy = ? WHERE id = ? AND acknowledgedAt IS NULL', args: [at, by, id] },
+      eventStatement(session, { recordType: 'hazards', recordId: id, recordTitle: current.title, action: 'acknowledged', editedBy: edit.data.editedBy, editedAt: at, onlyIfChanged: true }),
+    ], 'write');
+    res.json(await one(db, 'SELECT acknowledgedAt, acknowledgedBy FROM hazards WHERE id = ?', id));
   }));
 
   app.post("/api/evacuation-centers", route('save evacuation center', async (req, res) => {

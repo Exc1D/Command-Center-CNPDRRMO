@@ -369,7 +369,7 @@ export default function DangerMap() {
                   return L.marker(latlng,{
                     title:isIncident?`${label} · ${hazard.severity} · ${INCIDENT_STATUS[hazard.status ?? 'active']?.label ?? ''}`:label,
                     alt:hazard.title || (hazard.type==='resource'?'Resource pin':'Incident'),
-                    icon:incidentIcon(hazard.type,hazard.symbolKey,hazard.type==='road'?ROAD_STATUS[hazard.severity]:undefined,isIncident?hazard.severity:undefined,isIncident?hazard.status:undefined),
+                    icon:incidentIcon(hazard.type,hazard.symbolKey,hazard.type==='road'?ROAD_STATUS[hazard.severity]:undefined,isIncident?hazard.severity:undefined,isIncident?hazard.status:undefined,isIncident && ['Critical','Severe'].includes(hazard.severity) && !hazard.acknowledgedAt),
                     // Worse incidents draw on top so a cluster never hides the critical one; resolved ones sit underneath.
                     zIndexOffset:isIncident?(hazard.status==='resolved'?-1000:(SEVERITY_STYLE[hazard.severity]?.rank ?? 0)*1000):0,
                     pmIgnore:true,

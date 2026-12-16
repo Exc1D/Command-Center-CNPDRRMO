@@ -14,6 +14,9 @@ export interface Hazard {
   affectedPopulationBasis?: 'reported' | 'population_estimate';
   status?: 'reported' | 'verified' | 'active' | 'resolved';
   statusUpdatedAt?: string;
+  // Set when someone in the room acknowledged a Severe or Critical report (C12).
+  acknowledgedAt?: string | null;
+  acknowledgedBy?: string | null;
   municipality?: string;
   barangay?: string;
   notes: string;
