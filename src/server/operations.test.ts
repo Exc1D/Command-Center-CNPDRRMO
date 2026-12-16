@@ -189,3 +189,29 @@ describe('lifelines, people outside centers and numbered sitreps (C13)', () => {
     expect((await request(createApp(db, '1234')).get('/api/sitreps')).status).toBe(401);
   });
 });
+
+describe('EOC alert status (G8)', () => {
+  let db: Database;
+  let client: ReturnType<typeof request.agent>;
+  beforeEach(async () => {
+    db = await createDatabase(':memory:');
+    client = request.agent(createApp(db, '1234'));
+  });
+  afterEach(() => db.close());
+
+  it('is normal until someone raises it, and logs each change', async () => {
+    expect((await client.get('/api/alert-status')).body).toMatchObject({ level: 'white', updatedBy: null });
+    expect((await client.post('/api/alert-status').send({ level: 'red' })).status).toBe(401);
+    await client.post('/api/verify-pin').send({ pin: '1234', name: 'Ana Reyes', role: 'Operations' });
+    expect((await client.post('/api/alert-status').send({ level: 'orange' })).status).toBe(400);
+    await client.post('/api/alert-status').send({ level: 'blue', note: 'TCWS no. 1' });
+    await client.post('/api/alert-status').send({ level: 'red' });
+    expect((await request(createApp(db, '1234')).get('/api/alert-status')).body).toMatchObject({ level: 'red', updatedBy: 'Ana Reyes' });
+    const log = (await client.get('/api/events')).body;
+    expect(log.map((e: { changes: unknown }) => e.changes)).toEqual([
+      [{ field: 'alertLevel', from: 'Blue alert', to: 'Red alert' }],
+      [{ field: 'alertLevel', from: 'White alert', to: 'Blue alert' }],
+    ]);
+    expect(log[1].note).toBe('TCWS no. 1');
+  });
+});

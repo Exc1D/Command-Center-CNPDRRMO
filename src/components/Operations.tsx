@@ -80,7 +80,7 @@ const FIELD_LABELS: Record<string, string> = {
   municipality: 'Municipality', barangay: 'Barangay', geometry: 'Location', coordinates: 'Location',
   affectedPopulation: 'People affected', affectedPopulationBasis: 'Affected basis', name: 'Name', capacity: 'Capacity',
   familiesNow: 'Families now', personsNow: 'Persons now', familiesCumulative: 'Families cumulative', personsCumulative: 'Persons cumulative',
-  acknowledged: 'Acknowledged',
+  acknowledged: 'Acknowledged', alertLevel: 'Alert status',
 };
 const show = (value: unknown) => value === null || value === undefined || value === '' ? 'blank' : typeof value === 'number' ? value.toLocaleString() : String(value).length > 60 ? String(value).slice(0, 57) + '…' : String(value);
 
@@ -92,7 +92,7 @@ export function describeChange(change: OperationsEvent['changes'][number]) {
 
 export function describeEvent(event: OperationsEvent) {
   const what = event.action === 'created' ? 'Added' : event.action === 'deleted' ? 'Deleted' : event.action === 'acknowledged' ? 'Acknowledged' : event.action === 'issued' ? 'Issued'
-    : event.action === 'alert_status' ? 'Alert status changed' : event.changes.length ? event.changes.map(describeChange).join(' · ') : 'Saved with no field changes';
+    : event.changes.length ? event.changes.map(describeChange).join(' · ') : 'Saved with no field changes';
   return what;
 }
 
@@ -183,10 +183,28 @@ export function OperationsLog() {
         {range === 'shift' && previous && <p className="text-xs text-on-surface/70">Changes since your previous sign-in on this device, {format(new Date(previous), 'd MMM HH:mm')}.</p>}
         {failed ? <p className="text-sm text-on-surface/70">The log is unavailable offline.</p>
           : !events ? <p className="text-sm text-on-surface/70">Loading…</p>
-          : events.length ? <ol className="event-list">{events.map(event => <EventRow key={event.id} event={event} showRecord />)}</ol>
+          : events.length ? <>{range === 'shift' && <HandoverSummary events={events} />}<ol className="event-list">{events.map(event => <EventRow key={event.id} event={event} showRecord />)}</ol></>
           : <p className="text-sm text-on-surface/70">No changes in this period.</p>}
       </>}
     </section>
+  );
+}
+
+/** G10: what changed while you were away, in one line, before the full list. Open alarms and lifelines come from the live picture. */
+export function HandoverSummary({ events }: { events: OperationsEvent[] }) {
+  const hazards = useStore(state => state.hazards);
+  const count = (action: string, type?: string) => events.filter(e => e.action === action && (!type || e.recordType === type)).length;
+  const parts = [
+    [count('created', 'hazards'), 'new report'], [count('updated', 'hazards'), 'report update'], [count('acknowledged'), 'acknowledgement'],
+    [count('updated', 'evacuation_centers') + count('created', 'evacuation_centers'), 'evacuation center change'], [count('issued'), 'situation report'], [count('alert_status'), 'alert status change'],
+  ].filter(([n]) => Number(n) > 0).map(([n, word]) => `${n} ${word}${n === 1 ? '' : 's'}`);
+  const waiting = hazards.filter(h => isIncident(h) && ['Critical', 'Severe'].includes(h.severity) && !h.acknowledgedAt && h.syncStatus !== 'pending_delete').length;
+  const out = hazards.filter(h => h.type === 'lifeline' && h.severity !== 'Restored').length;
+  return (
+    <div className="handover-summary" role="note" aria-label="Handover summary">
+      <p><strong>While you were away:</strong> {parts.length ? parts.join(', ') : 'no changes'}.</p>
+      {(waiting > 0 || out > 0) && <p><strong>Still needs attention:</strong> {[waiting && `${waiting} severe or critical report${waiting === 1 ? '' : 's'} not acknowledged`, out && `${out} lifeline${out === 1 ? '' : 's'} out`].filter(Boolean).join(', ')}.</p>}
+    </div>
   );
 }
 

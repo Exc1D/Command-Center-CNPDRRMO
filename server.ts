@@ -11,7 +11,7 @@ import { createPlanningRouter } from "./src/server/planning";
 import { all, createDatabase, execute, one, type Database } from "./src/server/database";
 import { diffRecord, editFields, eventStatement, eventsRouter, operatorName, operatorRole, type SessionRow } from "./src/server/operations";
 
-import { HAZARD_TYPES, INCIDENT_STATUSES, LEGACY_TYPES, ROAD_STATUS, LIFELINE_STATUS, LIFELINES, STATUS_PIN_TYPES, canonicalLocation, municipalities, EXPOSURE_LAYERS, FLOOD_COLORS } from './src/lib/reference';
+import { HAZARD_TYPES, INCIDENT_STATUSES, LEGACY_TYPES, ROAD_STATUS, LIFELINE_STATUS, LIFELINES, STATUS_PIN_TYPES, ALERT_LEVELS, alertLevel, type AlertLevel, canonicalLocation, municipalities, EXPOSURE_LAYERS, FLOOD_COLORS } from './src/lib/reference';
 import { PLANNING_SYMBOLS } from './src/lib/planning';
 
 export { createDatabase } from "./src/server/database";
@@ -500,6 +500,26 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
     ], 'write');
     if (result.rowsAffected === 0) return staleOrMissing(res, 'displaced_outside', id, 'Displaced count');
     res.json({ success: true, id, version: version + 1 });
+  }));
+
+  // EOC alert status (Phase 6). Anyone may read it; changing it needs a session and is logged.
+  app.get('/api/alert-status', route('read alert status', async (_req, res) => {
+    const row = await one<{ value: string; note: string | null; updated_at: string; updated_by: string }>(db, "SELECT * FROM operations_settings WHERE key = 'alert_status'");
+    res.json(row ? { level: row.value, note: row.note, updatedAt: row.updated_at, updatedBy: row.updated_by } : { level: 'white', note: null, updatedAt: null, updatedBy: null });
+  }));
+  app.post('/api/alert-status', route('set alert status', async (req, res) => {
+    const parsed = z.object({ level: z.enum(ALERT_LEVELS.map(l => l.id) as [AlertLevel, ...AlertLevel[]]), note: z.string().trim().max(300).optional(), ...editFields }).safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Choose an alert level' });
+    const session = sessionOf(res);
+    const by = parsed.data.editedBy || session?.operator_name || 'Unnamed operator';
+    const at = new Date().toISOString();
+    const before = await one<{ value: string }>(db, "SELECT value FROM operations_settings WHERE key = 'alert_status'");
+    await db.batch([
+      { sql: "INSERT INTO operations_settings (key, value, note, updated_at, updated_by) VALUES ('alert_status', ?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value, note = excluded.note, updated_at = excluded.updated_at, updated_by = excluded.updated_by",
+        args: [parsed.data.level, parsed.data.note ?? null, at, by] },
+      eventStatement(session, { recordType: 'settings', recordId: 'alert_status', recordTitle: 'EOC alert status', action: 'alert_status', changes: [{ field: 'alertLevel', from: alertLevel(before?.value).label, to: alertLevel(parsed.data.level).label }], editedBy: parsed.data.editedBy, note: parsed.data.note }),
+    ], 'write');
+    res.json({ level: parsed.data.level, note: parsed.data.note ?? null, updatedAt: at, updatedBy: by });
   }));
 
   // Numbered situation reports (G5, C13). Staff only; the number comes from the server so two desks never issue the same one.

@@ -104,3 +104,13 @@ export function nearestBarangay(municipality:string, lat:number, lng:number) {
 
 // Hazards the barangay card reads per barangay; other hazard layers keep their own zone popups.
 export const SUSCEPTIBILITY_KEY: Record<string, string> = { flood: 'Flood', landslide: 'Rain-Induced Landslide', tsunami: 'Tsunami', liquefaction: 'Liquefaction' };
+
+// EOC alert status (Phase 6, G8). Decision D6 is open: these are the common Philippine EOC activation levels
+// until the office confirms its own names. Normal is silent; only a raised level shows in the header.
+export const ALERT_LEVELS = [
+  { id: 'white', label: 'White alert', hint: 'Normal monitoring', color: '#64748b' },
+  { id: 'blue', label: 'Blue alert', hint: 'Partial activation; key staff on duty', color: '#1d4ed8' },
+  { id: 'red', label: 'Red alert', hint: 'Full activation; all response clusters on duty', color: '#dc2626' },
+] as const;
+export type AlertLevel = typeof ALERT_LEVELS[number]['id'];
+export const alertLevel = (id?: string | null) => ALERT_LEVELS.find(level => level.id === id) ?? ALERT_LEVELS[0];

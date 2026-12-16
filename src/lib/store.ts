@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { Hazard, EvacuationCenter, type DisplacedCount } from './db';
+import type { AlertStatus } from '../components/AlertStatus';
 import type { PlanningScenario } from './planning';
 
 import { HAZARD_TYPES, FLOOD_COLORS, filterIncidents } from './reference';
@@ -32,6 +33,8 @@ interface AppState {
   mapZoom: number;
   evacuationCenters: EvacuationCenter[];
   displaced: DisplacedCount[];
+  alertStatus: AlertStatus | null;
+  setAlertStatus: (status: AlertStatus | null) => void;
   setDisplaced: (rows: DisplacedCount[]) => void;
   evacuationCentersVisible: boolean;
   toggleEvacuationCenters: () => void;
@@ -130,6 +133,8 @@ export const useStore = create<AppState>((set) => ({
   mapZoom: 10,
   evacuationCenters: [],
   displaced: [],
+  alertStatus: null,
+  setAlertStatus: (alertStatus) => set({ alertStatus }),
   setDisplaced: (displaced) => set({ displaced }),
   evacuationCentersVisible: false,
   toggleEvacuationCenters: () => set((state) => ({ evacuationCentersVisible: !state.evacuationCentersVisible })),

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useStore } from "./lib/store";
 import { MapSearch } from "./components/Search";
+import { AlertStatusChip, loadAlertStatus } from "./components/AlertStatus";
 import { DisplacedAPI, EvacuationCenterAPI, HazardAPI } from "./lib/api";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import Sidebar from "./components/Sidebar";
@@ -70,6 +71,7 @@ export default function App() {
           try { await PlanningAPI.syncPending(usePlanningStore.getState().sessionId); } catch { /* cached drafts remain available */ }
         }
         // Counted after the sync attempt, so the header shows what is still only on this device.
+        void loadAlertStatus();
         const [hazards, centers, displaced] = await Promise.all([HazardAPI.getAllHazards(), EvacuationCenterAPI.getAllCenters(), DisplacedAPI.getAll()]);
         setHazards(hazards);
         setEvacuationCenters(centers);
@@ -167,6 +169,7 @@ export default function App() {
         </nav>
         {!planning.isPlanningMode && <div className="header-search max-md:hidden"><MapSearch /></div>}
         <div className="header-actions flex items-center gap-2 ml-auto">
+          {!planning.isPlanningMode && <AlertStatusChip />}
           {!planning.isPlanningMode && <AlarmChip />}
           <SystemStatus />
           <HeaderClock />

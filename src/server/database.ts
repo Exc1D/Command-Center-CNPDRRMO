@@ -80,6 +80,10 @@ export async function createDatabase(url?: string): Promise<Database> {
       familiesCumulative INTEGER NOT NULL DEFAULT 0, personsCumulative INTEGER NOT NULL DEFAULT 0,
       updatedAt TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1, UNIQUE (municipality, barangay)
     )`,
+    // Room-wide settings an operator sets on purpose, such as the EOC alert status (Phase 6).
+    `CREATE TABLE IF NOT EXISTS operations_settings (
+      key TEXT PRIMARY KEY, value TEXT NOT NULL, note TEXT, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL
+    )`,
     `CREATE TABLE IF NOT EXISTS sitreps (
       number INTEGER PRIMARY KEY, as_of TEXT NOT NULL, issued_at TEXT NOT NULL,
       issued_by TEXT NOT NULL, scope TEXT NOT NULL, snapshot TEXT NOT NULL

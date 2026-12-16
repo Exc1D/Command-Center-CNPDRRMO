@@ -1,5 +1,6 @@
 import { OperationsLog, ReviewOldIncidents } from './Operations';
 import { DisplacedOutside, SitrepSection } from './SitRep';
+import { AlertStatusControl } from './AlertStatus';
 import { resolveModernColors } from '../lib/resolveModernColors';
 import { useState } from 'react';
 import { X, Share, AlertTriangle, CheckCircle2, HelpCircle } from 'lucide-react';
@@ -205,6 +206,7 @@ export function AnalyticsPanel() {
           <span className="text-sm text-right shrink-0"><span className="font-semibold" style={{color:colors[severities.indexOf(h.severity)]}}>{h.severity}</span><span className="block text-on-surface/70">{formatDistanceToNow(new Date(h.dateAdded),{addSuffix:true})}</span></span>
         </button></li>)}</ul>
       </section>}
+      <AlertStatusControl/>
       <DisplacedOutside/>
       <SitrepSection/>
       <ReviewOldIncidents/>

@@ -4,7 +4,7 @@ import { FileText, Pencil } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { DisplacedAPI, SitrepAPI, type SitrepRecord } from '../lib/api';
 import type { DisplacedCount, EvacuationCenter, Hazard } from '../lib/db';
-import { canonicalLocation, hazardDefinition, INCIDENT_STATUS, isIncident, isOpen, lifelineLabel, municipalities, SEVERITY_STYLE, type IncidentStatus } from '../lib/reference';
+import { alertLevel, canonicalLocation, hazardDefinition, INCIDENT_STATUS, isIncident, isOpen, lifelineLabel, municipalities, SEVERITY_STYLE, type IncidentStatus } from '../lib/reference';
 import { LocationFields } from './ReferenceControls';
 
 // Phase 4 of the adoption plan (G5, G6, C13): people outside centers, and a numbered situation report
@@ -17,6 +17,7 @@ const n = (value: number) => value.toLocaleString();
 export type SitrepSnapshot = {
   asOf: string;
   scope: string;
+  alert?: string;
   incidents: { type: string; title: string; municipality: string; barangay: string; severity: string; status: string; affected: number | null; reportedAt: string }[];
   population: { municipality: string; centersOpen: number; insideFamiliesNow: number; insidePersonsNow: number; insideFamiliesCum: number; insidePersonsCum: number; outsideFamiliesNow: number; outsidePersonsNow: number; outsideFamiliesCum: number; outsidePersonsCum: number }[];
   lifelines: { service: string; status: string; area: string; place: string; since: string; statusAt: string | null }[];
@@ -24,7 +25,7 @@ export type SitrepSnapshot = {
 };
 
 /** Freezes what the report says at the moment it is issued, so a reissue prints the same figures (C13). */
-export function buildSitrepSnapshot(hazards: Hazard[], centers: EvacuationCenter[], displaced: DisplacedCount[], asOf = new Date().toISOString()): SitrepSnapshot {
+export function buildSitrepSnapshot(hazards: Hazard[], centers: EvacuationCenter[], displaced: DisplacedCount[], asOf = new Date().toISOString(), alert?: string | null): SitrepSnapshot {
   const live = <T extends { syncStatus?: string }>(rows: T[]) => rows.filter(row => row.syncStatus !== 'pending_delete');
   const place = (h: { barangay?: string; municipality?: string }) => [h.barangay, h.municipality].filter(Boolean).join(', ') || 'Location unknown';
   const town = (m = '') => municipalities.find(v => same(v, m)) ?? (m.trim() || 'Location unknown');
@@ -49,6 +50,7 @@ export function buildSitrepSnapshot(hazards: Hazard[], centers: EvacuationCenter
   return {
     asOf,
     scope: 'Camarines Norte',
+    alert: alertLevel(alert).label,
     incidents: open.filter(h => isIncident(h) && isOpen(h))
       .sort((a, b) => (SEVERITY_STYLE[b.severity]?.rank ?? 0) - (SEVERITY_STYLE[a.severity]?.rank ?? 0) || a.dateAdded.localeCompare(b.dateAdded))
       .map(h => ({ type: hazardDefinition(h.type)?.label ?? h.type, title: h.title || '', municipality: h.municipality || '', barangay: h.barangay || '', severity: h.severity, status: INCIDENT_STATUS[(h.status ?? 'active') as IncidentStatus]?.label ?? '', affected: h.affectedPopulation ?? null, reportedAt: h.dateAdded })),
@@ -82,6 +84,7 @@ export async function renderSitrep(report: { number: number; issuedBy: string; i
   text(`Issued by ${report.issuedBy}, ${when(report.issuedAt)}. Figures are those recorded in Command Center at the time of issue.`, { size: 18 });
 
   heading('I. Situation overview');
+  if (s.alert) text(`EOC alert status: ${s.alert}.`, { bold: true });
   const bySeverity = ['Critical', 'Severe', 'Moderate', 'Minor'].map(level => [level, s.incidents.filter(i => i.severity === level).length] as const).filter(([, count]) => count);
   text(s.incidents.length ? `${s.incidents.length} open incident${s.incidents.length === 1 ? '' : 's'}: ${bySeverity.map(([level, count]) => `${count} ${level.toLowerCase()}`).join(', ')}.` : 'No open incidents recorded.');
   const out = s.lifelines.filter(l => l.status !== 'Restored');
@@ -155,8 +158,8 @@ export function SitrepSection() {
   async function issue() {
     setBusy(true); setMessage('');
     try {
-      const { hazards, evacuationCenters, displaced } = useStore.getState();
-      const snapshot = buildSitrepSnapshot(hazards, evacuationCenters, displaced);
+      const { hazards, evacuationCenters, displaced, alertStatus } = useStore.getState();
+      const snapshot = buildSitrepSnapshot(hazards, evacuationCenters, displaced, undefined, alertStatus?.level);
       const issued = await SitrepAPI.issue({ asOf: snapshot.asOf, scope: snapshot.scope, snapshot });
       download(await renderSitrep({ ...issued, snapshot }), fileName(issued.number, snapshot.asOf));
       setReports(list => [{ ...issued, snapshot }, ...(list ?? [])]);
