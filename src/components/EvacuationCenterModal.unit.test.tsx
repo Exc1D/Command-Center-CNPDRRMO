@@ -65,8 +65,8 @@ describe('EvacuationCenterModal', () => {
   it('renders modal when isEvacuationCenterModalOpen is true', async () => {
     render(<EvacuationCenterModal />);
 
-    expect(screen.getByText('New Evacuation Center')).toBeInTheDocument();
-    expect(screen.getByText('Add Evacuation Center')).toBeInTheDocument();
+    expect(screen.getByText('New evacuation center')).toBeInTheDocument();
+    expect(screen.getByText('Add evacuation center')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByPlaceholderText('Municipality')).toHaveValue('Daet'));
   });
 
@@ -75,7 +75,7 @@ describe('EvacuationCenterModal', () => {
 
     render(<EvacuationCenterModal />);
 
-    expect(screen.queryByText('New Evacuation Center')).not.toBeInTheDocument();
+    expect(screen.queryByText('New evacuation center')).not.toBeInTheDocument();
   });
 
   it('renders form fields', async () => {
@@ -95,9 +95,9 @@ describe('EvacuationCenterModal', () => {
 
     await waitFor(() => {
       expect(screen.getByText('School')).toBeInTheDocument();
-      expect(screen.getByText('Barangay Hall')).toBeInTheDocument();
+      expect(screen.getByText('Barangay hall')).toBeInTheDocument();
       expect(screen.getByText('Church')).toBeInTheDocument();
-      expect(screen.getByText('Covered Court')).toBeInTheDocument();
+      expect(screen.getByText('Covered court')).toBeInTheDocument();
       expect(screen.getByText('Other')).toBeInTheDocument();
     });
   });
@@ -119,7 +119,7 @@ describe('EvacuationCenterModal', () => {
     render(<EvacuationCenterModal />);
 
     await waitFor(() => {
-      const saveButton = screen.getByRole('button', { name: 'Name Required' });
+      const saveButton = screen.getByRole('button', { name: 'Add a name to save' });
       expect(saveButton).toBeDisabled();
     });
   });
@@ -130,7 +130,7 @@ describe('EvacuationCenterModal', () => {
     const nameInput = await screen.findByPlaceholderText('e.g. San Jose Elementary School');
     await userEvent.type(nameInput, 'Test Center');
 
-    const saveButton = await screen.findByRole('button', { name: 'Valid Capacity Required' });
+    const saveButton = await screen.findByRole('button', { name: 'Add a capacity to save' });
     expect(saveButton).toBeDisabled();
   });
 
@@ -143,7 +143,7 @@ describe('EvacuationCenterModal', () => {
     const capacityInput = await screen.findByPlaceholderText('e.g. 150');
     await userEvent.type(capacityInput, '100');
 
-    const saveButton = await screen.findByRole('button', { name: 'Save Center' });
+    const saveButton = await screen.findByRole('button', { name: 'Save center' });
     expect(saveButton).toBeEnabled();
   });
 });

@@ -91,7 +91,7 @@ describe('DropTagModal', () => {
   it('renders modal when isDropTagModalOpen is true', async () => {
     render(<DropTagModal />);
 
-    expect(screen.getByText('Incident Details')).toBeInTheDocument();
+    expect(screen.getByText('Incident details')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByLabelText('Municipality')).toHaveValue('Daet'));
   });
 
@@ -99,7 +99,7 @@ describe('DropTagModal', () => {
     useStore.setState({ dropTagTempGeometry: { type: 'Point', coordinates: [122.98, 14.13] } });
     render(<DropTagModal />);
     expect(screen.queryByRole('combobox', { name: /^Pin symbol/ })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Save Incident' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save incident' }));
     await waitFor(() => expect(mockAddHazard).toHaveBeenCalledWith(expect.objectContaining({ symbolKey: null, title: 'Flood – Bagasbas', geometry: { type: 'Point', coordinates: [122.98, 14.13] } })));
   });
 
@@ -225,15 +225,15 @@ it('uses a population estimate without treating unknown population as zero and p
   useStore.setState({...useStore.getInitialState(),isDropTagModalOpen:true,dropTagTempGeometry:{type:'Point',coordinates:[122.98,14.13]}});
   try {
     render(<DropTagModal/>);
-    expect(screen.getByLabelText('Affected Population')).toHaveValue(null);
+    expect(screen.getByLabelText('Affected population')).toHaveValue(null);
     await userEvent.selectOptions(screen.getByLabelText('Municipality'),'Daet');
     await userEvent.selectOptions(screen.getByLabelText('Barangay'),'Bagasbas');
     expect(screen.getByRole('button',{name:'Calculate population exposure'})).toBeDisabled();
     await userEvent.type(screen.getByLabelText('Analysis radius (metres)'),'500');
     await userEvent.click(screen.getByRole('button',{name:'Calculate population exposure'}));
     await userEvent.click(await screen.findByRole('button',{name:'Use as provisional estimate'}));
-    expect(screen.getByLabelText('Affected Population')).toHaveValue(9);
-    await userEvent.click(screen.getByRole('button',{name:'Save Incident'}));
+    expect(screen.getByLabelText('Affected population')).toHaveValue(9);
+    await userEvent.click(screen.getByRole('button',{name:'Save incident'}));
     await waitFor(()=>expect(mockAddHazard).toHaveBeenCalledWith(expect.objectContaining({affectedPopulation:9,affectedPopulationBasis:'population_estimate',notes:expect.stringContaining('500 m radius')})));
   }finally{global.fetch=originalFetch;cleanup();}
 });

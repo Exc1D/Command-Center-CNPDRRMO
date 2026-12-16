@@ -78,3 +78,17 @@ Review of the polish pass found three places where the status cues could mislead
 | A poll requested before a local create, edit or delete could delete the new report, undo the edit, or bring back the deleted one. | C4 | Each local write records which poll came before it. That poll can neither overwrite nor delete the record. The merge runs in one storage transaction. |
 | "Changes not sent" took the header's one status slot, which hid a stale picture. | C10 | A stale picture now takes the slot and carries the unsent count in its detail. |
 | Plan saves were counted only at the next 15 s poll. | C4 | The count follows the local database live, so it changes the moment a plan is saved. |
+
+## Follow-up: dialogs and cards (December 2026)
+
+This pass covered the screens the first review skipped: the detail cards, the PIN dialog, the report form, the add-center dialog and the planning review. Earlier feedback said the redesigned overlays were overwhelming, so the fixes favour less: one card at a time, color only for abnormal states.
+
+| Finding | Fails | Change |
+|---------|-------|--------|
+| An incident card and an evacuation-center card could be open at once, stacked over the map. | C5 | Opening one closes the other. |
+| Clicking a center opened a map popup and the side card with the same facts. | C5 | The popup is gone. Hovering a center shows a one-line label (name and occupancy); clicking opens the card. |
+| The center card used its own layout, small uppercase labels and a red "Update occupancy" button, so a routine update looked like a danger action. | C2, C8 | It matches the incident card. Occupancy is a meter with "% full", families inside and the age of the last update. Status is a four-option segmented control, counts are grouped "Inside now" and "Served so far", and the update button is blue. Red is kept for Delete. |
+| The PIN dialog showed a red alarm icon when unlocking for editing. | C2 | A blue lock for unlocking. The red bin appears only when the PIN confirms a delete. |
+| In the report form, the Save button sat below the fold on laptop screens, and severity was a dropdown. | C7, C8 | The body scrolls and Save stays pinned at the bottom. Severity is four labelled buttons that carry the same shapes as the map markers (C3). |
+| The add-center dialog used title-case labels and a "Save" button that stayed silent about what was missing. | C4, C8 | Sentence-case labels, and the button says what is still needed ("Add a capacity to save"). |
+| The planning review listed each missing item twice: in the checklist and again in an orange box below. | C5 | The checklist shows progress ("2 of 5 done"). The box lists only what the checklist does not, such as the PIN, the editing lock or unsaved changes. |

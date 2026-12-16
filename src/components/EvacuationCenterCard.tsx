@@ -1,30 +1,38 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
+import { formatDistanceToNowStrict } from 'date-fns';
 import { useStore } from '../lib/store';
-import { X, Users, MapPin } from 'lucide-react';
+import { AlertTriangle, CloudUpload, Crosshair, Trash2, X } from 'lucide-react';
 import { CENTER_STATUS, centerOccupancyTone, formatDate } from '../lib/utils';
 import { EvacuationCenterAPI } from '../lib/api';
+import { MAP_CONFIG } from '../lib/constants';
 import type { EvacuationCenter } from '../lib/db';
 
 const CENTER_TYPE_LABELS: Record<string, string> = {
   school: 'School',
-  barangay_hall: 'Barangay Hall',
+  barangay_hall: 'Barangay hall',
   church: 'Church',
-  covered_court: 'Covered Court',
+  covered_court: 'Covered court',
   other: 'Other',
 };
 
-const COUNT_FIELDS = [
-  ['familiesNow', 'Families now'],
-  ['personsNow', 'Persons now'],
-  ['familiesCumulative', 'Families cumulative'],
-  ['personsCumulative', 'Persons cumulative'],
+// Grouped the way DROMIC reports read: who is inside now, and everyone served so far.
+const COUNT_GROUPS = [
+  ['Inside now', [['familiesNow', 'Families'], ['personsNow', 'Persons']]],
+  ['Served so far', [['familiesCumulative', 'Families'], ['personsCumulative', 'Persons']]],
 ] as const;
+type CountField = typeof COUNT_GROUPS[number][1][number][0];
+const COUNT_FIELDS: CountField[] = ['familiesNow', 'personsNow', 'familiesCumulative', 'personsCumulative'];
+
+const ago = (iso?: string) => {
+  const date = iso ? new Date(iso) : null;
+  return date && !Number.isNaN(date.getTime()) ? formatDistanceToNowStrict(date, { addSuffix: true }) : '';
+};
 
 function OccupancyEditor({ center }: { center: EvacuationCenter }) {
   const { setEvacuationCenters, setSelectedEvacuationCenter } = useStore();
   const [status, setStatus] = useState(center.status ?? 'standby');
-  const [counts, setCounts] = useState(() => Object.fromEntries(COUNT_FIELDS.map(([field]) => [field, center[field] ?? 0])) as Record<typeof COUNT_FIELDS[number][0], number>);
+  const [counts, setCounts] = useState(() => Object.fromEntries(COUNT_FIELDS.map(field => [field, center[field] ?? 0])) as Record<CountField, number>);
   const [saving, setSaving] = useState(false);
 
   const save = async () => {
@@ -48,24 +56,35 @@ function OccupancyEditor({ center }: { center: EvacuationCenter }) {
   };
 
   return (
-    <div className="mb-4 space-y-3 rounded-lg bg-surface-container p-3">
-      <label className="block text-[9px] uppercase font-bold text-on-surface/50 tracking-[0.05em]">
-        Status
-        <select value={status} onChange={event => setStatus(event.target.value as typeof status)} className="mt-1 w-full bg-surface-container-lowest border border-outline-variant p-2 text-sm rounded-sm text-on-surface font-medium normal-case tracking-normal">
-          {Object.entries(CENTER_STATUS).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}
-        </select>
-      </label>
-      <div className="grid grid-cols-2 gap-2">
-        {COUNT_FIELDS.map(([field, label]) => (
-          <label key={field} className="block text-[9px] uppercase font-bold text-on-surface/50 tracking-[0.05em]">
-            {label}
-            <input type="number" min={0} step={1} inputMode="numeric" value={counts[field]}
-              onChange={event => setCounts(current => ({ ...current, [field]: Math.max(0, Math.floor(Number(event.target.value) || 0)) }))}
-              className="mt-1 w-full bg-surface-container-lowest border border-outline-variant p-2 text-sm rounded-sm text-on-surface font-medium" />
-          </label>
-        ))}
-      </div>
-      <button onClick={save} disabled={saving} className="w-full bg-primary text-on-primary rounded py-2 text-xs font-bold disabled:opacity-40">
+    <div className="rounded-2xl bg-surface-container-low p-3 space-y-3">
+      {/* Four statuses, all visible: one tap instead of opening a list (Roth & Harrower). */}
+      <fieldset>
+        <legend className="text-sm font-semibold mb-1.5">Status</legend>
+        <div className="center-status-options">
+          {Object.entries(CENTER_STATUS).map(([value, { label }]) => (
+            <label key={value}>
+              <input type="radio" name={`status-${center.id}`} value={value} checked={status === value} onChange={() => setStatus(value as typeof status)} />
+              <span>{label}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {COUNT_GROUPS.map(([group, fields]) => (
+        <fieldset key={group}>
+          <legend className="text-sm font-semibold mb-1.5">{group}</legend>
+          <div className="grid grid-cols-2 gap-2">
+            {fields.map(([field, label]) => (
+              <label key={field} className="block text-xs font-medium text-on-surface/75">
+                {label}
+                <input type="number" min={0} step={1} inputMode="numeric" value={counts[field]} aria-label={`${label} ${group.toLowerCase()}`}
+                  onChange={event => setCounts(current => ({ ...current, [field]: Math.max(0, Math.floor(Number(event.target.value) || 0)) }))}
+                  className="mt-1 w-full min-h-11 bg-surface-container-lowest border border-outline-variant px-3 text-base rounded-lg text-on-surface font-semibold tabular-nums" />
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      ))}
+      <button onClick={save} disabled={saving} className="btn-primary w-full min-h-11 rounded-xl font-semibold disabled:opacity-50">
         {saving ? 'Saving…' : 'Update occupancy'}
       </button>
     </div>
@@ -73,104 +92,94 @@ function OccupancyEditor({ center }: { center: EvacuationCenter }) {
 }
 
 export function EvacuationCenterCard() {
-  const { selectedEvacuationCenter, setSelectedEvacuationCenter, isMapAuthorized, setEvacuationCenters } = useStore();
+  const { selectedEvacuationCenter: center, setSelectedEvacuationCenter, isMapAuthorized, setEvacuationCenters } = useStore();
+  // Re-render every 30 s so "updated 5 min ago" stays true while the card is open.
+  const [, tick] = useState(0);
+  useEffect(() => { const timer = window.setInterval(() => tick(n => n + 1), 30_000); return () => window.clearInterval(timer); }, []);
 
-  if (!selectedEvacuationCenter) return null;
+  if (!center) return null;
+
+  const tone = centerOccupancyTone(center);
+  const persons = center.personsNow ?? 0;
+  const percent = center.capacity > 0 ? Math.round((persons / center.capacity) * 100) : 0;
+  const updated = ago(center.occupancyUpdatedAt);
+  const refresh = async () => {
+    const centers = await EvacuationCenterAPI.getAllCenters();
+    setEvacuationCenters(centers);
+    setSelectedEvacuationCenter(centers.find(item => item.id === center.id) ?? null);
+  };
+  const zoomTo = () => useStore.getState().flyTo([center.coordinates[1], center.coordinates[0]], MAP_CONFIG.BARANGAY_ZOOM);
 
   return (
     <motion.div
-      key={selectedEvacuationCenter.id}
-      initial={{ opacity: 0, y: 24, scale: 0.94 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: 24, scale: 0.94 }}
-      style={{ transformOrigin: 'bottom right' }}
-      className="absolute bottom-6 right-6 z-[400] w-80 bg-surface-container-lowest shadow-ambient overflow-hidden rounded-xl border border-white/50"
+      key={center.id}
+      role="dialog"
+      aria-labelledby="center-card-title"
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: 16 }}
+      className="incident-card absolute bottom-6 right-6 z-[400] w-[min(360px,calc(100%-32px))] max-h-[calc(100%-48px)] overflow-y-auto bg-surface-container-lowest shadow-panel rounded-2xl"
     >
-      <div className="h-1.5 w-full" style={{ background: centerOccupancyTone(selectedEvacuationCenter).color }} />
-      <div className="p-6">
-        <div className="flex justify-between items-start mb-4">
-          <div>
-            <div className="text-[10px] uppercase text-tertiary mb-1 font-bold tracking-[0.05em]">Evacuation Center</div>
-            <h3 className="text-xl font-display font-bold text-on-surface leading-tight">
-              {selectedEvacuationCenter.name}
-            </h3>
-            <p className="text-xs font-semibold text-on-surface/60 mb-3">{CENTER_TYPE_LABELS[selectedEvacuationCenter.type] ?? 'Other'}</p>
+      <div className="h-1.5 w-full" style={{ background: tone.color }} />
+      <div className="p-5 space-y-4">
+        <div className="flex justify-between items-start gap-3">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-on-surface/70">Evacuation center · {CENTER_TYPE_LABELS[center.type] ?? 'Other'}</p>
+            <h3 id="center-card-title" className="text-xl font-display font-bold text-on-surface leading-tight mt-0.5">{center.name}</h3>
+            <p className="text-sm text-on-surface/75 mt-1">{[center.barangay, center.municipality].filter(Boolean).join(', ') || 'Location unknown'}</p>
           </div>
-          <button
-            onClick={() => setSelectedEvacuationCenter(null)}
-            className="text-on-surface/40 hover:text-on-surface transition-colors"
-          >
-            <X className="w-5 h-5" />
+          <button onClick={() => setSelectedEvacuationCenter(null)} aria-label="Close center details" className="location-card-close w-10! h-10!">
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
-        <div className="space-y-4 mb-6">
-          <div className="flex items-center gap-2">
-            <Users className="w-4 h-4 text-on-surface/50" />
-            <div>
-              <p className="text-[9px] uppercase font-bold text-on-surface/50 tracking-[0.05em]">{centerOccupancyTone(selectedEvacuationCenter).label}</p>
-              <p className="text-sm text-on-surface/80 font-medium">
-                {selectedEvacuationCenter.personsNow ?? 0} / {selectedEvacuationCenter.capacity} persons · {selectedEvacuationCenter.familiesNow ?? 0} families
-              </p>
-              <p className="text-xs text-on-surface/60">
-                Served so far: {selectedEvacuationCenter.personsCumulative ?? 0} persons · {selectedEvacuationCenter.familiesCumulative ?? 0} families
-              </p>
-              {selectedEvacuationCenter.occupancyUpdatedAt && <p className="text-xs text-on-surface/50">
-                Updated {formatDate(selectedEvacuationCenter.occupancyUpdatedAt, 'MM/dd/yyyy HH:mm')}
-              </p>}
-            </div>
+        {/* The meter carries its numbers in text, so color is never the only cue. */}
+        <div>
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="severity-pill" style={{ ['--pill' as string]: tone.color }}>{tone.label}</span>
+            <span className="text-sm font-semibold tabular-nums">{persons.toLocaleString()} of {center.capacity.toLocaleString()} persons</span>
           </div>
-
-          <div className="flex items-center gap-2">
-            <MapPin className="w-4 h-4 text-on-surface/50" />
-            <div>
-              <p className="text-[9px] uppercase font-bold text-on-surface/50 tracking-[0.05em]">Location</p>
-              <p className="text-sm text-on-surface/80 font-medium">
-                {selectedEvacuationCenter.barangay}{selectedEvacuationCenter.municipality ? `, ${selectedEvacuationCenter.municipality}` : ''}
-              </p>
-            </div>
+          <div className="occupancy-meter mt-2" role="meter" aria-label="Occupancy" aria-valuemin={0} aria-valuemax={center.capacity} aria-valuenow={persons} aria-valuetext={`${percent}% full`}>
+            <span style={{ width: `${Math.min(100, percent)}%`, background: tone.color }} />
           </div>
-
-          <div>
-            <p className="text-[9px] uppercase font-bold text-on-surface/50 tracking-[0.05em]">Date Added</p>
-            <p className="text-sm text-on-surface/80 font-sans font-medium mt-1">
-              {formatDate(selectedEvacuationCenter.dateAdded, 'MM/dd/yyyy HH:mm:ss')}
-            </p>
-          </div>
+          <p className="text-xs text-on-surface/75 mt-1.5">{percent}% full · {(center.familiesNow ?? 0).toLocaleString()} families inside{updated && <> · updated <time dateTime={center.occupancyUpdatedAt}>{updated}</time></>}</p>
         </div>
 
-        {isMapAuthorized && selectedEvacuationCenter.syncStatus !== 'conflict' && <OccupancyEditor key={`${selectedEvacuationCenter.id}:${selectedEvacuationCenter.version}`} center={selectedEvacuationCenter} />}
+        <dl className="incident-facts">
+          <dt>Served so far</dt><dd>{(center.personsCumulative ?? 0).toLocaleString()} persons · {(center.familiesCumulative ?? 0).toLocaleString()} families</dd>
+          <dt>Added</dt><dd>{formatDate(center.dateAdded, 'MMM d, yyyy · HH:mm')}</dd>
+        </dl>
 
-        {selectedEvacuationCenter.syncStatus && !['synced', 'conflict'].includes(selectedEvacuationCenter.syncStatus) && (
-          <div className="text-[9px] uppercase font-bold text-primary tracking-[0.05em] flex items-center gap-1">
-            Local Buffer Active
+        {isMapAuthorized && center.syncStatus !== 'conflict' && <OccupancyEditor key={`${center.id}:${center.version}`} center={center} />}
+
+        {center.syncStatus && !['synced', 'conflict'].includes(center.syncStatus) && (
+          <p className="flex items-center gap-2 rounded-xl bg-[#fff4d6] text-[#7a4f00] px-3 py-2 text-sm font-semibold">
+            <CloudUpload size={16} aria-hidden="true" /> Saved on this device, not yet sent to the server
+          </p>
+        )}
+        {center.syncStatus === 'conflict' && (
+          <div className="rounded-xl bg-error-container p-3 text-sm space-y-2">
+            <p className="font-semibold flex items-center gap-2 text-on-error-container"><AlertTriangle size={16} aria-hidden="true" />Someone else changed this center. The server version is shown.</p>
+            <div className="flex gap-2">
+              <button className="flex-1 min-h-11 bg-surface-container-lowest rounded-lg font-semibold" onClick={async () => { await EvacuationCenterAPI.acceptCenterConflict(center.id); await refresh(); }}>Keep server</button>
+              <button disabled={!isMapAuthorized} className="flex-1 min-h-11 bg-tertiary text-on-tertiary rounded-lg font-semibold disabled:opacity-40" onClick={async () => { await EvacuationCenterAPI.applyCenterConflict(center.id); await refresh(); }}>Apply local</button>
+            </div>
           </div>
         )}
-        {selectedEvacuationCenter.syncStatus === 'conflict' && <div className="rounded bg-error-container p-3 text-[10px] mb-3">
-          <p className="font-bold uppercase mb-2">Sync conflict — server version shown</p>
-          <div className="flex gap-2">
-            <button className="flex-1 bg-surface-container-lowest rounded p-2 font-bold" onClick={async () => {
-              await EvacuationCenterAPI.acceptCenterConflict(selectedEvacuationCenter.id);
-              const centers = await EvacuationCenterAPI.getAllCenters();
-              setEvacuationCenters(centers);
-              setSelectedEvacuationCenter(centers.find(item => item.id === selectedEvacuationCenter.id) ?? null);
-            }}>Keep server</button>
-            <button disabled={!isMapAuthorized} className="flex-1 bg-primary text-on-primary rounded p-2 font-bold disabled:opacity-40" onClick={async () => {
-              await EvacuationCenterAPI.applyCenterConflict(selectedEvacuationCenter.id);
-              const centers = await EvacuationCenterAPI.getAllCenters();
-              setEvacuationCenters(centers);
-              setSelectedEvacuationCenter(centers.find(item => item.id === selectedEvacuationCenter.id) ?? null);
-            }}>Apply local</button>
-          </div>
-        </div>}
-        {isMapAuthorized && <button onClick={async () => {
-          if (!confirm(`Delete evacuation center “${selectedEvacuationCenter.name}”?`)) return;
-          try {
-            await EvacuationCenterAPI.deleteCenter(selectedEvacuationCenter.id);
-            setEvacuationCenters(await EvacuationCenterAPI.getAllCenters());
-            setSelectedEvacuationCenter(null);
-          } catch { /* the shared sync banner reports authorization and validation failures */ }
-        }} className="mt-4 w-full flex items-center justify-center gap-2 bg-error-container py-2 rounded text-xs font-bold"><X size={14} />Delete center</button>}
+
+        <div className="grid grid-cols-2 gap-2">
+          <button onClick={zoomTo} className={`card-action ${isMapAuthorized ? '' : 'col-span-2'}`}>
+            <Crosshair className="w-4 h-4" aria-hidden="true" /> Zoom to
+          </button>
+          {isMapAuthorized && <button onClick={async () => {
+            if (!confirm(`Delete evacuation center “${center.name}”?`)) return;
+            try {
+              await EvacuationCenterAPI.deleteCenter(center.id);
+              setEvacuationCenters(await EvacuationCenterAPI.getAllCenters());
+              setSelectedEvacuationCenter(null);
+            } catch { /* the shared sync banner reports authorization and validation failures */ }
+          }} className="card-action card-action--danger"><Trash2 className="w-4 h-4" aria-hidden="true" />Delete</button>}
+        </div>
       </div>
     </motion.div>
   );

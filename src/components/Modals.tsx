@@ -6,7 +6,7 @@ import { useStore, DISASTER_TYPES } from '../lib/store';
 import { HazardAPI } from '../lib/api';
 import { v4 as uuidv4 } from 'uuid';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Edit3, X, AlertTriangle, ShieldAlert, Check, Delete, CloudUpload, Crosshair, Trash2 } from 'lucide-react';
+import { Edit3, X, AlertTriangle, Check, Delete, CloudUpload, Crosshair, Trash2, LockKeyhole } from 'lucide-react';
 import { detectLocationFromGeometry, formatDate, getCentroid } from '../lib/utils';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { MAP_CONFIG } from '../lib/constants';
@@ -255,27 +255,27 @@ export function PinModal() {
         initial={{ opacity: 0, scale: 0.9 }}
         animate={error || operationError ? { opacity: 1, scale: 1, x: [-10, 10, -10, 10, 0] } : { opacity: 1, scale: 1, x: 0 }}
         transition={{ type: 'spring', duration: 0.45, bounce: 0.3, x: { duration: 0.3 } }}
-        className="w-80 bg-surface-container-lowest shadow-ambient rounded-xl p-8 relative border border-white/50"
+        className="w-[min(340px,calc(100vw-32px))] bg-surface-container-lowest shadow-panel rounded-2xl p-7 relative"
       >
-        <button aria-label="Close PIN verification" onClick={closePinModal} className="absolute top-4 right-4 text-on-surface/40 hover:text-on-surface">
+        <button aria-label="Close PIN verification" onClick={closePinModal} className="location-card-close absolute top-3 right-3 w-10! h-10!">
           <X className="w-5 h-5" />
         </button>
 
         <div className="flex flex-col items-center text-center mb-6">
           <motion.div
             animate={success ? { scale: [1, 1.15, 1] } : { scale: 1 }}
-            className={`w-14 h-14 rounded-full flex items-center justify-center font-bold text-3xl mx-auto mb-4 transition-colors duration-300 ${success ? 'bg-success text-white' : 'bg-error-container text-[var(--color-primary-container)] shadow-[0_4px_12px_rgba(183,0,17,0.1)]'}`}
+            className={`w-14 h-14 rounded-full flex items-center justify-center font-bold text-3xl mx-auto mb-4 transition-colors duration-300 ${success ? 'bg-success text-white' : pinActionType === 'delete' ? 'bg-error-container text-on-error-container' : 'bg-[rgb(0_122_255/0.12)] text-tertiary'}`}
           >
-            {success ? <Check className="w-7 h-7" strokeWidth={3} /> : pinActionType === 'unlock' ? <ShieldAlert className="w-6 h-6" /> : '!'}
+            {success ? <Check className="w-7 h-7" strokeWidth={3} /> : pinActionType === 'unlock' ? <LockKeyhole className="w-6 h-6" aria-hidden="true" /> : <Trash2 className="w-6 h-6" aria-hidden="true" />}
           </motion.div>
           <h2 className="text-xl font-display font-bold tracking-tight text-on-surface">Enter PIN</h2>
-          <p className="text-[11px] text-on-surface/60 mt-2 font-medium uppercase tracking-[0.05em]">
+          <p className="text-sm text-on-surface/75 mt-1.5">
             {pinActionType === 'unlock' 
-              ? 'Enter the 4-digit PIN to add and edit pins on the map.' 
-              : 'Enter the 4-digit PIN to delete this record.'}
+              ? 'Unlocks adding and editing reports on the map.' 
+              : 'Confirms deleting this report. This cannot be undone.'}
           </p>
         </div>
-        <p role="alert" className="min-h-5 -mt-3 mb-3 text-center text-sm font-semibold text-primary">{message}</p>
+        <p role="alert" className="min-h-5 -mt-3 mb-3 text-center text-sm font-semibold text-on-error-container">{message}</p>
 
         {/* PIN Indicators */}
         <div className={`flex justify-center gap-3 mb-3 ${isVerifying ? 'animate-pulse' : ''}`}>
@@ -286,17 +286,17 @@ export function PinModal() {
                 key={i}
                 animate={success ? { scale: [1, 1.4, 1] } : filled ? { scale: [0.5, 1.3, 1] } : { scale: 1 }}
                 transition={{ duration: 0.28, delay: success ? i * 0.05 : 0 }}
-                className={`w-3.5 h-3.5 rounded-full transition-colors duration-200 border ${
+                className={`w-4 h-4 rounded-full transition-colors duration-200 border-2 ${
                   success ? 'bg-success border-success'
                   : filled
                     ? error ? 'bg-primary border-primary' : 'bg-tertiary border-tertiary shadow-[0_0_8px_rgba(0,94,145,0.4)]'
-                    : 'bg-transparent border-on-surface/20'
+                    : 'bg-transparent border-on-surface/30'
                 }`}
               />
             );
           })}
         </div>
-        <p aria-live="polite" className={`mb-6 text-center text-xs font-medium ${success ? 'text-success' : 'text-on-surface/50'}`}>
+        <p aria-live="polite" className={`mb-6 text-center text-xs font-medium ${success ? 'text-[#0b6b2c]' : 'text-on-surface/70'}`}>
           {success ? 'PIN accepted' : isVerifying ? 'Checking…' : 'Opens by itself after the 4th digit'}
         </p>
 

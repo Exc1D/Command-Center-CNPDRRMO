@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, waitFor, cleanup, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EditHazardModal } from './EditHazardModal';
 import { HazardAPI } from '../lib/api';
@@ -77,7 +77,7 @@ describe('EditHazardModal', () => {
   it('renders modal when isEditModalOpen is true', () => {
     render(<EditHazardModal />);
 
-    expect(screen.getByText('Edit Incident Details')).toBeInTheDocument();
+    expect(screen.getByText('Edit incident details')).toBeInTheDocument();
   });
 
   it('does not render when isEditModalOpen is false', () => {
@@ -85,14 +85,14 @@ describe('EditHazardModal', () => {
 
     render(<EditHazardModal />);
 
-    expect(screen.queryByText('Edit Incident Details')).not.toBeInTheDocument();
+    expect(screen.queryByText('Edit incident details')).not.toBeInTheDocument();
   });
 
   it('pre-fills form with hazard data', () => {
     render(<EditHazardModal />);
 
     // Check that the title input has the hazard's title
-    const titleInput = screen.getByLabelText(/^Incident Title/);
+    const titleInput = screen.getByLabelText(/^Incident title/);
     expect((titleInput as HTMLInputElement).value).toBe('Test Hazard');
   });
 
@@ -111,9 +111,8 @@ describe('EditHazardModal', () => {
   it('displays severity select with current value', () => {
     render(<EditHazardModal />);
 
-    expect(screen.getByRole('combobox', {name:'Severity Level'})).toBeInTheDocument();
-    const select = screen.getByRole('combobox', {name:'Severity Level'}) as HTMLSelectElement;
-    expect(select.value).toBe('Moderate');
+    const group = screen.getByRole('radiogroup', {name:'Severity'});
+    expect(within(group).getByRole('radio', {name:'Moderate'})).toBeChecked();
   });
 
   it('save button is enabled when not saving', () => {

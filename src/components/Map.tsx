@@ -230,15 +230,8 @@ function EvacuationCenterMarkersHandler() {
       }) as any;
       marker._evacuationCenterMarker = true;
 
-      marker.bindPopup(`
-        <div style="min-width: 150px;">
-          <strong style="font-size: 14px;">${escapeHtml(String(center.name || 'Unnamed center'))}</strong>
-          <p style="margin: 4px 0; color: #666; font-size: 12px;">${CENTER_TYPE_LABELS[center.type] || ''}</p>
-          <p style="margin: 2px 0; font-size: 12px; font-weight: 600;">${centerOccupancyTone(center).label}</p>
-          <p style="margin: 2px 0; font-size: 12px;">Inside now: ${Number(center.personsNow ?? 0)} / ${Number(center.capacity)} persons (${Number(center.familiesNow ?? 0)} families)</p>
-          <p style="margin: 2px 0; font-size: 12px;">${escapeHtml(String(center.barangay || ''))}${center.municipality ? `, ${escapeHtml(String(center.municipality))}` : ''}</p>
-        </div>
-      `);
+      // The card shows the details; the marker only needs a name on hover so centers can be told apart.
+      marker.bindTooltip(`${escapeHtml(String(center.name || 'Unnamed center'))} · ${escapeHtml(centerOccupancyTone(center).label)}`, { direction: 'top', offset: [0, -30], className: 'location-tooltip' });
 
       marker.on('click', () => {
         setSelectedEvacuationCenter(center);

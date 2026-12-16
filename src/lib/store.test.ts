@@ -195,3 +195,16 @@ it('keeps resource pins out of incident results even with an imported resource f
   expect(useStore.getState().hazards).toEqual([resource]);
   expect(useStore.getState().filteredHazards).toEqual([]);
 });
+
+it('keeps only one detail card open: an incident and an evacuation center replace each other', () => {
+  useStore.setState({ selectedHazard: null, selectedEvacuationCenter: null });
+  useStore.getState().setSelectedHazard(h1);
+  useStore.getState().setSelectedEvacuationCenter(ec1);
+  expect(useStore.getState().selectedHazard).toBeNull();
+  expect(useStore.getState().selectedEvacuationCenter).toEqual(ec1);
+  useStore.getState().setSelectedHazard(h2);
+  expect(useStore.getState().selectedEvacuationCenter).toBeNull();
+  expect(useStore.getState().selectedHazard).toEqual(h2);
+  useStore.getState().setSelectedHazard(null);
+  expect(useStore.getState().selectedHazard).toBeNull();
+});

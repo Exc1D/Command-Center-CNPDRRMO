@@ -126,7 +126,8 @@ export const useStore = create<AppState>((set) => ({
   closeEvacuationCenterModal: () => set({ isEvacuationCenterModalOpen: false, evacuationCenterTempCoords: null }),
 
   selectedEvacuationCenter: null,
-  setSelectedEvacuationCenter: (center) => set({ selectedEvacuationCenter: center }),
+  // One detail card at a time: picking a center closes an open incident card, and the reverse.
+  setSelectedEvacuationCenter: (center) => set(center ? { selectedEvacuationCenter: center, selectedHazard: null } : { selectedEvacuationCenter: null }),
 
   isMapAuthorized: false,
 
@@ -171,7 +172,7 @@ export const useStore = create<AppState>((set) => ({
     return { activeSusceptibilityFilters: newSuscepFilters };
   }),
   setBaseMap: (baseMap) => set({ baseMap }),
-  setSelectedHazard: (selectedHazard) => set({ selectedHazard }),
+  setSelectedHazard: (selectedHazard) => set(selectedHazard ? { selectedHazard, selectedEvacuationCenter: null } : { selectedHazard: null }),
   flyTo: (mapCenter, mapZoom) => set({ mapCenter, mapZoom }),
   applyPlanningMapState: (mapState) => set(state => ({
     mapCenter: mapState.center,

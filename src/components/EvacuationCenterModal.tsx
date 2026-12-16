@@ -8,9 +8,9 @@ import { detectLocationFromGeometry } from '../lib/utils';
 
 const CENTER_TYPES = [
   { id: 'school', label: 'School' },
-  { id: 'barangay_hall', label: 'Barangay Hall' },
+  { id: 'barangay_hall', label: 'Barangay hall' },
   { id: 'church', label: 'Church' },
-  { id: 'covered_court', label: 'Covered Court' },
+  { id: 'covered_court', label: 'Covered court' },
   { id: 'other', label: 'Other' },
 ];
 
@@ -88,94 +88,69 @@ export function EvacuationCenterModal() {
 
   if (!isEvacuationCenterModalOpen) return null;
 
+  const capacityMissing = isNaN(parsedCapacity) || parsedCapacity <= 0;
+
   return (
-    <div className="backdrop-in fixed inset-0 z-[1000] flex items-center justify-center bg-on-surface/20 backdrop-blur-sm">
+    <div className="backdrop-in fixed inset-0 z-[1000] flex items-center justify-center bg-on-surface/20 backdrop-blur-sm p-4">
       <motion.div
-        initial={{ opacity: 0, scale: 0.9, y: 24 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.95, y: 20 }}
-        className="bg-surface-container-highest shadow-ambient w-full max-w-sm overflow-hidden text-on-surface rounded-xl p-6 relative border border-white/50"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="center-modal-title"
+        initial={{ opacity: 0, y: 16 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: 16 }}
+        className="bg-surface-container-lowest shadow-panel w-full max-w-sm overflow-hidden text-on-surface rounded-2xl p-6 relative"
       >
-        <div className="flex justify-between items-start mb-4">
+        <div className="flex justify-between items-start mb-5">
           <div>
-            <div className="text-[10px] uppercase text-primary mb-1 font-bold tracking-[0.05em] flex items-center gap-2">
-              <MapPin className="w-3 h-3" /> New Evacuation Center
-            </div>
-            <h2 className="text-xl font-display font-bold text-on-surface">Add Evacuation Center</h2>
+            <p className="text-xs font-semibold text-on-surface/70 mb-1 flex items-center gap-1.5">
+              <MapPin className="w-3.5 h-3.5" aria-hidden="true" /> New evacuation center
+            </p>
+            <h2 id="center-modal-title" className="text-xl font-display font-bold text-on-surface">Add evacuation center</h2>
           </div>
-          <button onClick={closeEvacuationCenterModal} className="text-on-surface/40 hover:text-on-surface transition-colors">
+          <button onClick={closeEvacuationCenterModal} aria-label="Close" className="location-card-close w-10! h-10!">
             <X className="w-5 h-5" />
           </button>
         </div>
 
         <div className="space-y-4">
-          <div>
-            <label className="block text-[11px] font-bold text-on-surface/60 uppercase tracking-[0.05em] mb-2">Center Name</label>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. San Jose Elementary School"
-              className="w-full bg-surface-container-lowest border border-outline-variant p-2 text-sm rounded-sm outline-none focus:border-primary focus:ring-1 focus:ring-primary text-on-surface transition-colors font-medium"
-            />
-          </div>
+          <label className="block">
+            <span className="block text-sm font-semibold mb-1.5">Center name</span>
+            <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. San Jose Elementary School" className="w-full min-h-11 bg-surface-container-lowest border border-outline-variant px-3 text-base rounded-xl text-on-surface transition-colors" />
+          </label>
 
-          <div>
-            <label className="block text-[11px] font-bold text-on-surface/60 uppercase tracking-[0.05em] mb-2">Type</label>
-            <select
-              value={type}
-              onChange={(e) => setType(e.target.value as any)}
-              className="w-full bg-surface-container-lowest border border-outline-variant p-2 text-sm rounded-sm outline-none focus:border-primary focus:ring-1 focus:ring-primary text-on-surface font-medium transition-colors"
-            >
+          <label className="block">
+            <span className="block text-sm font-semibold mb-1.5">Type</span>
+            <select value={type} onChange={(e) => setType(e.target.value as any)} className="reference-select">
               {CENTER_TYPES.map(t => (
                 <option key={t.id} value={t.id}>{t.label}</option>
               ))}
             </select>
-          </div>
+          </label>
 
-          <div>
-            <label className="block text-[11px] font-bold text-on-surface/60 uppercase tracking-[0.05em] mb-2">Capacity (persons)</label>
-            <input
-              type="number"
-              value={capacity}
-              onChange={(e) => setCapacity(e.target.value)}
-              placeholder="e.g. 150"
-              min="1"
-              className="w-full bg-surface-container-lowest border border-outline-variant p-2 text-sm rounded-sm outline-none focus:border-primary focus:ring-1 focus:ring-primary text-on-surface transition-colors font-medium"
-            />
-          </div>
+          <label className="block">
+            <span className="block text-sm font-semibold mb-1.5">Capacity <span className="font-normal text-on-surface/70">(persons)</span></span>
+            <input type="number" inputMode="numeric" value={capacity} onChange={(e) => setCapacity(e.target.value)} placeholder="e.g. 150" min="1" className="w-full min-h-11 bg-surface-container-lowest border border-outline-variant px-3 text-base rounded-xl text-on-surface transition-colors" />
+          </label>
 
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="block text-[11px] font-bold text-on-surface/60 uppercase tracking-[0.05em] mb-2">Municipality</label>
-              <input
-                type="text"
-                value={municipality}
-                onChange={(e) => setMunicipality(e.target.value)}
-                placeholder={isDetecting ? 'Detecting...' : 'Municipality'}
-                className="w-full bg-surface-container-lowest border border-outline-variant p-2 text-sm rounded-sm outline-none focus:border-primary focus:ring-1 focus:ring-primary text-on-surface transition-colors font-medium"
-              />
+          {/* Filled from where the pin was dropped; editable when the boundary data is missing or wrong. */}
+          <fieldset>
+            <legend className="block text-sm font-semibold mb-1.5">Location {isDetecting && <span className="font-normal text-on-surface/70">· finding from the map…</span>}</legend>
+            <div className="grid grid-cols-2 gap-2">
+              <input type="text" aria-label="Municipality" value={municipality} onChange={(e) => setMunicipality(e.target.value)} placeholder="Municipality" className="w-full min-h-11 bg-surface-container-lowest border border-outline-variant px-3 text-base rounded-xl text-on-surface transition-colors" />
+              <input type="text" aria-label="Barangay" value={barangay} onChange={(e) => setBarangay(e.target.value)} placeholder="Barangay" className="w-full min-h-11 bg-surface-container-lowest border border-outline-variant px-3 text-base rounded-xl text-on-surface transition-colors" />
             </div>
-            <div>
-              <label className="block text-[11px] font-bold text-on-surface/60 uppercase tracking-[0.05em] mb-2">Barangay</label>
-              <input
-                type="text"
-                value={barangay}
-                onChange={(e) => setBarangay(e.target.value)}
-                placeholder={isDetecting ? 'Detecting...' : 'Barangay'}
-                className="w-full bg-surface-container-lowest border border-outline-variant p-2 text-sm rounded-sm outline-none focus:border-primary focus:ring-1 focus:ring-primary text-on-surface transition-colors font-medium"
-              />
-            </div>
-          </div>
+          </fieldset>
         </div>
 
         <div className="mt-6">
+          {/* While disabled, the button says what is missing instead of greying out silently. */}
           <button
             onClick={handleSave}
-            disabled={isSaving || !name.trim() || !evacuationCenterTempCoords || isNaN(parsedCapacity) || parsedCapacity <= 0}
-            className="w-full py-3 btn-primary font-bold text-[11px] uppercase tracking-[0.05em] shadow-ambient disabled:opacity-50 flex items-center justify-center gap-2"
+            disabled={isSaving || !name.trim() || !evacuationCenterTempCoords || capacityMissing}
+            className="btn-primary w-full min-h-12 rounded-xl font-semibold disabled:opacity-50 flex items-center justify-center gap-2"
           >
-            {isSaving ? 'Saving...' : !name.trim() ? 'Name Required' : isNaN(parsedCapacity) || parsedCapacity <= 0 ? 'Valid Capacity Required' : 'Save Center'}
+            {isSaving ? 'Saving…' : !name.trim() ? 'Add a name to save' : capacityMissing ? 'Add a capacity to save' : 'Save center'}
           </button>
         </div>
       </motion.div>
