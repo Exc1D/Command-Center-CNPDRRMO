@@ -177,7 +177,7 @@ export function SitrepSection() {
         <h3 id="sitrep-heading" className="font-bold text-lg">Situation reports</h3>
         <p className="text-sm text-on-surface/70">Numbered reports in the NDRRMC SitRep order for the whole province. Each keeps the figures it was issued with.</p>
       </div>
-      <button className="min-h-11 px-4 rounded-xl bg-primary text-on-primary font-semibold flex items-center gap-2 disabled:opacity-60" onClick={issue} disabled={busy || reports === null || !navigator.onLine}>
+      <button className="min-h-11 px-4 rounded-xl btn-primary font-semibold flex items-center gap-2 disabled:opacity-60" onClick={issue} disabled={busy || reports === null || !navigator.onLine}>
         <FileText size={16} aria-hidden="true" />{busy ? 'Issuing…' : `Issue situation report no. ${next}`}
       </button>
       {message && <p role="status" className="text-sm">{message}</p>}
@@ -246,7 +246,7 @@ export function DisplacedOutside() {
         <LocationFields required municipality={form.municipality} barangay={form.barangay} onChange={(m, b) => setForm(f => ({ ...f!, municipality: m, barangay: b }))} />
         <div className="grid grid-cols-2 gap-3">{field('familiesNow', 'Families now')}{field('personsNow', 'Persons now')}{field('familiesCumulative', 'Families in total')}{field('personsCumulative', 'Persons in total')}</div>
         {error && <p role="alert" className="text-sm">{error}</p>}
-        <div className="flex gap-2 justify-end"><button type="button" className="min-h-11 px-3" onClick={() => setForm(null)}>Cancel</button><button className="min-h-11 px-4 rounded-xl bg-primary text-on-primary font-semibold">Save</button></div>
+        <div className="flex gap-2 justify-end"><button type="button" className="min-h-11 px-3" onClick={() => setForm(null)}>Cancel</button><button className="min-h-11 px-4 rounded-xl btn-primary font-semibold">Save</button></div>
       </form>}
     </section>
   );

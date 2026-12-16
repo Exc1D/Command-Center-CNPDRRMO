@@ -142,7 +142,7 @@ export function AlarmChip() {
       <button type="button" className="alarm-chip" data-tone={critical ? 'critical' : 'severe'} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(value => !value)}
         aria-label={`${label}. Not yet acknowledged. Open the list`}>
         {critical ? <AlertOctagon size={16} aria-hidden="true" /> : <TriangleAlert size={16} aria-hidden="true" />}
-        <span className="max-sm:hidden">{label}</span><span className="sm:hidden">{queue.length}</span>
+        <span className="max-2xl:hidden">{label}</span><span className="max-sm:hidden 2xl:hidden">{queue.length} new</span><span className="sm:hidden">{queue.length}</span>
       </button>
       {open && <div role="dialog" aria-label="New reports to acknowledge" className="alarm-panel">
         <div className="flex items-start justify-between gap-3">

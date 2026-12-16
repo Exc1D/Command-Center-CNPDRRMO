@@ -21,14 +21,14 @@ export async function loadAlertStatus() {
   }
 }
 
-export function AlertStatusChip() {
+export function AlertStatusChip({ className = '' }: { className?: string }) {
   const status = useStore(state => state.alertStatus);
   if (!status || status.level === 'white') return null;
   const level = alertLevel(status.level);
   const since = status.updatedAt ? format(new Date(status.updatedAt), 'd MMM HH:mm') : '';
   return (
-    <span className="alert-status-chip" data-level={status.level} role="status" title={`${level.label}: ${level.hint}${since ? `. Raised ${since}` : ''}${status.updatedBy ? ` by ${status.updatedBy}` : ''}${status.note ? `. ${status.note}` : ''}`}>
-      <Siren size={16} aria-hidden="true" /><span>{level.label}</span>{since && <small className="max-lg:hidden">since {format(new Date(status.updatedAt!), 'HH:mm')}</small>}
+    <span className={`alert-status-chip ${className}`} data-level={status.level} role="status" title={`${level.label}: ${level.hint}${since ? `. Raised ${since}` : ''}${status.updatedBy ? ` by ${status.updatedBy}` : ''}${status.note ? `. ${status.note}` : ''}`}>
+      <Siren size={16} aria-hidden="true" /><span>{level.label}</span>{since && <small className="alert-status-since">since {format(new Date(status.updatedAt!), 'HH:mm')}</small>}
     </span>
   );
 }
@@ -64,7 +64,7 @@ export function AlertStatusControl() {
         </div>
         {choice && choice !== current && <div className="space-y-2">
           <label className="block text-sm font-semibold">Reason <span className="font-normal text-on-surface/60">(optional, goes in the log)</span><input className="reference-select mt-1" value={note} maxLength={300} onChange={e => setNote(e.target.value)} placeholder="e.g. PAGASA TCWS no. 2 for Camarines Norte" /></label>
-          <div className="flex gap-2"><button className="min-h-11 px-4 rounded-xl bg-primary text-on-primary font-semibold disabled:opacity-60" onClick={save} disabled={busy}>{busy ? 'Saving…' : `Change to ${alertLevel(choice).label}`}</button><button className="min-h-11 px-3" onClick={() => setChoice(null)}>Cancel</button></div>
+          <div className="flex gap-2"><button className="min-h-11 px-4 rounded-xl btn-primary font-semibold disabled:opacity-60" onClick={save} disabled={busy}>{busy ? 'Saving…' : `Change to ${alertLevel(choice).label}`}</button><button className="min-h-11 px-3" onClick={() => setChoice(null)}>Cancel</button></div>
         </div>}
         {error && <p role="alert" className="text-sm">{error}</p>}
       </>}

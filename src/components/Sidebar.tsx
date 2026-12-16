@@ -5,8 +5,8 @@ import { OfflineReadiness } from './OfflineReadiness';
 export default function Sidebar() {
   return <aside className="operational-sidebar w-[360px] max-w-[85vw] h-full flex flex-col text-on-surface">
     <div className="flex-1 overflow-y-auto sidebar-scroll">
-      <div className="md:hidden px-4 pt-4"><MapSearch /></div>
       <h2 className="sidebar-title">Map layers</h2>
+      <div className="2xl:hidden px-4 pb-2"><MapSearch /></div>
       <ReferenceControls/>
       <OfflineReadiness/>
     </div>

@@ -804,3 +804,11 @@ kbd { display: inline-block; min-width: 28px; padding: 2px 8px; border-radius: 6
 [data-wall="true"] .summary-strip { font-size: 1.25em; }
 [data-wall="true"] .summary-value { font-size: 1.6em; }
 [data-wall="true"] .header-clock { font-size: 1.25em; display: inline-flex !important; }
+/* Keep the header to one row as chips arrive: nothing wraps, extras drop out as width runs short. */
+.alarm-chip, .alert-status-chip, .mode-switch a { white-space: nowrap; }
+@media (max-width: 1599px) { .alert-status-since { display: none; } }
+@media (max-width: 1439px) { .header-search { flex-basis: 200px; min-width: 140px; } }
+@media (max-width: 680px) { .header-actions .alarm-chip { min-height: 44px; padding: 0 10px; } }
+[data-wall="true"] .header-clock strong { font-size: 1.4em; }
+/* Offline and an alarm at once: the date gives way before the tools do. */
+@media (max-width: 1535px) { .app-shell:has(.system-status) .header-clock { display: none; } }

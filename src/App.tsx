@@ -122,7 +122,7 @@ export default function App() {
         </div>
       )}
 
-      <header className="app-header h-[64px] shrink-0 flex items-center gap-4 px-5 z-[60] relative">
+      <header className="app-header h-[64px] shrink-0 flex items-center gap-4 px-5 z-[900] relative">
         <div className="flex items-center gap-3 min-w-0 shrink-0">
           <div className="relative w-10 h-10 shrink-0 flex items-center justify-center bg-white rounded-[10px] overflow-hidden ring-[0.5px] ring-black/10">
             <img
@@ -174,10 +174,10 @@ export default function App() {
             <ClipboardList size={16} aria-hidden="true" /><span aria-hidden="true">Planning</span>
           </a>
         </nav>
-        {!planning.isPlanningMode && <div className="header-search max-md:hidden"><MapSearch /></div>}
+        {!planning.isPlanningMode && <div className="header-search max-2xl:hidden"><MapSearch /></div>}
         <div className="header-actions flex items-center gap-2 ml-auto">
-          {!planning.isPlanningMode && <AlertStatusChip />}
-          {!planning.isPlanningMode && <AlarmChip />}
+          {!planning.isPlanningMode && <span className="max-sm:hidden"><AlertStatusChip /></span>}
+          {!planning.isPlanningMode && <span className="max-sm:hidden relative"><AlarmChip /></span>}
           <SystemStatus />
           <HeaderClock />
           <span className="header-divider max-md:hidden" aria-hidden="true" />
@@ -403,6 +403,7 @@ function MonitorSummary({ loaded }: { loaded: boolean }) {
   );
   return (
     <div className="map-overlay-stack">
+      <div className="sm:hidden self-start flex gap-2 pointer-events-auto"><AlertStatusChip /><AlarmChip /></div>
       <section aria-label="Province summary" className="summary-strip">
         {items.map(({ label, short, value, detail, hint, tone, Icon, onClick }) => (
           <button key={label} onClick={onClick} title={`${label}: ${value}. ${detail}. ${hint}`} aria-label={`${label}: ${value}, ${detail}`} data-tone={tone} className="summary-card text-left">
