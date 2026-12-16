@@ -127,7 +127,7 @@ describe('App', () => {
       render(<App />);
 
       // Verify the header is rendered
-      expect(screen.getByText('Interactive Map')).toBeInTheDocument();
+      expect(screen.getByText('Command Center')).toBeInTheDocument();
       await waitFor(() => expect(mockGetAllCenters).toHaveBeenCalled());
     });
 
@@ -141,7 +141,7 @@ describe('App', () => {
 
       // App should still render (error is caught internally)
       await waitFor(() => {
-        expect(screen.getByText('Interactive Map')).toBeInTheDocument();
+        expect(screen.getByText('Command Center')).toBeInTheDocument();
       });
 
       consoleSpy.mockRestore();
@@ -237,6 +237,15 @@ describe('App', () => {
       await waitFor(() => expect(tile).toHaveAttribute('data-tone', 'alert'));
       expect(tile).toHaveTextContent('1 critical');
       expect(screen.getByRole('button', { name: /Evacuees inside now/ })).toHaveAttribute('data-tone', 'normal');
+    });
+
+    it('says reports are loading instead of showing a false all-clear', async () => {
+      mockGetAllHazards.mockResolvedValue([flood('Minor')]);
+      render(<App />);
+      expect(screen.getByText('Loading reports…')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Incidents logged/ })).not.toBeInTheDocument();
+      await screen.findByRole('button', { name: /Incidents logged: 1/ });
+      expect(screen.queryByText('Loading reports…')).not.toBeInTheDocument();
     });
 
     it('keeps normal summary tiles to one line', async () => {

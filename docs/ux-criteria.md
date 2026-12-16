@@ -43,3 +43,23 @@ Review feedback: the first redesign's map overlays were overwhelming. The inform
 | Every marker above Minor had a badge, and critical and severe markers had glow halos, so the map was full of marks. | C2, C5 | Only critical (◆) and severe (▲) carry a badge. Moderate and minor are told apart by ring color, ring width and size. Markers are about 15% smaller, and the halos are gone. Critical still draws on top. |
 | Critical markers rippled three times on arrival. | C2 | They ripple once, as the criteria table already said. |
 | The blue "Unlock editing to add reports" button competed with the map, and the header already has the editing chip. | C2, C9 | A quieter white "Unlock to add reports" pill. |
+
+## Third pass: polish and calm (December 2026)
+
+Review feedback: make the whole experience feel more refined without adding visual load. Each change below removes noise or fills a gap in status.
+
+| Finding | Fails | Change |
+|---------|-------|--------|
+| The header title repeated the workspace name ("Interactive Map" next to the "Interactive map" switch). | C5, C9 | The title is now "Command Center · Camarines Norte PDRRMO" in both workspaces. The switch alone names the mode. |
+| A blue line ran under the header in Monitor, so color appeared where nothing was abnormal. | C2, C9 | Monitor has no colored edge. Planning keeps its orange edge, so the less common workspace is still marked. |
+| Analytics and Help were bright blue text, competing with the summary strip. | C2 | Header tools are neutral grey. Blue marks only the tool that is open. |
+| The layer panel mixed a 28 px title, uppercase grey headings, bold field labels and two select styles. | C5, C8 | A 20 px title, sentence-case section names, one card style and one select style. Basemap is a one-row segmented control that still shows all three choices (C7). |
+| A filtered sidebar section looked the same as an unfiltered one. | C6 | Location and Incidents show a blue "Filtered" tag when they hide part of the province, and Location has a one-tap Clear. |
+| The "Filtered view" bar was a black slab over the map. | C2, C6 | A light blue bar that matches the panel's "Filtered" tags, with a blue "Show all" button. |
+| Before the first load finished, the strip said "0 incidents · 0 roads closed", which reads as an all-clear. | C4 | "Loading reports…" until the first load finishes, then the real counts. |
+| Offline showed only a wifi icon on phones, and on desktop it did not say how old the data was. | C4, C10 | The status names the last update time. On phones it becomes a full-width line under the header with the detail spelled out. |
+| On phones the header took two rows (about 160 px) and the map attribution wrapped to two lines over the scale bar. | C5, C8 | One 56 px header row with a short "Map / Planning" switch and 44 px icon tools. Attribution is one line at 11 px. |
+| On phones the open layer panel squeezed the map to a sliver with clipped controls. | C8 | The panel floats over the map with a dimmed backdrop; tapping the map closes it. |
+| Markers, popups and the incident card bounced in with an overshoot. | C2 | They fade and settle without overshoot. The single critical ripple is the only motion that asks for attention. |
+| In Planning an empty "Hazard legend" card sat open over the map, and a greyed-out "New plan" button sat under the PIN prompt. | C5 | The legend is a one-line chip until a hazard layer is on. View-only users see only the PIN prompt. |
+| Type rendered differently on Apple and Windows machines, and "Il1" looked alike. | C8 | Inter everywhere, with its disambiguation glyphs (tailed l, serifed I). Secondary text uses solid greys at 4.9:1 or better. |

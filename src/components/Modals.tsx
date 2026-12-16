@@ -38,13 +38,15 @@ export function PopUpCard() {
       key={selectedHazard.id}
       role="dialog"
       aria-labelledby="incident-card-title"
-      initial={{ opacity: 0, y: 24, scale: 0.94 }}
+      // Settles in without overshoot, so the card arrives calmly (C2).
+      initial={{ opacity: 0, y: 12, scale: 0.98 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: 24, scale: 0.94 }}
+      exit={{ opacity: 0, y: 12, scale: 0.98 }}
+      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
       style={{ transformOrigin: 'bottom right' }}
       className="incident-card absolute bottom-6 right-6 z-[400] w-[min(360px,calc(100%-32px))] max-h-[calc(100%-48px)] overflow-y-auto bg-surface-container-lowest shadow-panel rounded-2xl"
     >
-      <div className="h-1.5 w-full" style={{ backgroundColor: accent }} />
+      <div className="h-1 w-full" style={{ backgroundColor: accent }} />
       <div className="p-5 space-y-4">
         <div className="flex justify-between items-start gap-3">
           <div className="min-w-0">

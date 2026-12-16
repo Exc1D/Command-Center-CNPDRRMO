@@ -35,6 +35,8 @@ export default function App() {
   const [sidebarOpen,setSidebarOpen] = useState(() => window.matchMedia?.('(min-width: 768px)').matches ?? true);
   const planning = usePlanningStore();
   const [guideOpen, setGuideOpen] = useState(() => !readFlag(GUIDE_SEEN_KEY));
+  // Until the first load finishes, an empty map means "not known yet", not "nothing is happening" (C4).
+  const [loaded, setLoaded] = useState(false);
   useEffect(() => { document.title = planning.isPlanningMode ? 'Response Planning CNPDRRMO' : 'Interactive Map CNPDRRMO'; }, [planning.isPlanningMode]);
 
   useEffect(() => {
@@ -54,6 +56,8 @@ export default function App() {
         setEvacuationCenters(centers);
       } catch (error) {
         console.error("Failed to refresh operational data:", error);
+      } finally {
+        setLoaded(true);
       }
     };
     refresh();
@@ -74,14 +78,15 @@ export default function App() {
     <div data-mode={planning.isPlanningMode ? "planning" : "monitor"} className="app-shell w-full h-screen bg-surface text-on-surface font-sans overflow-hidden flex flex-col relative">
       {/* Sync Error Banner */}
       {syncState.lastSyncError && (
-        <div role="alert" className="absolute top-20 left-1/2 -translate-x-1/2 z-[1000] bg-white/90 backdrop-blur-xl text-on-error-container px-5 py-3 rounded-2xl shadow-panel flex items-center gap-4 min-w-[300px]">
+        <div role="alert" className="sync-error">
+          <TriangleAlert size={18} aria-hidden="true" className="shrink-0" />
           <span className="flex-1 text-sm font-medium">
             {syncState.lastSyncError}
           </span>
           <button
             onClick={clearSyncError}
             aria-label="Dismiss sync error"
-            className="p-1 hover:bg-error/20 rounded"
+            className="sync-error-close"
           >
             <X size={16} />
           </button>
@@ -107,19 +112,17 @@ export default function App() {
               CN
             </span>
           </div>
+          {/* The workspace switch names the mode, so the title stays the same in both (C5: say it once, C9: one mode marker). */}
           <div className="min-w-0 brand-text">
-            <h1 className="text-[17px] font-display font-semibold tracking-tight text-on-surface leading-tight">
-              {planning.isPlanningMode ? "Response Planning" : "Interactive Map"}
-            </h1>
-            <p className="text-xs text-on-surface/70 truncate">
-              Camarines Norte Provincial DRRMO
-            </p>
+            <h1 className="brand-title">Command Center</h1>
+            <p className="brand-subtitle">Camarines Norte PDRRMO</p>
           </div>
         </div>
         {/* Review: Planning is its own page (/planning). The switch shows both workspaces and marks the current one. */}
         <nav aria-label="Workspace" className="mode-switch">
           <a
             href="/"
+            aria-label="Interactive map"
             aria-current={planning.isPlanningMode ? undefined : 'page'}
             onClick={event => {
               if (!planning.isPlanningMode) { event.preventDefault(); return; }
@@ -131,19 +134,21 @@ export default function App() {
               fetch(`/api/planning/scenarios/${scenario.id}/lock`, { method: 'DELETE', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: planning.sessionId }) }).catch(() => {});
             }}
           >
-            <MapIcon size={16} aria-hidden="true" /><span>Interactive map</span>
+            <MapIcon size={16} aria-hidden="true" /><span aria-hidden="true" className="label-long">Interactive map</span><span aria-hidden="true" className="label-short">Map</span>
           </a>
           <a
             href="/planning"
+            aria-label="Planning"
             aria-current={planning.isPlanningMode ? 'page' : undefined}
             onClick={event => { if (planning.isPlanningMode) event.preventDefault(); }}
           >
-            <ClipboardList size={16} aria-hidden="true" /><span>Planning</span>
+            <ClipboardList size={16} aria-hidden="true" /><span aria-hidden="true">Planning</span>
           </a>
         </nav>
         <div className="header-actions flex items-center gap-2 ml-auto">
           <SystemStatus />
           <HeaderClock />
+          <span className="header-divider max-md:hidden" aria-hidden="true" />
           {!planning.isPlanningMode && <EditingChip />}
           {!planning.isPlanningMode && <button
             onClick={() => setAnalyticsOpen(!isAnalyticsOpen)}
@@ -161,13 +166,15 @@ export default function App() {
         </div>
       </header>
 
-      <main className="flex-1 min-h-0 flex overflow-hidden">
+      <main className="flex-1 min-h-0 flex overflow-hidden relative">
         <div className="sidebar-rail" data-open={sidebarOpen} data-planning={planning.isPlanningMode}>
           <div id="map-sidebar" className="sidebar-panel" aria-hidden={!sidebarOpen} inert={!sidebarOpen}>
             <ErrorBoundary fallback={<div className="h-full flex items-center justify-center bg-surface-container text-tertiary">Sidebar failed</div>}>
               {planning.isPlanningMode ? <PlanningSidebar /> : <Sidebar />}
             </ErrorBoundary>
           </div>
+          {/* Phones: the panel floats over the map; tapping the dimmed map closes it (C8: a large, forgiving target). */}
+          {sidebarOpen && <button type="button" tabIndex={-1} aria-hidden="true" className="sidebar-scrim" onClick={() => setSidebarOpen(false)} />}
           <button
             className="sidebar-toggle"
             aria-label={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
@@ -189,7 +196,7 @@ export default function App() {
           >
           <DangerMap />
           </ErrorBoundary>
-          {!planning.isPlanningMode && <MonitorSummary />}
+          {!planning.isPlanningMode && <MonitorSummary loaded={loaded} />}
           {!planning.isPlanningMode && !isMapAuthorized && (
             <button onClick={() => useStore.getState().openPinModal('unlock')} className="unlock-cta absolute bottom-12 sm:bottom-6 left-1/2 -translate-x-1/2 z-[450] flex items-center gap-2 whitespace-nowrap">
               <LockKeyhole size={16} aria-hidden="true" /> Unlock to add reports
@@ -244,7 +251,7 @@ function useOnline() {
 // Wall displays need the time beside the picture (Endsley: comprehension depends on when).
 function HeaderClock() {
   const now = useNow(15_000);
-  return <time dateTime={new Date(now).toISOString()} className="header-clock max-md:hidden">{format(now, 'EEE d MMM')}<strong>{format(now, 'HH:mm')}</strong></time>;
+  return <time dateTime={new Date(now).toISOString()} className="header-clock max-md:hidden">{format(now, "EEE d MMM")}<strong>{format(now, 'HH:mm')}</strong></time>;
 }
 
 const STALE_AFTER_MS = 2 * 60_000;
@@ -258,11 +265,13 @@ function SystemStatus() {
   const pending = useStore(state => state.hazards.filter(h => isPending(h.syncStatus)).length + state.evacuationCenters.filter(c => isPending(c.syncStatus)).length);
   const changes = `${pending} ${pending === 1 ? 'change' : 'changes'}`;
   let content: [typeof WifiOff, string, string] | null = null;
-  if (!online) content = [WifiOff, 'Offline · showing saved data', pending ? `${changes} will send when the connection returns` : 'Reports on screen may be out of date'];
+  // The detail says how old the picture is (C10) and what happens to unsent work (C4).
+  const since = lastFetch ? `Last update ${format(lastFetch, 'HH:mm')}` : 'Reports on screen may be out of date';
+  if (!online) content = [WifiOff, 'Offline · showing saved data', pending ? `${since} · ${changes} will send when the connection returns` : since];
   else if (pending) content = [CloudUpload, `${changes} waiting to sync`, 'Saved on this device; sending to the server'];
   else if (lastFetch && now - lastFetch > STALE_AFTER_MS) content = [Clock3, `Not updated since ${format(lastFetch, 'HH:mm')}`, 'The server has not answered recently; the map may be out of date'];
   return <div role="status" aria-live="polite" className="contents">
-    {content && (() => { const [Icon, text, hint] = content; return <span className="system-status" title={hint}><Icon size={16} aria-hidden="true" /><span>{text}</span></span>; })()}
+    {content && (() => { const [Icon, text, hint] = content; return <span className="system-status" title={hint}><Icon size={16} aria-hidden="true" /><span className="system-status-text"><span>{text}</span><small>{hint}</small></span></span>; })()}
   </div>;
 }
 
@@ -284,7 +293,7 @@ function EditingChip() {
 
 type Tone = 'normal' | 'warn' | 'alert';
 
-function MonitorSummary() {
+function MonitorSummary({ loaded }: { loaded: boolean }) {
   const hazards = useStore(state => state.hazards);
   const centers = useStore(state => state.evacuationCenters);
   const [hidden, setHidden] = useState(() => readFlag(SUMMARY_HIDDEN_KEY));
@@ -314,6 +323,14 @@ function MonitorSummary() {
     { label: 'Evacuees inside now', short: summary.personsNow === 1 ? 'evacuee' : 'evacuees', value: summary.personsNow.toLocaleString(), detail: `${plural(summary.personsNow, 'person')}, ${summary.familiesNow.toLocaleString()} ${summary.familiesNow === 1 ? 'family' : 'families'}`, hint: 'Show evacuation centers on the map', tone: 'normal', Icon: UsersRound, onClick: showCenters },
   ];
 
+  if (!loaded && !hazards.length && !centers.length) return (
+    <div className="map-overlay-stack">
+      <div role="status" className="summary-strip summary-loading">
+        <span className="loading-dot" aria-hidden="true" />Loading reports…
+      </div>
+      <FilterBar />
+    </div>
+  );
   if (hidden) return (
     <div className="map-overlay-stack">
       <button onClick={toggle} aria-expanded={false} className="summary-chip flex items-center gap-1.5 self-start">
@@ -372,8 +389,8 @@ function FilterBar() {
 const GUIDE_STEPS = [
   ['Monitor: see what is happening', 'The map shows incidents, closed roads and evacuation centers. A red ring with ◆ is critical, orange with ▲ is severe. The strip at the top stays grey until something needs attention, then names it in red or amber; tap a tile to jump to it.'],
   ['Report: add to the picture', 'Tap “View only” at the top right, or “Unlock to add reports” at the bottom of the map, and enter the PIN. Then use the pin buttons on the left edge of the map to add incidents, evacuation centers or road status.'],
-  ['Planning: build a response', 'Switch to Planning at the top left to draft a response plan on its own page. Work through the three tabs in order: 1 Brief, 2 Map, 3 Review.'],
-  ['Analytics: check the numbers', 'Analytics gives a situation overview, shows where to focus and lists the latest reports. If the map is filtered, a dark bar says so, and “Show all” brings back the whole province. Tap Help to see this guide again.'],
+  ['Planning: build a response', 'Switch to Planning at the top of the screen to draft a response plan on its own page. Work through the three tabs in order: 1 Brief, 2 Map, 3 Review.'],
+  ['Analytics: check the numbers', 'Analytics gives a situation overview, shows where to focus and lists the latest reports. If the map is filtered, a blue “Filtered view” bar says so, and “Show all” brings back the whole province. Tap Help to see this guide again.'],
 ];
 
 function QuickGuide({ onClose }: { onClose: () => void }) {

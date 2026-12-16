@@ -239,11 +239,9 @@ export function PlanningSidebar() {
   const canEdit = operational.isMapAuthorized && (planning.temporary || planning.lockAcquired || !navigator.onLine);
 
   if (!scenario) return <aside className="planning-sidebar w-[420px] h-full bg-surface-container-low flex flex-col z-[55] border-r border-outline-variant/40">
-    <div className="p-7 border-b border-outline-variant/35">
-      <p className="text-xs font-bold uppercase tracking-[0.1em] text-on-planning-container mb-2 min-h-6 pr-12">Operational planning</p>
-      <h2 className="text-2xl font-display font-extrabold tracking-tight">Plans</h2>
-    </div>
-    <div className="flex-1 overflow-y-auto p-7 custom-scrollbar">
+    {/* The header switch already says "Planning" (C9), so the panel title stays as quiet as "Map layers" (C5). */}
+    <div className="flex-1 overflow-y-auto sidebar-scroll custom-scrollbar">
+      <h2 className="sidebar-title">Plans</h2>
       {!operational.isMapAuthorized && <div className="rounded-2xl bg-surface-container-lowest p-4 mb-5 shadow-sm">
         <p className="flex items-center gap-2 text-sm font-bold"><LockKeyhole size={16} aria-hidden="true" className="text-planning" />View only</p>
         <p className="text-sm text-on-surface/75 mt-1 mb-3">You can open and read plans. Creating or changing a plan needs the operations PIN.</p>
@@ -254,9 +252,10 @@ export function PlanningSidebar() {
         <span className="block text-base font-extrabold truncate">{recentPlans[0].name}</span>
         <span className="block text-xs opacity-75 mt-1">Updated {format(new Date(recentPlans[0].updatedAt), 'MMM d, HH:mm')}</span>
       </button>}
-      <button disabled={!operational.isMapAuthorized} onClick={planning.newBoard} className={`w-full min-h-14 px-4 rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2 disabled:opacity-45 ${operational.isMapAuthorized && !recentPlans[0] ? 'btn-planning' : 'border border-outline-variant/60 bg-surface-container-lowest'}`}>
+      {/* View only: the PIN card above is the one way forward, so a greyed-out "New plan" would only add noise (C5). */}
+      {operational.isMapAuthorized && <button onClick={planning.newBoard} className={`w-full min-h-14 px-4 rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2 disabled:opacity-45 ${operational.isMapAuthorized && !recentPlans[0] ? 'btn-planning' : 'border border-outline-variant/60 bg-surface-container-lowest'}`}>
         <Plus size={18} aria-hidden="true" />New plan
-      </button>
+      </button>}
 
       <div className="mt-7">
         <div className="flex items-center justify-between mb-3"><h3 className="text-sm font-bold">Recent plans</h3><span className="text-xs text-on-surface/70">{planning.scenarios.length}</span></div>

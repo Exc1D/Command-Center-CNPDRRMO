@@ -136,7 +136,8 @@ export function ReferenceMapLayers() {
   const title=REFERENCE_LAYERS.filter(t=>referenceLayers.includes(t.id)).map(t=>t.label).join(' + ');
   return <div ref={controls} className="absolute top-3 right-3 z-[450] space-y-2 pointer-events-auto" aria-label="Layer status">
     {title && <div className="bg-white/95 text-slate-800 rounded-xl p-3 shadow max-w-sm pointer-events-none"><h2 className="font-bold text-sm">{title}</h2></div>}
-    {isPlanningMode && <details open className="bg-white/95 text-slate-800 rounded-xl p-3 shadow max-w-sm"><summary className="cursor-pointer font-bold text-sm min-h-8">Hazard legend</summary><div className="max-h-[35vh] overflow-y-auto"><HazardLegend /></div></details>}
+    {/* Planning keeps the legend at hand, but folded to a one-line chip until a hazard layer is on (C5). */}
+    {isPlanningMode && <details open={referenceLayers.length>0} className="bg-white/95 text-slate-800 rounded-xl p-3 shadow max-w-sm"><summary className="cursor-pointer font-bold text-sm min-h-8">Hazard legend</summary><div className="max-h-[35vh] overflow-y-auto"><HazardLegend /></div></details>}
     {[...referenceLayers,...elementLayers].filter(id=>[...REFERENCE_LAYERS,...ELEMENT_LAYERS].some(t=>t.id===id)).map(id=><ReferenceLayer key={id} id={id}/>)}
   </div>;
 }
