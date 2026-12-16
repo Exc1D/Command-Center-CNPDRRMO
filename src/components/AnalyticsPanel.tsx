@@ -3,13 +3,15 @@ import { useState } from 'react';
 import { X, Share, AlertTriangle, CheckCircle2, HelpCircle } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { useStore } from '../lib/store';
-import { hazardDefinition, municipalities, canonicalLocation, REFERENCE_LAYERS, HAZARD_TYPES } from '../lib/reference';
+import { hazardDefinition, municipalities, canonicalLocation, REFERENCE_LAYERS, HAZARD_TYPES, LEGACY_TYPES } from '../lib/reference';
 import { MAP_CONFIG } from '../lib/constants';
 import { PopulationExposure } from './PopulationExposure';
 import type { Hazard, EvacuationCenter } from '../lib/db';
 
 const severities=['Minor','Moderate','Severe','Critical'];
 const colors=['#6b7280','#b77900','#c2410c','#b91c1c'];
+// Normal states stay grey; the icon and words carry the meaning (C2, C3).
+const NEUTRAL='#4b5563';
 const same=(a='',b='')=>a.trim().toLowerCase()===b.trim().toLowerCase();
 
 export type Place={name:string;municipality:string;barangay:string;counts:number[];total:number;affected:number;unknown:number;centers:number;capacity:number};
@@ -38,11 +40,12 @@ export function rankPlaces(places:Place[]) {
   return places.filter(p=>p.total>0).sort((a,b)=>b.counts[3]-a.counts[3]||b.counts[2]-a.counts[2]||b.total-a.total||a.name.localeCompare(b.name));
 }
 export function shelterStatus(p:Place) {
-  if(!p.unknown && !p.affected) return {label:'No one reported affected',rank:4,tone:'var(--color-success)',Icon:CheckCircle2};
-  if(!p.centers) return {label:'No evacuation center recorded',rank:0,tone:colors[3],Icon:AlertTriangle};
+  if(!p.unknown && !p.affected) return {label:'No one reported affected',rank:4,tone:NEUTRAL,Icon:CheckCircle2};
+  // Red only when people are known to be affected; a missing count with no center is a gap to fill, not an emergency (C2).
+  if(!p.centers) return {label:'No evacuation center recorded',rank:0,tone:p.affected?colors[3]:colors[1],Icon:AlertTriangle};
   if(p.unknown===p.total) return {label:'Affected count not reported',rank:2,tone:colors[0],Icon:HelpCircle};
   if(p.affected>p.capacity) return {label:`Short by ${(p.affected-p.capacity).toLocaleString()} spaces`,rank:1,tone:colors[2],Icon:AlertTriangle};
-  return {label:'Enough space',rank:3,tone:'var(--color-success)',Icon:CheckCircle2};
+  return {label:'Enough space',rank:3,tone:NEUTRAL,Icon:CheckCircle2};
 }
 export function shelterReadiness(places:Place[]) {
   return places.filter(p=>p.total>0).map(p=>({...p,status:shelterStatus(p)})).sort((a,b)=>a.status.rank-b.status.rank||(b.affected-b.capacity)-(a.affected-a.capacity)||a.name.localeCompare(b.name));
@@ -86,6 +89,8 @@ export function AnalyticsPanel() {
   const capacity=centers.reduce((n,c)=>n+c.capacity,0);
   const unsynced=[...s.hazards,...s.evacuationCenters].filter(r=>r.syncStatus && r.syncStatus!=='synced').length;
   const hazardMix=[...new Set(rows.map(h=>h.type))].map(type=>({type,count:rows.filter(h=>h.type===type).length})).sort((a,b)=>b.count-a.count);
+  const legacyCount=s.hazards.filter(h=>LEGACY_TYPES.some(t=>t.id===h.type)).length;
+  const legacyOn=LEGACY_TYPES.some(t=>s.activeFilters.includes(t.id));
   const latest=[...rows].sort((a,b)=>b.dateAdded.localeCompare(a.dateAdded)).slice(0,5);
   const tiles=[
     {label:'Active incidents',value:rows.length.toLocaleString(),detail:severityText([0,0,counts[2],counts[3]]) || 'None critical or severe'},
@@ -160,7 +165,7 @@ export function AnalyticsPanel() {
   return <aside aria-label="Situation overview" className="analytics-panel absolute inset-3 sm:left-auto sm:w-[min(760px,95%)] z-[800] bg-surface-container-lowest shadow-ambient rounded-2xl border border-outline-variant flex flex-col overflow-hidden">
     <header className="p-4 flex items-center justify-between border-b border-outline-variant gap-3">
       <div className="min-w-0"><h2 className="text-xl font-bold">Situation overview</h2><p className="text-sm text-on-surface/70">{scope}</p></div>
-      <div className="flex gap-2 shrink-0"><button className="min-h-11 px-3 border rounded-xl text-sm flex items-center gap-2 whitespace-nowrap" onClick={exportReport} disabled={exporting}><Share size={16} aria-hidden="true"/>{exporting?'Exporting…':'Export Report (Word)'}</button><button aria-label="Close analytics" className="min-w-11 min-h-11 grid place-items-center" onClick={()=>s.setAnalyticsOpen(false)}><X/></button></div>
+      <div className="flex gap-2 shrink-0"><button className="min-h-11 px-3 border rounded-xl text-sm flex items-center gap-2 whitespace-nowrap" onClick={exportReport} disabled={exporting}><Share size={16} aria-hidden="true"/>{exporting?'Exporting…':'Export report (Word)'}</button><button aria-label="Close analytics" className="min-w-11 min-h-11 grid place-items-center" onClick={()=>s.setAnalyticsOpen(false)}><X/></button></div>
     </header>
     <div className="overflow-y-auto p-4 space-y-6">
       {error && <p role="alert">{error}</p>}
@@ -190,7 +195,7 @@ export function AnalyticsPanel() {
           <h3 id="mix-heading" className="font-bold text-lg">Incidents by hazard</h3>
           <ul className="space-y-2">{hazardMix.map(({type,count})=>{const d=hazardDefinition(type);return <li key={type} className="space-y-1">
             <div className="flex justify-between text-sm"><span><span aria-hidden="true" style={{color:d?.color}}>{d?.symbol} </span>{d?.label || type}</span><strong>{count}</strong></div>
-            <div aria-hidden="true" className="h-2 rounded-full bg-surface-container-high overflow-hidden"><div className="h-full" style={{width:`${100*count/maxType}%`,background:d?.color}}/></div>
+            <div aria-hidden="true" className="h-2 rounded-full bg-surface-container-high overflow-hidden"><div className="h-full bg-on-surface/45" style={{width:`${100*count/maxType}%`}}/></div>
           </li>;})}</ul>
         </section>
       </>}
@@ -202,6 +207,8 @@ export function AnalyticsPanel() {
           <span className="text-sm text-right shrink-0"><span className="font-semibold" style={{color:colors[severities.indexOf(h.severity)]}}>{h.severity}</span><span className="block text-on-surface/70">{formatDistanceToNow(new Date(h.dateAdded),{addSuffix:true})}</span></span>
         </button></li>)}</ul>
       </section>}
+      {/* Records with retired hazard types are rare and archival, so the switch lives here rather than in the map's everyday controls (C5). */}
+      {!!legacyCount && <label className="reference-check text-sm border-t border-outline-variant pt-3"><span>Include {legacyCount} older {legacyCount===1?'record':'records'} with retired hazard types<span className="block text-xs text-on-surface/70">{LEGACY_TYPES.map(t=>t.label.replace(' (legacy)','')).join(', ')}. Also shows them on the map.</span></span><input type="checkbox" disabled={!s.incidentsVisible} checked={legacyOn} onChange={()=>LEGACY_TYPES.forEach(t=>s.toggleFilter(t.id))}/></label>}
       <details className="border-t border-outline-variant pt-2 text-sm"><summary className="min-h-11 cursor-pointer font-semibold py-3">About these numbers</summary>
         <ul className="list-disc pl-5 space-y-1 text-on-surface/80">
           <li>Figures come from incidents recorded in this app and follow the location and incident-type filters, which are shared with the map.</li>

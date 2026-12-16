@@ -77,7 +77,7 @@ export function PopUpCard() {
 
         <dl className="incident-facts">
           <dt>Location</dt><dd>{[selectedHazard.barangay || 'Barangay unknown', selectedHazard.municipality || 'Location unknown'].join(', ')}</dd>
-          {!isResource && !isRoad && <><dt>People affected</dt><dd>{selectedHazard.affectedPopulation == null ? 'Not reported' : selectedHazard.affectedPopulation.toLocaleString()}{selectedHazard.affectedPopulationBasis === 'population_estimate' && <span className="block text-xs font-normal text-on-surface/70">Provisional population estimate</span>}</dd></>}
+          {!isResource && !isRoad && <><dt>People affected</dt><dd>{selectedHazard.affectedPopulation == null ? 'Not reported' : selectedHazard.affectedPopulation.toLocaleString()}{selectedHazard.affectedPopulationBasis === 'population_estimate' && <span className="block text-xs font-normal text-on-surface/70">Provisional household-data estimate</span>}</dd></>}
           <dt>Reported</dt><dd>{formatDate(selectedHazard.dateAdded, 'MMM d, yyyy · HH:mm')}</dd>
         </dl>
 

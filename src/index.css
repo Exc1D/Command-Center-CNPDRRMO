@@ -326,7 +326,7 @@ summary:active,
   --color-tertiary: #007aff;
   --color-on-tertiary: #ffffff;
   --color-success: #34c759;
-  --color-planning: #ff9500;
+  --color-planning: #bf5700; /* system orange (#ff9500) is 2.2:1 with white text; this is 4.6:1 (C8) */
   --color-on-planning: #ffffff;
   --color-planning-container: #fff1db;
   --color-on-planning-container: #9a4f00;
@@ -720,3 +720,14 @@ textarea:disabled {
 .severity-shape { font-size: 14px; line-height: 1; color: var(--sev); }
 .severity-options label:has(input:checked) { border-color: var(--sev); background: color-mix(in srgb, var(--sev) 8%, white); color: var(--color-on-surface); }
 .severity-options label:has(input:focus-visible) { outline: 2px solid var(--color-tertiary); outline-offset: 2px; }
+
+/* Round 3 (C2, C5, C8). */
+/* An off switch needs a visible edge: the pale fill alone was 1.2:1 against white (WCAG 1.4.11 asks 3:1). */
+.reference-check input[type="checkbox"]:not(:checked) { background: rgb(120 120 128 / 0.2); box-shadow: inset 0 0 0 1.5px rgb(60 60 67 / 0.5); }
+/* Mode-coloured text needs a darker ink than the mode tint: system orange on white is 2.2:1. */
+.app-shell { --mode-ink: #0062cc; }
+.app-shell[data-mode="planning"] { --mode-ink: #b35300; }
+.mode-switch a[aria-current="page"] { color: var(--mode-ink); }
+/* Analytics repeats the strip's counts; hide the strip rather than let the panel cut it off. */
+.app-shell:has(.analytics-panel) .summary-strip:not([data-tone]),
+.app-shell:has(.analytics-panel) .summary-chip { display: none; }

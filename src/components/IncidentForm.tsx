@@ -48,7 +48,7 @@ export function IncidentForm({record,geometry,onClose}:{record?:Hazard;geometry:
     if(!canonicalLocation(municipality,barangay) && !unchangedLocation) {setError('Select a valid municipality and barangay.');return;}
     const affectedPopulation=isResource || isRoad || affected===''?null:Number(affected);
     if(isResource && !symbolKey) {setError('Choose a resource symbol.');return;}
-    if(affectedPopulation!==null && (!Number.isSafeInteger(affectedPopulation) || affectedPopulation<0 || affectedPopulation>100_000_000)) {setError('Affected population must be a whole number from 0 to 100,000,000.');return;}
+    if(affectedPopulation!==null && (!Number.isSafeInteger(affectedPopulation) || affectedPopulation<0 || affectedPopulation>100_000_000)) {setError('People affected must be a whole number from 0 to 100,000,000.');return;}
     setBusy(true);setError('');
     const place=barangay?` – ${barangay}`:'';
     const defaultTitle=isResource?PLANNING_SYMBOLS.find(symbol=>symbol.key===symbolKey)?.label:isRoad?`Road or bridge${place}`:`${hazardDefinition(type)?.label || 'Incident'}${place}`;
@@ -86,37 +86,37 @@ export function IncidentForm({record,geometry,onClose}:{record?:Hazard;geometry:
           <span aria-hidden="true" className="severity-shape">{style.badge || '○'}</span>{level}
         </label>;})}</div>
       </fieldset>
-      <label className="block text-sm font-semibold">Affected population<input type="number" min={0} max={100000000} step={1} className="reference-select mt-1" value={affected} onChange={e=>{setAffected(e.target.value);setBasis('reported');}} placeholder="Unknown"/></label>
+      <label className="block text-sm font-semibold">People affected<input type="number" min={0} max={100000000} step={1} className="reference-select mt-1" value={affected} onChange={e=>{setAffected(e.target.value);setBasis('reported');}} placeholder="Unknown"/></label>
       <p className="text-xs text-on-surface/75 -mt-2">Leave blank if unknown. Enter 0 only when zero affected people is confirmed.</p>
       </>}
       {kind==='incident' && <details className="rounded-xl border border-outline-variant p-3"><summary className="text-sm font-semibold cursor-pointer min-h-8">More options</summary><div className="space-y-4 mt-3">
       {kind==='incident' && <section className="space-y-2">
-        <h3 className="text-sm font-bold">Estimate from population data</h3>
-        <p className="text-xs">Counts source population within the incident area. Review coverage and data issues before using the estimate.</p>
+        <h3 className="text-sm font-bold">Estimate from household data</h3>
+        <p className="text-xs">Counts household members within the incident area. Review coverage and data issues before using the estimate.</p>
         {geometry?.type==='Point' && <label className="block text-sm">Analysis radius (metres)<input type="number" min={1} max={50000} value={radius} className="reference-select mt-1" placeholder="Choose the incident impact radius" onChange={e=>{setRadius(e.target.value);setEstimate(null);}}/></label>}
         <button type="button" className="reference-select font-semibold disabled:opacity-50" disabled={estimating || geometry?.type==='LineString' || (geometry?.type==='Point' && (!radius || Number(radius)<=0 || Number(radius)>50000))} onClick={async()=>{
           setEstimating(true);setError('');setEstimate(null);
           try {
             const response=await fetch('/api/reference/population-exposure',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({geometry,...(geometry.type==='Point'?{radiusMetres:Number(radius)}:{})})});
             const data=await response.json();
-            if(!response.ok) throw new Error(data.error || 'Population estimate unavailable');
+            if(!response.ok) throw new Error(data.error || 'Household estimate unavailable');
             setEstimate(data);
-          }catch(e){setError(e instanceof Error?e.message:'Population estimate unavailable. Existing entries are preserved.');}
+          }catch(e){setError(e instanceof Error?e.message:'Household estimate unavailable. Existing entries are preserved.');}
           finally{setEstimating(false);}
-        }}>{estimating?'Calculating population exposure…':'Calculate population exposure'}</button>
-        {geometry?.type==='LineString' && <p className="text-xs">Population analysis is unavailable for saved lines. Use an incident pin with a radius.</p>}
+        }}>{estimating?'Calculating household exposure…':'Calculate household exposure'}</button>
+        {geometry?.type==='LineString' && <p className="text-xs">Household analysis is unavailable for saved lines. Use an incident pin with a radius.</p>}
         {estimate && <div role="status" className="text-xs space-y-2">
-          <p><strong>Source population sum: {estimate.populationSum.toLocaleString()}</strong> across {estimate.matchedRecords.toLocaleString()} matching records.</p>
-          <p>Missing population counts: {estimate.missingPopulationRecords}; records with duplicate IDs: {estimate.duplicateIdRecords}.</p>
+          <p><strong>Household members: {estimate.populationSum.toLocaleString()}</strong> across {estimate.matchedRecords.toLocaleString()} matching records.</p>
+          <p>Records without member counts: {estimate.missingPopulationRecords}; records with duplicate IDs: {estimate.duplicateIdRecords}.</p>
           <p>{estimate.method}. Missing municipality files: {estimate.unavailableMunicipalities.join(', ') || 'None'}.</p>
           <p>{estimate.coverageNote}</p>
           <button type="button" className="reference-select font-bold" disabled={estimate.matchedRecords===estimate.missingPopulationRecords} onClick={()=>{
             setAffected(String(estimate.populationSum));setBasis('population_estimate');
-            const provenance='Population-data provisional estimate: '+estimate.method+'; '+estimate.populationSum+' source population / '+estimate.matchedRecords+' records; '+estimate.missingPopulationRecords+' missing counts; '+estimate.duplicateIdRecords+' duplicate-ID records; calculated '+estimate.calculatedAt+'. Field verification required.';
+            const provenance='Household-data provisional estimate: '+estimate.method+'; '+estimate.populationSum+' household members / '+estimate.matchedRecords+' records; '+estimate.missingPopulationRecords+' missing counts; '+estimate.duplicateIdRecords+' duplicate-ID records; calculated '+estimate.calculatedAt+'. Field verification required.';
             setNotes(current=>(current+'\n'+provenance).trim());
           }}>Use as provisional estimate</button>
         </div>}
-        <p className="text-xs font-semibold">Population basis: {basis==='population_estimate'?'Provisional population estimate':'Field report / manual entry'}</p>
+        <p className="text-xs font-semibold">Count basis: {basis==='population_estimate'?'Provisional household-data estimate':'Field report / manual entry'}</p>
       </section>}</div></details>}
       <label className="block text-sm font-semibold">Field notes<textarea className="reference-select mt-1" rows={3} maxLength={4000} value={notes} onChange={e=>setNotes(e.target.value)}/></label>
       </div>

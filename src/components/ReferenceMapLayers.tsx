@@ -45,7 +45,7 @@ function ReferenceLayer({id}:{id:string}) {
   const [retry,setRetry]=useState(0);
   useEffect(()=>{
     if(id==='population' && (!isMapAuthorized || !selectedMunicipality)) {
-      setStatus('Population: unlock operations and select a municipality.'); return;
+      setStatus('Households: unlock operations and select a municipality.'); return;
     }
     const controller=new AbortController();
     const group=L.layerGroup().addTo(map);
@@ -58,7 +58,7 @@ function ReferenceLayer({id}:{id:string}) {
     const draw=()=>{
       if(!source || disposed) return;
       group.clearLayers();
-      if(id==='population' && map.getZoom()<14) {setStatus('Population: zoom to level 14 or closer to view source points.');return;}
+      if(id==='population' && map.getZoom()<14) {setStatus('Households: zoom to level 14 or closer to view source points.');return;}
       // ponytail: viewport filter only; source barangay names are often null or differ from boundary names, so a name filter hid every point.
       const data=id==='population'?{...source,features:source.features.filter((f:any)=>map.getBounds().contains([f.geometry.coordinates[1],f.geometry.coordinates[0]]))}:source;
       const layer=L.geoJSON(data,{
@@ -78,7 +78,7 @@ function ReferenceLayer({id}:{id:string}) {
         },
         onEachFeature:(f,l)=>{
           const p=f.properties;
-          l.bindPopup(textPopup(id==='population'?['Population source point',p.record,p.barangay || 'Barangay unavailable','Unverified source record; not a one-person-per-point count.']:
+          l.bindPopup(textPopup(id==='population'?['Household source point',p.record,p.barangay || 'Barangay unavailable','Unverified source record; not a one-person-per-point count.']:
             (id==='facilities')?[p.Name,p.Category,p.SubCategor,p.Municipali]:
             def?[def.label,p[def.field],p.Inun_depth,p.Municipali]:
             [p.ADM3_EN,p.AREA_SQKM && p.AREA_SQKM+' km²',p.RoadName,p['Road Class'],p.river_name || p.name,p.type]));
@@ -106,7 +106,7 @@ function ReferenceLayer({id}:{id:string}) {
         source=id!=='population' && cache.get(url);
         if(!source) {
           const response=await fetch(url,{signal:controller.signal,cache:id==='population'?'no-store':'default'});
-          if(!response.ok) throw new Error(id==='population'?'Population data unavailable or session expired.':'Could not load '+label);
+          if(!response.ok) throw new Error(id==='population'?'Household data unavailable or session expired.':'Could not load '+label);
           source=await response.json();
           if(!Array.isArray(source.features)) throw new Error('Invalid layer data');
           if(id!=='population') cache.set(url,source);

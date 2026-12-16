@@ -225,14 +225,14 @@ it('uses a population estimate without treating unknown population as zero and p
   useStore.setState({...useStore.getInitialState(),isDropTagModalOpen:true,dropTagTempGeometry:{type:'Point',coordinates:[122.98,14.13]}});
   try {
     render(<DropTagModal/>);
-    expect(screen.getByLabelText('Affected population')).toHaveValue(null);
+    expect(screen.getByLabelText('People affected')).toHaveValue(null);
     await userEvent.selectOptions(screen.getByLabelText('Municipality'),'Daet');
     await userEvent.selectOptions(screen.getByLabelText('Barangay'),'Bagasbas');
-    expect(screen.getByRole('button',{name:'Calculate population exposure'})).toBeDisabled();
+    expect(screen.getByRole('button',{name:'Calculate household exposure'})).toBeDisabled();
     await userEvent.type(screen.getByLabelText('Analysis radius (metres)'),'500');
-    await userEvent.click(screen.getByRole('button',{name:'Calculate population exposure'}));
+    await userEvent.click(screen.getByRole('button',{name:'Calculate household exposure'}));
     await userEvent.click(await screen.findByRole('button',{name:'Use as provisional estimate'}));
-    expect(screen.getByLabelText('Affected population')).toHaveValue(9);
+    expect(screen.getByLabelText('People affected')).toHaveValue(9);
     await userEvent.click(screen.getByRole('button',{name:'Save incident'}));
     await waitFor(()=>expect(mockAddHazard).toHaveBeenCalledWith(expect.objectContaining({affectedPopulation:9,affectedPopulationBasis:'population_estimate',notes:expect.stringContaining('500 m radius')})));
   }finally{global.fetch=originalFetch;cleanup();}

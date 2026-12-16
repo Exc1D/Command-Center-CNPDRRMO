@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import { HazardLegend } from './HazardLegend';
 import { useStore } from '../lib/store';
-import { barangaysFor, municipalities, HAZARD_TYPES, REFERENCE_LAYERS, ELEMENT_LAYERS, LEGACY_TYPES, SEVERITY_STYLE } from '../lib/reference';
+import { barangaysFor, municipalities, HAZARD_TYPES, REFERENCE_LAYERS, ELEMENT_LAYERS, SEVERITY_STYLE } from '../lib/reference';
 import population from '../lib/populationSummary.json';
 import { MAP_CONFIG } from '../lib/constants';
 import { Map as MapIcon, Mountain, Satellite } from 'lucide-react';
@@ -27,21 +27,19 @@ export function LocationFields({municipality,barangay,onChange,required=false}:{
     </select>
   </div>;
 }
-// Municipality-level population records; the location card on the map covers area and barangay facts.
+// Municipality-level household records; the location card on the map covers area and barangay facts.
 export function PopulationRecords() {
   const m = useStore(s=>s.selectedMunicipality);
   const hh = population.filter(h=>!m || h.municipality===m);
   return <div className="text-xs space-y-1 leading-relaxed rounded-xl bg-surface-container-low p-3 mt-2">
-    <strong>Population records · {m || 'Province'}</strong>
-    {hh.length ? <><p>{hh.reduce((n,h)=>n+h.sourceRecords,0).toLocaleString()} household records (not people).</p><p>Reported population sum: {hh.some(h=>h.populationSum===null)?'Incomplete':hh.reduce((n,h)=>n+(h.populationSum ?? 0),0).toLocaleString()}.</p><p>{hh.reduce((n,h)=>n+h.duplicateIdExcess,0).toLocaleString()} records share an ID with another record and are kept for review.</p></> : <p>No population file supplied for this municipality.</p>}
-    <p>Population coverage is incomplete; data year unconfirmed.</p>
+    <strong>Household records · {m || 'Province'}</strong>
+    {hh.length ? <><p>{hh.reduce((n,h)=>n+h.sourceRecords,0).toLocaleString()} household records (not people).</p><p>Household members reported: {hh.some(h=>h.populationSum===null)?'Incomplete':hh.reduce((n,h)=>n+(h.populationSum ?? 0),0).toLocaleString()}.</p><p>{hh.reduce((n,h)=>n+h.duplicateIdExcess,0).toLocaleString()} records share an ID with another record and are kept for review.</p></> : <p>No household file supplied for this municipality.</p>}
+    <p>Household coverage is incomplete; data year unconfirmed.</p>
   </div>;
 }
 export function ReferenceControls() {
   const s=useStore();
   const allTypes=HAZARD_TYPES.map(t=>t.id);
-  const hasLegacy=s.hazards.some(h=>LEGACY_TYPES.some(t=>t.id===h.type));
-  const legacyOn=LEGACY_TYPES.some(t=>s.activeFilters.includes(t.id));
   const shownTypes=s.activeFilters.filter(id=>allTypes.includes(id));
   const incidentType=shownTypes.length===allTypes.length?'':shownTypes.length===1?shownTypes[0]:'mixed';
   const check=(id:string)=><label key={id} className="reference-check"><input type="checkbox" checked={s.elementLayers.includes(id)} onChange={()=>s.toggleElementLayer(id)}/>{ELEMENT_LAYERS.find(t=>t.id===id)!.label}</label>;
@@ -92,7 +90,6 @@ export function ReferenceControls() {
         {s.incidentsVisible && <div className="severity-key" aria-label="Incident marker key">
           {SEVERITY_KEY.map(([label,style])=><span key={label}><i aria-hidden="true" style={{borderColor:style.color}}/>{style.badge && <b aria-hidden="true" style={{color:style.color}}>{style.badge}</b>}{label}</span>)}
         </div>}
-        {hasLegacy && <label className="reference-check"><input type="checkbox" disabled={!s.incidentsVisible} checked={legacyOn} onChange={()=>LEGACY_TYPES.forEach(t=>s.toggleFilter(t.id))}/>Include legacy records</label>}
       </div>
     </section>
     <section className="layer-section" aria-labelledby="layers-elements">

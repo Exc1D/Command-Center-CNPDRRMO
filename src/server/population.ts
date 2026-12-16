@@ -37,8 +37,8 @@ export async function estimateExposure(geometry:Geometry,radiusMetres?:number) {
     const counts=countExposed(JSON.parse(raw).features,geometry,radiusMetres);
     byMunicipality.push({municipality,...counts});
   }
-  if(!byMunicipality.length) throw new Error('No population datasets installed');
+  if(!byMunicipality.length) throw new Error('No household datasets installed');
   const totals=emptyCounts();
   for(const row of byMunicipality) addCounts(totals,row);
-  return {...totals,byMunicipality,unavailableMunicipalities,method:geometry.type==='Polygon'?'Population points within incident polygon':'Population points within '+radiusMetres+' m radius',calculatedAt:new Date().toISOString(),coverageNote:'Source population sum, not confirmed affected people. Duplicate IDs retained. Six outlying coordinates excluded; coordinate disagreements unresolved. Paracale lacks population counts; Talisay is incomplete. A zero match does not establish zero exposure.'};
+  return {...totals,byMunicipality,unavailableMunicipalities,method:geometry.type==='Polygon'?'Household points within incident polygon':'Household points within '+radiusMetres+' m radius',calculatedAt:new Date().toISOString(),coverageNote:'Source population sum, not confirmed affected people. Duplicate IDs retained. Six outlying coordinates excluded; coordinate disagreements unresolved. Paracale lacks population counts; Talisay is incomplete. A zero match does not establish zero exposure.'};
 }

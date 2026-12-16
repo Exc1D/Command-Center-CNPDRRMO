@@ -33,7 +33,7 @@ it('creates a standalone resource without incident fields and excludes it from a
   await user.selectOptions(screen.getByLabelText('Pin type'),'resource');
   expect(screen.queryByLabelText('Hazard type')).not.toBeInTheDocument();
   expect(screen.queryByRole('radiogroup',{name:'Severity'})).not.toBeInTheDocument();
-  expect(screen.queryByLabelText('Affected Population')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('People affected')).not.toBeInTheDocument();
   await user.selectOptions(screen.getByLabelText('Municipality'),'Daet');
   await user.selectOptions(screen.getByLabelText('Barangay'),'Bagasbas');
   await user.click(screen.getByRole('button',{name:'Save resource pin'}));

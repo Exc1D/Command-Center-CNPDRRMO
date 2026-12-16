@@ -213,6 +213,12 @@ export default function App() {
               <LockKeyhole size={16} aria-hidden="true" /> Unlock to add reports
             </button>
           )}
+          {/* On phones the plan list starts closed, which left Planning as a bare map with nothing to tap (C1). */}
+          {planning.isPlanningMode && !planning.history?.present && !sidebarOpen && (
+            <button onClick={() => setSidebarOpen(true)} className="unlock-cta absolute bottom-12 sm:bottom-6 left-1/2 -translate-x-1/2 z-[450] flex items-center gap-2 whitespace-nowrap">
+              <ClipboardList size={16} aria-hidden="true" /> Open plans
+            </button>
+          )}
           <PopUpCard />
           <ErrorBoundary
             fallback={
