@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useStore } from "./lib/store";
+import { MapSearch } from "./components/Search";
 import { DisplacedAPI, EvacuationCenterAPI, HazardAPI } from "./lib/api";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import Sidebar from "./components/Sidebar";
@@ -164,6 +165,7 @@ export default function App() {
             <ClipboardList size={16} aria-hidden="true" /><span aria-hidden="true">Planning</span>
           </a>
         </nav>
+        {!planning.isPlanningMode && <div className="header-search max-md:hidden"><MapSearch /></div>}
         <div className="header-actions flex items-center gap-2 ml-auto">
           {!planning.isPlanningMode && <AlarmChip />}
           <SystemStatus />
