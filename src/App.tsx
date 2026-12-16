@@ -343,12 +343,12 @@ function MonitorSummary({ loaded }: { loaded: boolean }) {
     setRoadIndex(index => index + 1);
   };
   const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
-  const incidentDetail = [summary.critical && `${summary.critical} critical`, summary.severe && `${summary.severe} severe`].filter(Boolean).join(' · ')
+  const incidentDetail = [summary.critical && `${summary.critical} critical`, summary.severe && `${summary.severe} severe`, summary.unverified && `${summary.unverified} unconfirmed`].filter(Boolean).join(' · ')
     || (summary.incidents ? 'None critical or severe' : 'None reported');
   // Tone only rises above normal for an abnormal state, so a red tile always means "look here".
   // Each tile reads as one line ("7 incidents"); the detail line appears only when the tile is abnormal.
   const items: { label: string; short: string; value: string; detail: string; hint: string; tone: Tone; Icon: typeof House; onClick: () => void }[] = [
-    { label: 'Incidents logged', short: summary.incidents === 1 ? 'incident' : 'incidents', value: summary.incidents.toLocaleString(), detail: incidentDetail, hint: 'Open analytics', tone: summary.critical ? 'alert' : summary.severe ? 'warn' : 'normal', Icon: summary.critical ? AlertOctagon : TriangleAlert, onClick: () => useStore.getState().setAnalyticsOpen(true) },
+    { label: 'Open incidents', short: summary.incidents === 1 ? 'open incident' : 'open incidents', value: summary.incidents.toLocaleString(), detail: incidentDetail, hint: 'Open analytics', tone: summary.critical ? 'alert' : summary.severe ? 'warn' : 'normal', Icon: summary.critical ? AlertOctagon : TriangleAlert, onClick: () => useStore.getState().setAnalyticsOpen(true) },
     { label: 'Roads not passable', short: summary.roadsClosed === 1 ? 'road closed' : 'roads closed', value: summary.roadsClosed.toLocaleString(), detail: summary.roadsLimited ? `${summary.roadsLimited} limited access` : summary.roadsClosed ? 'Tap to show the next one' : 'None reported', hint: summary.roadsClosed ? 'Show next closed road on the map' : 'No closed roads', tone: summary.roadsClosed ? 'alert' : summary.roadsLimited ? 'warn' : 'normal', Icon: Construction, onClick: nextClosedRoad },
     { label: 'Centers open', short: 'centers open', value: `${summary.openCenters}/${summary.totalCenters}`, detail: summary.fullCenters ? `${summary.fullCenters} full` : summary.openCenters ? 'Space available' : 'None open', hint: 'Show evacuation centers on the map', tone: summary.fullCenters ? 'warn' : 'normal', Icon: House, onClick: showCenters },
     { label: 'Evacuees inside now', short: summary.personsNow === 1 ? 'evacuee' : 'evacuees', value: summary.personsNow.toLocaleString(), detail: `${plural(summary.personsNow, 'person')}, ${summary.familiesNow.toLocaleString()} ${summary.familiesNow === 1 ? 'family' : 'families'}`, hint: 'Show evacuation centers on the map', tone: 'normal', Icon: UsersRound, onClick: showCenters },
@@ -404,6 +404,7 @@ function FilterBar() {
   const parts: string[] = [];
   if (s.selectedMunicipality) parts.push(s.selectedBarangay ? `${s.selectedBarangay}, ${s.selectedMunicipality}` : s.selectedMunicipality);
   if (!s.incidentsVisible) parts.push('Incidents hidden');
+  else if (s.showResolved) parts.push('Including resolved incidents');
   else if (shown.length === 0) parts.push('No incident types');
   else if (shown.length === 1) parts.push(`${hazardDefinition(shown[0])?.label ?? shown[0]} only`);
   else if (shown.length < allTypes.length) parts.push(`${shown.length} of ${allTypes.length} incident types`);
@@ -411,6 +412,7 @@ function FilterBar() {
   if (!parts.length) return null;
   const reset = () => {
     useStore.setState({ incidentsVisible: true, activeSusceptibilityFilters: [] });
+    s.setShowResolved(false);
     s.setFilters([...s.activeFilters.filter(id => !allTypes.includes(id)), ...allTypes]);
     s.setLocationFilter('', '');
     s.flyTo(MAP_CONFIG.PROVINCE_CENTER, MAP_CONFIG.DEFAULT_ZOOM);

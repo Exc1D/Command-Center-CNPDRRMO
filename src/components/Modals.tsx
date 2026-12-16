@@ -1,5 +1,5 @@
 import { IncidentForm } from './IncidentForm';
-import { hazardDefinition, ROAD_STATUS, SEVERITY_STYLE } from '../lib/reference';
+import { hazardDefinition, INCIDENT_STATUS, INCIDENT_STATUSES, ROAD_STATUS, SEVERITY_STYLE, type IncidentStatus } from '../lib/reference';
 import { PLANNING_SYMBOLS } from '../lib/planning';
 import { useState, useEffect } from 'react';
 import { useStore, DISASTER_TYPES } from '../lib/store';
@@ -21,6 +21,7 @@ export function PopUpCard() {
   const { selectedHazard, setSelectedHazard, setHazards, openPinModal, openEditModal, isMapAuthorized } = useStore();
   // Re-render every 30 s so "12 minutes ago" stays true while the card is open (C10).
   const [, setTick] = useState(0);
+  const [statusBusy, setStatusBusy] = useState(false);
   useEffect(() => {
     if (!selectedHazard) return;
     const timer = window.setInterval(() => setTick(tick => tick + 1), 30_000);
@@ -39,6 +40,17 @@ export function PopUpCard() {
   const kind = isResource ? 'Resource pin' : isRoad ? 'Road / bridge status' : 'Incident report';
   const added = new Date(selectedHazard.dateAdded);
   const age = Number.isNaN(added.getTime()) ? '' : formatDistanceToNowStrict(added, { addSuffix: true });
+  const status = (selectedHazard.status ?? 'active') as IncidentStatus;
+  const statusAge = selectedHazard.statusUpdatedAt ? formatDistanceToNowStrict(new Date(selectedHazard.statusUpdatedAt), { addSuffix: true }) : '';
+  const changeStatus = async (next: IncidentStatus) => {
+    if (next === status) return;
+    setStatusBusy(true);
+    try {
+      await HazardAPI.updateHazard({ ...selectedHazard, status: next, statusUpdatedAt: new Date().toISOString() });
+      setHazards(await HazardAPI.getAllHazards());
+    } catch { /* the shared sync banner reports authorization and validation failures */ }
+    setStatusBusy(false);
+  };
   const zoomTo = () => { const point = getCentroid(selectedHazard.geometry); if (point) useStore.getState().flyTo([point.lat, point.lng], MAP_CONFIG.BARANGAY_ZOOM); };
 
   return (
@@ -75,6 +87,16 @@ export function PopUpCard() {
             {selectedHazard.severity}{!isRoad && ' severity'}
           </span>
         )}
+
+        {!isResource && !isRoad && <div className="space-y-2">
+          <p className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="status-pill" data-status={status}>{INCIDENT_STATUS[status].label}</span>
+            <span className="text-on-surface/75">{INCIDENT_STATUS[status].hint}{statusAge && <> · as of <time dateTime={selectedHazard.statusUpdatedAt}>{statusAge}</time></>}</span>
+          </p>
+          {isMapAuthorized && <div role="group" aria-label="Change incident status" className="status-buttons">
+            {INCIDENT_STATUSES.map(item => <button key={item} type="button" aria-pressed={item === status} disabled={statusBusy} onClick={() => changeStatus(item)} title={INCIDENT_STATUS[item].hint}>{INCIDENT_STATUS[item].label}</button>)}
+          </div>}
+        </div>}
 
         <dl className="incident-facts">
           <dt>Location</dt><dd>{[selectedHazard.barangay || 'Barangay unknown', selectedHazard.municipality || 'Location unknown'].join(', ')}</dd>

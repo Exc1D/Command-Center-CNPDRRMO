@@ -31,11 +31,13 @@ export function centerOccupancyTone(center: Pick<EvacuationCenter, 'status' | 'p
 }
 
 // Province-wide headline counts for the Monitor view. Only open or full centers count as sheltering people.
-export function monitorSummary(hazards: { type: string; severity: string }[], centers: (Pick<EvacuationCenter, 'status' | 'personsNow' | 'familiesNow'> & { capacity?: number })[]) {
+// Counts open incidents only: a resolved flood is history, not part of what is happening now (C1).
+export function monitorSummary(hazards: { type: string; severity: string; status?: string }[], centers: (Pick<EvacuationCenter, 'status' | 'personsNow' | 'familiesNow'> & { capacity?: number })[]) {
   const sheltering = centers.filter(center => center.status === 'open' || center.status === 'full');
-  const incidents = hazards.filter(hazard => hazard.type !== 'resource' && hazard.type !== 'road');
+  const incidents = hazards.filter(hazard => hazard.type !== 'resource' && hazard.type !== 'road' && hazard.status !== 'resolved');
   return {
     incidents: incidents.length,
+    unverified: incidents.filter(hazard => hazard.status === 'reported').length,
     critical: incidents.filter(hazard => hazard.severity === 'Critical').length,
     severe: incidents.filter(hazard => hazard.severity === 'Severe').length,
     roadsClosed: hazards.filter(hazard => hazard.type === 'road' && hazard.severity === 'Not passable').length,
@@ -172,4 +174,20 @@ export async function detectLocationFromGeometry(
     barangay: detectedBarangays[0].name,
     isMultiple: detectedBarangays.length > 1,
   };
+}
+
+// G17: a new report near an open one of the same type is probably the same event reported twice.
+export const DUPLICATE_RADIUS_KM = 0.5;
+export function findPossibleDuplicate<T extends { id: string; type: string; status?: string; geometry: any; syncStatus?: string }>(candidate: { type: string; geometry: any }, existing: T[]) {
+  const here = getCentroid(candidate.geometry);
+  if (!here || candidate.type === 'road' || candidate.type === 'resource') return null;
+  let best: { record: T; km: number } | null = null;
+  for (const record of existing) {
+    if (record.type !== candidate.type || record.status === 'resolved' || record.syncStatus === 'pending_delete') continue;
+    const there = getCentroid(record.geometry);
+    if (!there) continue;
+    const km = haversineDistance(here.lat, here.lng, there.lat, there.lng);
+    if (km <= DUPLICATE_RADIUS_KM && (!best || km < best.km)) best = { record, km };
+  }
+  return best;
 }

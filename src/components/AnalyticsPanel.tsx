@@ -1,4 +1,4 @@
-import { OperationsLog } from './Operations';
+import { OperationsLog, ReviewOldIncidents } from './Operations';
 import { resolveModernColors } from '../lib/resolveModernColors';
 import { useState } from 'react';
 import { X, Share, AlertTriangle, CheckCircle2, HelpCircle } from 'lucide-react';
@@ -89,7 +89,7 @@ export function AnalyticsPanel() {
   const hazardMix=[...new Set(rows.map(h=>h.type))].map(type=>({type,count:rows.filter(h=>h.type===type).length})).sort((a,b)=>b.count-a.count);
   const latest=[...rows].sort((a,b)=>b.dateAdded.localeCompare(a.dateAdded)).slice(0,5);
   const tiles=[
-    {label:'Active incidents',value:rows.length.toLocaleString(),detail:severityText([0,0,counts[2],counts[3]]) || 'None critical or severe'},
+    {label:s.showResolved?'Incidents incl. resolved':'Open incidents',value:rows.length.toLocaleString(),detail:severityText([0,0,counts[2],counts[3]]) || 'None critical or severe'},
     {label:'Barangays affected',value:barangays.toLocaleString()},
     {label:'People reported affected',value:reported.length?affected.toLocaleString():'Not reported',detail:rows.length-reported.length?`${rows.length-reported.length} incident${rows.length-reported.length===1?'':'s'} without a count`:undefined},
     {label:'Evacuation spaces',value:capacity.toLocaleString(),detail:`${centers.length} center${centers.length===1?'':'s'}`},
@@ -112,6 +112,7 @@ export function AnalyticsPanel() {
       const heading=(text:string)=>body.push(new Paragraph({text,heading:HeadingLevel.HEADING_2}));
       const swatch=(color:string,label:string)=>body.push(new Paragraph({children:[new TextRun({text:'■ ',color:color.replace('#','')}),new TextRun(label)]}));
       body.push(new Paragraph({text:'Camarines Norte - Situation Report · '+scope,heading:HeadingLevel.HEADING_1}));
+      line(s.showResolved?'Includes resolved incidents.':'Open incidents only; resolved incidents are not counted.');
       line('Incident types: '+s.activeFilters.map(t=>hazardDefinition(t)?.label || t).join(', ')+' | Generated: '+new Date().toLocaleString());
       heading('Overview');
       for(const t of tiles) line(`${t.label}: ${t.value}${t.detail?' ('+t.detail+')':''}`);
@@ -203,6 +204,7 @@ export function AnalyticsPanel() {
           <span className="text-sm text-right shrink-0"><span className="font-semibold" style={{color:colors[severities.indexOf(h.severity)]}}>{h.severity}</span><span className="block text-on-surface/70">{formatDistanceToNow(new Date(h.dateAdded),{addSuffix:true})}</span></span>
         </button></li>)}</ul>
       </section>}
+      <ReviewOldIncidents/>
       <OperationsLog/>
       <details className="border-t border-outline-variant pt-2 text-sm"><summary className="min-h-11 cursor-pointer font-semibold py-3">About these numbers</summary>
         <ul className="list-disc pl-5 space-y-1 text-on-surface/80">

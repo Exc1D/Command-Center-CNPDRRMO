@@ -12,6 +12,9 @@ interface AppState {
   referenceLayers: string[];
   elementLayers: string[];
   incidentsVisible: boolean;
+  // Resolved incidents stay off the map and out of the counts unless asked for (C1, C5); the filter bar names it (C6).
+  showResolved: boolean;
+  setShowResolved: (value: boolean) => void;
   selectedMunicipality: string;
   selectedBarangay: string;
   toggleReferenceLayer: (id: string) => void;
@@ -106,13 +109,15 @@ export const useStore = create<AppState>((set) => ({
   referenceLayers: [],
   elementLayers: [],
   incidentsVisible: true,
+  showResolved: false,
+  setShowResolved: showResolved => set(s => ({showResolved, filteredHazards: filterIncidents(s.hazards,s.activeFilters,s.selectedMunicipality,s.selectedBarangay,showResolved)})),
   selectedMunicipality: '',
   selectedBarangay: '',
   toggleReferenceLayer: id => set(s => ({referenceLayers: s.referenceLayers.includes(id) ? s.referenceLayers.filter(x => x !== id) : [...s.referenceLayers,id]})),
   toggleElementLayer: id => set(s => ({elementLayers: s.elementLayers.includes(id) ? s.elementLayers.filter(x => x !== id) : [...s.elementLayers,id]})),
   toggleIncidents: () => set(s => ({incidentsVisible: !s.incidentsVisible})),
-  setFilters: activeFilters => set(s => ({activeFilters, filteredHazards: filterIncidents(s.hazards,activeFilters,s.selectedMunicipality,s.selectedBarangay)})),
-  setLocationFilter: (selectedMunicipality,selectedBarangay) => set(s => ({selectedMunicipality,selectedBarangay,filteredHazards:filterIncidents(s.hazards,s.activeFilters,selectedMunicipality,selectedBarangay)})),
+  setFilters: activeFilters => set(s => ({activeFilters, filteredHazards: filterIncidents(s.hazards,activeFilters,s.selectedMunicipality,s.selectedBarangay,s.showResolved)})),
+  setLocationFilter: (selectedMunicipality,selectedBarangay) => set(s => ({selectedMunicipality,selectedBarangay,filteredHazards:filterIncidents(s.hazards,s.activeFilters,selectedMunicipality,selectedBarangay,s.showResolved)})),
   hazards: [],
   filteredHazards: [],
   activeFilters: HAZARD_TYPES.map(t=>t.id),
@@ -153,7 +158,7 @@ export const useStore = create<AppState>((set) => ({
   setHazards: (hazards) => set((state) => {
     return {
       hazards,
-      filteredHazards: filterIncidents(hazards,state.activeFilters,state.selectedMunicipality,state.selectedBarangay),
+      filteredHazards: filterIncidents(hazards,state.activeFilters,state.selectedMunicipality,state.selectedBarangay,state.showResolved),
       selectedHazard: state.selectedHazard ? hazards.find(hazard => hazard.id === state.selectedHazard?.id) ?? null : null,
     };
   }),
@@ -169,7 +174,7 @@ export const useStore = create<AppState>((set) => ({
       : [...state.activeFilters, type];
     return {
       activeFilters: newFilters,
-      filteredHazards: filterIncidents(state.hazards,newFilters,state.selectedMunicipality,state.selectedBarangay)
+      filteredHazards: filterIncidents(state.hazards,newFilters,state.selectedMunicipality,state.selectedBarangay,state.showResolved)
     };
   }),
   toggleSusceptibilityFilter: (level) => set((state) => {
@@ -193,7 +198,7 @@ export const useStore = create<AppState>((set) => ({
     incidentsVisible: mapState.incidentsVisible ?? true,
     selectedMunicipality: mapState.selectedMunicipality ?? '',
     selectedBarangay: mapState.selectedBarangay ?? '',
-    filteredHazards: filterIncidents(state.hazards,mapState.activeFilters,mapState.selectedMunicipality,mapState.selectedBarangay),
+    filteredHazards: filterIncidents(state.hazards,mapState.activeFilters,mapState.selectedMunicipality,mapState.selectedBarangay,state.showResolved),
   })),
   setMapAuthorized: (isMapAuthorized) => set(isMapAuthorized ? { isMapAuthorized } : { isMapAuthorized, operator: null, onShift: [] }),
   

@@ -734,3 +734,16 @@ textarea:disabled {
 .signin-continue:disabled { opacity: 0.4; }
 .edit-chip-name { max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .edit-chip small { font-weight: 500; opacity: 0.8; }
+
+/* Incident lifecycle on the map (C3, C11): unconfirmed = dashed ring, resolved = faded and grey. */
+.incident-icon--unverified { border-style: dashed !important; }
+.incident-icon--resolved { opacity: 0.55; filter: grayscale(1); }
+.incident-icon--resolved::after { display: none; }
+.status-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 12px; border-radius: 999px; font-size: 13px; font-weight: 700; background: rgb(118 118 128 / 0.12); color: var(--ink-1); }
+.status-pill[data-status="reported"] { background: transparent; border: 1.5px dashed rgb(60 60 67 / 0.5); }
+.status-pill[data-status="resolved"] { background: #e6f7ec; color: #0b6b2c; }
+.status-buttons { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 2px; border-radius: 11px; background: rgb(118 118 128 / 0.12); }
+.status-buttons button { min-height: 44px; border-radius: 9px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.status-buttons button[aria-pressed="true"] { background: var(--card); color: var(--ink-1); box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); }
+.status-buttons button:disabled { opacity: 0.5; }
+.duplicate-warning { border-radius: 12px; background: #fff4d6; color: #5c3b00; padding: 12px; font-size: 14px; }

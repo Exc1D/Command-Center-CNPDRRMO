@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { format, formatDistanceToNowStrict } from 'date-fns';
 import { History } from 'lucide-react';
 import { useStore, type Operator } from '../lib/store';
+import { HazardAPI } from '../lib/api';
+import { INCIDENT_STATUS, hazardDefinition, isIncident } from '../lib/reference';
 
 // Phase 1 of the adoption plan: names, idle lock and the operations log (C11).
 
@@ -184,6 +186,42 @@ export function OperationsLog() {
           : events.length ? <ol className="event-list">{events.map(event => <EventRow key={event.id} event={event} showRecord />)}</ol>
           : <p className="text-sm text-on-surface/70">No changes in this period.</p>}
       </>}
+    </section>
+  );
+}
+
+// Decision D3: incidents that predate the lifecycle became Active. This list lets staff close the old ones
+// deliberately instead of the system resolving anything on its own.
+export const REVIEW_AFTER_DAYS = 30;
+export function ReviewOldIncidents() {
+  const authorized = useStore(state => state.isMapAuthorized);
+  const hazards = useStore(state => state.hazards);
+  const [busy, setBusy] = useState<string | null>(null);
+  const cutoff = Date.now() - REVIEW_AFTER_DAYS * 86400e3;
+  const old = hazards.filter(h => isIncident(h) && h.status !== 'resolved' && h.syncStatus !== 'pending_delete' && new Date(h.dateAdded).getTime() < cutoff)
+    .sort((a, b) => a.dateAdded.localeCompare(b.dateAdded));
+  if (!old.length) return null;
+  const resolve = async (id: string) => {
+    const record = useStore.getState().hazards.find(h => h.id === id);
+    if (!record) return;
+    setBusy(id);
+    try {
+      await HazardAPI.updateHazard({ ...record, status: 'resolved', statusUpdatedAt: new Date().toISOString(), changeNote: 'Closed in old-incident review' });
+      useStore.getState().setHazards(await HazardAPI.getAllHazards());
+    } catch { /* the shared sync banner reports failures */ }
+    setBusy(null);
+  };
+  return (
+    <section aria-labelledby="review-heading" className="space-y-3">
+      <div>
+        <h3 id="review-heading" className="font-bold text-lg">Review old incidents</h3>
+        <p className="text-sm text-on-surface/70">{old.length} open incident{old.length === 1 ? ' is' : 's are'} more than {REVIEW_AFTER_DAYS} days old. Resolve the ones that are over, so the map shows only what is happening now.</p>
+      </div>
+      <ul className="space-y-1">{old.map(h => <li key={h.id} className="flex items-center justify-between gap-3 rounded-xl border border-outline-variant/60 p-2">
+        <span className="min-w-0"><strong>{h.title || hazardDefinition(h.type)?.label}</strong><span className="block text-sm text-on-surface/70">{INCIDENT_STATUS[h.status ?? 'active'].label} · {[h.barangay, h.municipality].filter(Boolean).join(', ')} · {formatDistanceToNowStrict(new Date(h.dateAdded), { addSuffix: true })}</span></span>
+        {authorized ? <button className="card-action px-3 shrink-0" disabled={busy === h.id} onClick={() => resolve(h.id)}>{busy === h.id ? 'Saving…' : 'Resolve'}</button> : null}
+      </li>)}</ul>
+      {!authorized && <p className="text-sm text-on-surface/70">Sign in to resolve them.</p>}
     </section>
   );
 }

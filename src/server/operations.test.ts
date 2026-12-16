@@ -66,7 +66,7 @@ describe('operator names and the operations log (C11)', () => {
     await signIn('Ana Reyes', 'Encoder');
     await client.post('/api/hazards').send({ ...hazard, editedBy: 'Ben Santos', editedAt: '2026-12-15T09:30:00Z' });
     const [event] = (await client.get('/api/events')).body;
-    expect(event).toMatchObject({ operator: 'Ben Santos', at: '2026-12-15T09:30:00.000Z'.replace('.000', ''), signedInAs: 'Ana Reyes', role: null });
+    expect(event).toMatchObject({ operator: 'Ben Santos', at: '2026-12-15T09:30:00Z', signedInAs: 'Ana Reyes', role: null });
   });
 
   it('logs evacuation center occupancy changes', async () => {
@@ -76,6 +76,24 @@ describe('operator names and the operations log (C11)', () => {
     await client.put(`/api/evacuation-centers/${center.id}`).send({ version: 1, status: 'open', personsNow: 40, personsCumulative: 40 });
     const [event] = (await client.get('/api/events')).body;
     expect(event.changes).toEqual([{ field: 'status', from: 'standby', to: 'open' }, { field: 'personsNow', from: 0, to: 40 }, { field: 'personsCumulative', from: 0, to: 40 }]);
+  });
+
+  it('starts new incidents as unconfirmed, logs status changes and stamps when the status changed', async () => {
+    await signIn();
+    const flood = { ...hazard, type: 'flood', severity: 'Severe' };
+    await client.post('/api/hazards').send(flood);
+    expect((await client.get('/api/hazards')).body[0]).toMatchObject({ status: 'reported' });
+    await client.put(`/api/hazards/${hazard.id}`).send({ version: 1, status: 'resolved', editedAt: '2026-12-16T01:00:00Z' });
+    const [row] = (await client.get('/api/hazards')).body;
+    expect(row).toMatchObject({ status: 'resolved', statusUpdatedAt: '2026-12-16T01:00:00Z' });
+    expect((await client.get('/api/events')).body[0].changes).toEqual([{ field: 'status', from: 'reported', to: 'resolved' }]);
+    expect((await client.put(`/api/hazards/${hazard.id}`).send({ version: 2, status: 'closed' })).status).toBe(400);
+  });
+
+  it('gives roads no incident lifecycle', async () => {
+    await signIn();
+    await client.post('/api/hazards').send(hazard);
+    expect((await client.get('/api/hazards')).body[0].status).toBe('active');
   });
 
   it('shows the log to signed-in staff only', async () => {

@@ -26,6 +26,17 @@ export const SEVERITY_STYLE: Record<string,{color:string;size:number;badge:strin
   Moderate:{color:'#b58100',size:32,badge:'',rank:2},
   Minor:{color:'#8e8e93',size:30,badge:'',rank:1},
 };
+// Incident lifecycle (C11): unconfirmed, confirmed, response under way, over. Open means not resolved.
+export const INCIDENT_STATUSES = ['reported', 'verified', 'active', 'resolved'] as const;
+export type IncidentStatus = typeof INCIDENT_STATUSES[number];
+export const INCIDENT_STATUS: Record<IncidentStatus, { label: string; hint: string }> = {
+  reported: { label: 'Reported', hint: 'Not yet confirmed' },
+  verified: { label: 'Verified', hint: 'Confirmed by staff' },
+  active: { label: 'Active', hint: 'Response under way' },
+  resolved: { label: 'Resolved', hint: 'Over; hidden from the map by default' },
+};
+export const isIncident = (h: { type: string }) => h.type !== 'resource' && h.type !== 'road';
+export const isOpen = (h: { type: string; status?: string }) => !isIncident(h) || (h.status ?? 'active') !== 'resolved';
 export const ROAD_STATUS: Record<string,string> = {Passable:'#15803d','Limited access':'#d97706','Not passable':'#dc2626'};
 export const hazardDefinition = (id: string) => [...HAZARD_TYPES, ...LEGACY_TYPES, ROAD_TYPE].find(t => t.id === id);
 export const FLOOD_COLORS: Record<string,string> = {'Very High':'#12003c',High:'#3e0683',Moderate:'#a61fec',Low:'#d5beee'};
@@ -57,8 +68,9 @@ export function filterMapRecords(hazards: Hazard[], types: string[], municipalit
     (!municipality || normalize(h.municipality || '') === normalize(municipality)) &&
     (!barangay || normalize(h.barangay || '') === normalize(barangay)));
 }
-export function filterIncidents(hazards: Hazard[], types: string[], municipality = '', barangay = '') {
-  return filterMapRecords(hazards, types.filter(type => type !== 'resource' && type !== 'road'), municipality, barangay);
+export function filterIncidents(hazards: Hazard[], types: string[], municipality = '', barangay = '', includeResolved = false) {
+  return filterMapRecords(hazards, types.filter(type => type !== 'resource' && type !== 'road'), municipality, barangay)
+    .filter(h => includeResolved || isOpen(h));
 }
 // Ray casting over GeoJSON rings; a point inside a hole is outside the shape.
 export function pointInShape([lng,lat]:[number,number], geometry:{type:string;coordinates:any}) {

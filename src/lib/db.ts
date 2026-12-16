@@ -12,6 +12,8 @@ export interface Hazard {
   susceptibility?: string;
   affectedPopulation?: number | null;
   affectedPopulationBasis?: 'reported' | 'population_estimate';
+  status?: 'reported' | 'verified' | 'active' | 'resolved';
+  statusUpdatedAt?: string;
   municipality?: string;
   barangay?: string;
   notes: string;

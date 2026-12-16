@@ -11,7 +11,7 @@ import { createPlanningRouter } from "./src/server/planning";
 import { all, createDatabase, execute, one, type Database } from "./src/server/database";
 import { diffRecord, editFields, eventStatement, eventsRouter, operatorName, operatorRole, type SessionRow } from "./src/server/operations";
 
-import { HAZARD_TYPES, LEGACY_TYPES, ROAD_STATUS, canonicalLocation, municipalities, EXPOSURE_LAYERS, FLOOD_COLORS } from './src/lib/reference';
+import { HAZARD_TYPES, INCIDENT_STATUSES, LEGACY_TYPES, ROAD_STATUS, canonicalLocation, municipalities, EXPOSURE_LAYERS, FLOOD_COLORS } from './src/lib/reference';
 import { PLANNING_SYMBOLS } from './src/lib/planning';
 
 export { createDatabase } from "./src/server/database";
@@ -46,9 +46,10 @@ const hazardSchema = z.object({
   geometry: geometrySchema,
   dateAdded: z.string().datetime(),
   version: z.number().int().nonnegative().optional(),
+  status: z.enum(INCIDENT_STATUSES).optional(),
   ...editFields,
 });
-const HAZARD_FIELDS = ['type', 'symbolKey', 'severity', 'title', 'municipality', 'barangay', 'notes', 'geometry', 'affectedPopulation', 'affectedPopulationBasis'] as const;
+const HAZARD_FIELDS = ['type', 'symbolKey', 'severity', 'status', 'title', 'municipality', 'barangay', 'notes', 'geometry', 'affectedPopulation', 'affectedPopulationBasis'] as const;
 const CENTER_FIELDS = ['name', 'type', 'capacity', 'municipality', 'barangay', 'coordinates', 'status', 'familiesNow', 'personsNow', 'familiesCumulative', 'personsCumulative'] as const;
 
 // Resource pins and road status reuse operational storage and offline sync without becoming incidents.
@@ -282,10 +283,12 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
     const location = canonicalLocation(parsed.data.municipality,parsed.data.barangay);
     if (!location) return res.status(400).json({error:'Select a valid municipality and barangay'});
     const {municipality,barangay} = location;
+    // A new incident is unconfirmed until someone verifies it (C11); roads and resources have no lifecycle.
+    const status = parsed.data.status ?? (type === 'road' || type === 'resource' ? 'active' : 'reported');
     await db.batch([
-      { sql: `INSERT INTO hazards (id, type, severity, title, municipality, barangay, notes, geometry, dateAdded, affectedPopulation, affectedPopulationBasis, symbolKey)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        args: [id, type, severity, title || '', municipality || '', barangay || '', notes, JSON.stringify(geometry), dateAdded, affectedPopulation ?? null, affectedPopulationBasis ?? 'reported', symbolKey ?? null] },
+      { sql: `INSERT INTO hazards (id, type, severity, title, municipality, barangay, notes, geometry, dateAdded, affectedPopulation, affectedPopulationBasis, symbolKey, status, statusUpdatedAt)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        args: [id, type, severity, title || '', municipality || '', barangay || '', notes, JSON.stringify(geometry), dateAdded, affectedPopulation ?? null, affectedPopulationBasis ?? 'reported', symbolKey ?? null, status, parsed.data.editedAt ?? new Date().toISOString()] },
       eventStatement(sessionOf(res), { recordType: 'hazards', recordId: id, recordTitle: title, action: 'created', editedBy: parsed.data.editedBy, editedAt: parsed.data.editedAt ?? dateAdded, note: parsed.data.changeNote }),
     ], 'write');
     res.status(201).json({ success: true, id, version: 1 });
@@ -298,7 +301,7 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
     const parsed = updateSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Invalid update data', details: parsed.error.flatten() });
 
-    let { type, symbolKey, severity, title, municipality, barangay, notes, geometry, dateAdded, version, affectedPopulation, affectedPopulationBasis } = parsed.data;
+    let { type, symbolKey, severity, title, municipality, barangay, notes, geometry, dateAdded, version, affectedPopulation, affectedPopulationBasis, status } = parsed.data;
     const current = await one<Record<string, unknown>>(db, 'SELECT * FROM hazards WHERE id = ?', id);
     if (!current) return res.status(404).json({error:'Hazard not found'});
     if (!validPinKind({ ...current, ...parsed.data, type: type ?? current.type, severity: severity ?? current.severity, geometry: geometry ?? JSON.parse(String(current.geometry)) })) return res.status(400).json({error:'Invalid incident or resource pin fields'});
@@ -319,6 +322,8 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
           type = COALESCE(?, type),
           symbolKey = CASE WHEN ? THEN ? ELSE symbolKey END,
           severity = COALESCE(?, severity),
+          statusUpdatedAt = CASE WHEN ? THEN ? ELSE statusUpdatedAt END,
+          status = COALESCE(?, status),
           title = COALESCE(?, title),
           municipality = COALESCE(?, municipality),
           barangay = COALESCE(?, barangay),
@@ -335,6 +340,9 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
       symbolKey !== undefined ? 1 : 0,
       symbolKey ?? null,
       severity,
+      status !== undefined && status !== current.status ? 1 : 0,
+      parsed.data.editedAt ?? new Date().toISOString(),
+      status,
       title,
       municipality,
       barangay,

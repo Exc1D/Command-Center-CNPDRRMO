@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import type { Hazard } from '../lib/db';
-import { HAZARD_TYPES, ROAD_STATUS, hazardDefinition, canonicalLocation } from '../lib/reference';
+import { HAZARD_TYPES, INCIDENT_STATUS, INCIDENT_STATUSES, ROAD_STATUS, hazardDefinition, canonicalLocation, type IncidentStatus } from '../lib/reference';
+import { findPossibleDuplicate } from '../lib/utils';
+import { formatDistanceToNowStrict } from 'date-fns';
 import { LocationFields } from './ReferenceControls';
 import { SymbolOptions } from './SymbolOptions';
 import { PLANNING_SYMBOLS } from '../lib/planning';
@@ -28,6 +30,11 @@ export function IncidentForm({record,geometry,onClose}:{record?:Hazard;geometry:
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [suggestion,setSuggestion]=useState('');
+  // New incidents start unconfirmed; staff entering a confirmed report can say so (C11).
+  const [status,setStatus]=useState<IncidentStatus>(record?.status ?? 'reported');
+  const [duplicate,setDuplicate]=useState<null | { record: Hazard; km: number }>(null);
+  const [duplicateChecked,setDuplicateChecked]=useState(false);
+  useEffect(()=>{setDuplicateChecked(false);setDuplicate(null);},[type,kind]);
   const setHazards=useStore(s=>s.setHazards);
   // New pins fill the location from the map boundaries so the reporter only confirms or corrects it.
   useEffect(()=>{
@@ -49,10 +56,15 @@ export function IncidentForm({record,geometry,onClose}:{record?:Hazard;geometry:
     const affectedPopulation=isResource || isRoad || affected===''?null:Number(affected);
     if(isResource && !symbolKey) {setError('Choose a resource symbol.');return;}
     if(affectedPopulation!==null && (!Number.isSafeInteger(affectedPopulation) || affectedPopulation<0 || affectedPopulation>100_000_000)) {setError('Affected population must be a whole number from 0 to 100,000,000.');return;}
+    if(!record && kind==='incident' && !duplicateChecked) {
+      const match=findPossibleDuplicate({type,geometry},useStore.getState().hazards);
+      setDuplicateChecked(true);
+      if(match) {setDuplicate(match);return;}
+    }
     setBusy(true);setError('');
     const place=barangay?` – ${barangay}`:'';
     const defaultTitle=isResource?PLANNING_SYMBOLS.find(symbol=>symbol.key===symbolKey)?.label:isRoad?`Road or bridge${place}`:`${hazardDefinition(type)?.label || 'Incident'}${place}`;
-    const hazard:Hazard={...record,id:record?.id ?? crypto.randomUUID(),type:isResource || isRoad?kind:type,symbolKey:isResource?symbolKey || null:null,severity:isResource?'Not applicable':isRoad?roadStatus:severity,title:title.trim() || defaultTitle,municipality,barangay,notes,affectedPopulation,affectedPopulationBasis:isResource || isRoad?'reported':basis,geometry,dateAdded:record?.dateAdded ?? new Date().toISOString()};
+    const hazard:Hazard={...record,id:record?.id ?? crypto.randomUUID(),type:isResource || isRoad?kind:type,symbolKey:isResource?symbolKey || null:null,severity:isResource?'Not applicable':isRoad?roadStatus:severity,title:title.trim() || defaultTitle,municipality,barangay,notes,affectedPopulation,affectedPopulationBasis:isResource || isRoad?'reported':basis,geometry,dateAdded:record?.dateAdded ?? new Date().toISOString(),...(kind==='incident'?{status,statusUpdatedAt:status!==record?.status?new Date().toISOString():record?.statusUpdatedAt}:{})};
     try {
       if(record) await HazardAPI.updateHazard(hazard); else await HazardAPI.addHazard(hazard);
       setHazards(await HazardAPI.getAllHazards());
@@ -111,7 +123,20 @@ export function IncidentForm({record,geometry,onClose}:{record?:Hazard;geometry:
         </div>}
         <p className="text-xs font-semibold">Population basis: {basis==='population_estimate'?'Provisional population estimate':'Field report / manual entry'}</p>
       </section>}</div></details>}
+      {kind==='incident' && <fieldset><legend className="text-sm font-semibold mb-1">Status</legend>
+        <div role="radiogroup" aria-label="Incident status" className="segmented-row">
+          {(record?INCIDENT_STATUSES:INCIDENT_STATUSES.filter(item=>item!=='resolved')).map(item=><button type="button" key={item} role="radio" aria-checked={status===item} onClick={()=>setStatus(item)} className="segmented-option" title={INCIDENT_STATUS[item].hint}>{INCIDENT_STATUS[item].label}</button>)}
+        </div>
+        <p className="text-xs text-on-surface/70 mt-1">{INCIDENT_STATUS[status].hint}.</p>
+      </fieldset>}
       <label className="block text-sm font-semibold">Field Notes<textarea className="reference-select mt-1" rows={3} maxLength={4000} value={notes} onChange={e=>setNotes(e.target.value)}/></label>
+      {duplicate && <div role="alert" className="duplicate-warning space-y-2">
+        <p><strong>This may already be reported.</strong> “{duplicate.record.title || hazardDefinition(duplicate.record.type)?.label}” is an open {hazardDefinition(duplicate.record.type)?.label.toLowerCase()} report {Math.round(duplicate.km*1000)} m away, added {formatDistanceToNowStrict(new Date(duplicate.record.dateAdded),{addSuffix:true})}.</p>
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" className="card-action" onClick={()=>{useStore.getState().setSelectedHazard(duplicate.record);onClose();}}>Open that report</button>
+          <button type="submit" className="card-action">Save as a new report</button>
+        </div>
+      </div>}
       {error && <p role="alert" className="text-primary">{error}</p>}
       <button disabled={busy} className="btn-primary w-full min-h-12 disabled:opacity-50">{busy?'Saving…':record?'Save Changes':isResource?'Save Resource Pin':isRoad?'Save Road Status':'Save Incident'}</button>
     </form>

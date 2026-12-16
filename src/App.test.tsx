@@ -235,7 +235,7 @@ describe('App', () => {
     it('colors only abnormal summary tiles and names the critical count', async () => {
       mockGetAllHazards.mockResolvedValue([flood('Critical'), flood('Minor')]);
       render(<App />);
-      const tile = await screen.findByRole('button', { name: /Incidents logged/ });
+      const tile = await screen.findByRole('button', { name: /Open incidents/ });
       await waitFor(() => expect(tile).toHaveAttribute('data-tone', 'alert'));
       expect(tile).toHaveTextContent(/(^|\D)1 critical/);
       expect(screen.getByRole('button', { name: /Evacuees inside now/ })).toHaveAttribute('data-tone', 'normal');
@@ -245,18 +245,18 @@ describe('App', () => {
       mockGetAllHazards.mockResolvedValue([flood('Minor')]);
       render(<App />);
       expect(screen.getByText('Loading reports…')).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /Incidents logged/ })).not.toBeInTheDocument();
-      await screen.findByRole('button', { name: /^Incidents logged: 1,/ });
+      expect(screen.queryByRole('button', { name: /Open incidents/ })).not.toBeInTheDocument();
+      await screen.findByRole('button', { name: /^Open incidents: 1,/ });
       expect(screen.queryByText('Loading reports…')).not.toBeInTheDocument();
     });
 
     it('keeps normal summary tiles to one line', async () => {
       mockGetAllHazards.mockResolvedValue([flood('Minor')]);
       render(<App />);
-      const tile = await screen.findByRole('button', { name: /^Incidents logged: 1,/ });
+      const tile = await screen.findByRole('button', { name: /^Open incidents: 1,/ });
       expect(tile).toHaveAttribute('data-tone', 'normal');
       expect(tile.querySelector('.summary-detail')).toBeNull();
-      expect(tile).toHaveTextContent(/^1incident$/);
+      expect(tile).toHaveTextContent(/^1open incident$/);
     });
 
     it('says when the map is filtered and resets it in one tap', async () => {

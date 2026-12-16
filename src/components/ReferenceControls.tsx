@@ -91,7 +91,9 @@ export function ReferenceControls() {
         </select>
         {s.incidentsVisible && <div className="severity-key" aria-label="Incident marker key">
           {SEVERITY_KEY.map(([label,style])=><span key={label}><i aria-hidden="true" style={{borderColor:style.color}}/>{style.badge && <b aria-hidden="true" style={{color:style.color}}>{style.badge}</b>}{label}</span>)}
+          <span><i aria-hidden="true" style={{borderColor:'#8e8e93',borderStyle:'dashed'}}/>Not yet confirmed</span>
         </div>}
+        <label className="reference-check"><input type="checkbox" disabled={!s.incidentsVisible} checked={s.showResolved} onChange={()=>s.setShowResolved(!s.showResolved)}/>Show resolved incidents</label>
         {hasLegacy && <label className="reference-check"><input type="checkbox" disabled={!s.incidentsVisible} checked={legacyOn} onChange={()=>LEGACY_TYPES.forEach(t=>s.toggleFilter(t.id))}/>Include legacy records</label>}
       </div>
     </section>

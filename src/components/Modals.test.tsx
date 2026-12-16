@@ -55,7 +55,8 @@ const mockDetectLocation = vi.fn().mockResolvedValue({
   barangay: 'Bagasbas',
 });
 
-vi.mock('../lib/utils', () => ({
+vi.mock('../lib/utils', async importOriginal => ({
+  ...await importOriginal<typeof import('../lib/utils')>(),
   detectLocationFromGeometry: (...args: any[]) => mockDetectLocation(...args),
 }));
 

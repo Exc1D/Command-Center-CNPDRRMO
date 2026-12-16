@@ -9,7 +9,7 @@ import { usePlanningStore } from '../lib/planningStore';
 import { MapScaleControl, PlanningMapLayer, PublishedPlanningLayers } from './PlanningMapLayer';
 import { ReferenceMapLayers, incidentIcon, SEVERITY_STYLE } from './ReferenceMapLayers';
 import { LocationPicker, LocationCard } from './LocationPicker';
-import { hazardDefinition, filterMapRecords, ROAD_STATUS } from '../lib/reference';
+import { hazardDefinition, filterMapRecords, INCIDENT_STATUS, ROAD_STATUS } from '../lib/reference';
 import { centerOccupancyTone, getCentroid } from '../lib/utils';
 
 // Fix Leaflet icon issue
@@ -367,11 +367,11 @@ export default function DangerMap() {
                   const isIncident=hazard.type!=='road' && hazard.type!=='resource';
                   const label=hazard.title || hazardDefinition(hazard.type)?.label || 'Resource pin';
                   return L.marker(latlng,{
-                    title:isIncident?`${label} · ${hazard.severity}`:label,
+                    title:isIncident?`${label} · ${hazard.severity} · ${INCIDENT_STATUS[hazard.status ?? 'active']?.label ?? ''}`:label,
                     alt:hazard.title || (hazard.type==='resource'?'Resource pin':'Incident'),
-                    icon:incidentIcon(hazard.type,hazard.symbolKey,hazard.type==='road'?ROAD_STATUS[hazard.severity]:undefined,isIncident?hazard.severity:undefined),
-                    // Worse incidents draw on top so a cluster never hides the critical one.
-                    zIndexOffset:isIncident?(SEVERITY_STYLE[hazard.severity]?.rank ?? 0)*1000:0,
+                    icon:incidentIcon(hazard.type,hazard.symbolKey,hazard.type==='road'?ROAD_STATUS[hazard.severity]:undefined,isIncident?hazard.severity:undefined,isIncident?hazard.status:undefined),
+                    // Worse incidents draw on top so a cluster never hides the critical one; resolved ones sit underneath.
+                    zIndexOffset:isIncident?(hazard.status==='resolved'?-1000:(SEVERITY_STYLE[hazard.severity]?.rank ?? 0)*1000):0,
                     pmIgnore:true,
                   });
                 }}

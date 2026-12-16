@@ -93,6 +93,8 @@ export async function createDatabase(url?: string): Promise<Database> {
     ['evacuation_centers', 'occupancyUpdatedAt', 'TEXT'],
     ['operations_sessions', 'operator_name', 'TEXT'], ['operations_sessions', 'role', 'TEXT'],
     ['operations_sessions', 'started_at', 'INTEGER'],
+    // Incident lifecycle (C11). Decision D3: records that predate it become Active, never Resolved by default.
+    ['hazards', 'status', "TEXT NOT NULL DEFAULT 'active'"], ['hazards', 'statusUpdatedAt', 'TEXT'],
   ];
   for (const [table, column, type] of migrations) {
     const columns = (await db.execute(`PRAGMA table_info(${table})`)).rows as Row[];

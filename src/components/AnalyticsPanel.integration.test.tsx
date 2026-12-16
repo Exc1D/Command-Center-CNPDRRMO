@@ -19,7 +19,7 @@ it('shows headline figures and keeps unknown affected counts apart from zero',()
   useStore.getState().setHazards([{...h1,affectedPopulation:0},{...h3,affectedPopulation:12},{...h2,affectedPopulation:null}]);
   useStore.getState().setEvacuationCenters([ec1,ec2,{...ec2,id:'gone',syncStatus:'pending_delete'}]);
   render(<AnalyticsPanel/>);
-  expect(tile('Active incidents')).toHaveTextContent('31 severe');
+  expect(tile('Open incidents')).toHaveTextContent('31 severe');
   expect(tile('Barangays affected')).toHaveTextContent('3');
   expect(tile('People reported affected')).toHaveTextContent('121 incident without a count');
   expect(tile('Evacuation spaces')).toHaveTextContent('2302 centers');
