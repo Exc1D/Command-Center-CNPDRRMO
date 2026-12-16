@@ -235,7 +235,7 @@ describe('App', () => {
       render(<App />);
       const tile = await screen.findByRole('button', { name: /Incidents logged/ });
       await waitFor(() => expect(tile).toHaveAttribute('data-tone', 'alert'));
-      expect(tile).toHaveTextContent('1 critical');
+      expect(tile).toHaveTextContent(/(^|\D)1 critical/);
       expect(screen.getByRole('button', { name: /Evacuees inside now/ })).toHaveAttribute('data-tone', 'normal');
     });
 
@@ -244,17 +244,17 @@ describe('App', () => {
       render(<App />);
       expect(screen.getByText('Loading reports…')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /Incidents logged/ })).not.toBeInTheDocument();
-      await screen.findByRole('button', { name: /Incidents logged: 1/ });
+      await screen.findByRole('button', { name: /^Incidents logged: 1,/ });
       expect(screen.queryByText('Loading reports…')).not.toBeInTheDocument();
     });
 
     it('keeps normal summary tiles to one line', async () => {
       mockGetAllHazards.mockResolvedValue([flood('Minor')]);
       render(<App />);
-      const tile = await screen.findByRole('button', { name: /Incidents logged: 1/ });
+      const tile = await screen.findByRole('button', { name: /^Incidents logged: 1,/ });
       expect(tile).toHaveAttribute('data-tone', 'normal');
       expect(tile.querySelector('.summary-detail')).toBeNull();
-      expect(tile).toHaveTextContent('1incident');
+      expect(tile).toHaveTextContent(/^1incident$/);
     });
 
     it('says when the map is filtered and resets it in one tap', async () => {
@@ -269,8 +269,9 @@ describe('App', () => {
     });
 
     it('stays silent while online and speaks up when offline', async () => {
-      render(<App />);
-      expect(screen.queryByText(/Offline · showing saved data/)).not.toBeInTheDocument();
+      const view = render(<App />);
+      // Exception-only: nothing at all while online and in sync.
+      expect(view.container.querySelector('.system-status')).toBeNull();
       const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
       act(() => window.dispatchEvent(new Event('offline')));
       expect(screen.getByText('Offline · showing saved data')).toBeInTheDocument();

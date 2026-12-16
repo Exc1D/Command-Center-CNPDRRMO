@@ -76,7 +76,7 @@ it('keeps resource pins visible without hazard filters and opens their saved det
 it('encodes incident severity in ring, size and badge shape, not color alone', () => {
   const critical = incidentIcon('flood', null, undefined, 'Critical').options;
   const minor = incidentIcon('flood', null, undefined, 'Minor').options;
-  expect(critical.className).toContain('incident-icon--critical');
+  expect(critical.className?.split(/\s+/)).toContain('incident-icon--critical');
   expect(critical.html).toContain('◆');
   expect((critical.iconSize as [number, number])[0]).toBeGreaterThan((minor.iconSize as [number, number])[0]);
   expect(minor.html).not.toContain('incident-badge');

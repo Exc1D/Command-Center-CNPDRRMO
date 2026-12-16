@@ -262,16 +262,19 @@ function SystemStatus() {
   const online = useOnline();
   const now = useNow(15_000);
   const lastFetch = useStore(state => state.lastServerFetchAt);
+  const authorized = useStore(state => state.isMapAuthorized);
   const pending = useStore(state => state.hazards.filter(h => isPending(h.syncStatus)).length + state.evacuationCenters.filter(c => isPending(c.syncStatus)).length);
   const changes = `${pending} ${pending === 1 ? 'change' : 'changes'}`;
   let content: [typeof WifiOff, string, string] | null = null;
+  let kind = '';
   // The detail says how old the picture is (C10) and what happens to unsent work (C4).
   const since = lastFetch ? `Last update ${format(lastFetch, 'HH:mm')}` : 'Reports on screen may be out of date';
-  if (!online) content = [WifiOff, 'Offline · showing saved data', pending ? `${since} · ${changes} will send when the connection returns` : since];
-  else if (pending) content = [CloudUpload, `${changes} waiting to sync`, 'Saved on this device; sending to the server'];
+  if (!online) { kind = 'offline'; content = [WifiOff, 'Offline · showing saved data', pending ? `${since} · ${changes} will send when the connection returns` : since]; }
+  // Sync runs only while editing is unlocked, so say so instead of implying it is under way.
+  else if (pending) content = authorized ? [CloudUpload, `${changes} waiting to sync`, 'Saved on this device; sending to the server'] : [CloudUpload, `${changes} not sent yet`, 'Saved on this device; unlock editing to send them'];
   else if (lastFetch && now - lastFetch > STALE_AFTER_MS) content = [Clock3, `Not updated since ${format(lastFetch, 'HH:mm')}`, 'The server has not answered recently; the map may be out of date'];
   return <div role="status" aria-live="polite" className="contents">
-    {content && (() => { const [Icon, text, hint] = content; return <span className="system-status" title={hint}><Icon size={16} aria-hidden="true" /><span className="system-status-text"><span>{text}</span><small>{hint}</small></span></span>; })()}
+    {content && (() => { const [Icon, text, hint] = content; return <span className="system-status" data-kind={kind || undefined} title={hint}><Icon size={16} aria-hidden="true" /><span className="system-status-text"><span>{text}</span><small>{hint}</small></span></span>; })()}
   </div>;
 }
 
@@ -297,6 +300,9 @@ function MonitorSummary({ loaded }: { loaded: boolean }) {
   const hazards = useStore(state => state.hazards);
   const centers = useStore(state => state.evacuationCenters);
   const [hidden, setHidden] = useState(() => readFlag(SUMMARY_HIDDEN_KEY));
+  const lastFetch = useStore(state => state.lastServerFetchAt);
+  const [mountedAt] = useState(() => Date.now());
+  const now = useNow(5_000);
   const [roadIndex, setRoadIndex] = useState(0);
   const summary = monitorSummary(hazards, centers);
   const toggle = () => setHidden(value => { writeFlag(SUMMARY_HIDDEN_KEY, !value); return !value; });
@@ -323,14 +329,19 @@ function MonitorSummary({ loaded }: { loaded: boolean }) {
     { label: 'Evacuees inside now', short: summary.personsNow === 1 ? 'evacuee' : 'evacuees', value: summary.personsNow.toLocaleString(), detail: `${plural(summary.personsNow, 'person')}, ${summary.familiesNow.toLocaleString()} ${summary.familiesNow === 1 ? 'family' : 'families'}`, hint: 'Show evacuation centers on the map', tone: 'normal', Icon: UsersRound, onClick: showCenters },
   ];
 
-  if (!loaded && !hazards.length && !centers.length) return (
-    <div className="map-overlay-stack">
-      <div role="status" className="summary-strip summary-loading">
-        <span className="loading-dot" aria-hidden="true" />Loading reports…
+  // No reports and no answer from the server yet: the counts are unknown, so never show zeros (C4).
+  if (!lastFetch && !hazards.length && !centers.length) {
+    const failed = loaded, slow = now - mountedAt > 20_000;
+    return (
+      <div className="map-overlay-stack">
+        <div role="status" className="summary-strip summary-loading" data-tone={failed || slow ? 'warn' : undefined}>
+          {failed ? <><WifiOff size={16} aria-hidden="true" />Can’t reach the server · retrying every 15 s</>
+            : <><span className="loading-dot" aria-hidden="true" />{slow ? 'Still waiting for the server…' : 'Loading reports…'}</>}
+        </div>
+        <FilterBar />
       </div>
-      <FilterBar />
-    </div>
-  );
+    );
+  }
   if (hidden) return (
     <div className="map-overlay-stack">
       <button onClick={toggle} aria-expanded={false} className="summary-chip flex items-center gap-1.5 self-start">

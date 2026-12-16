@@ -18,6 +18,13 @@ export function DropTagModal() {
 
 export function PopUpCard() {
   const { selectedHazard, setSelectedHazard, setHazards, openPinModal, openEditModal, isMapAuthorized } = useStore();
+  // Re-render every 30 s so "12 minutes ago" stays true while the card is open (C10).
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!selectedHazard) return;
+    const timer = window.setInterval(() => setTick(tick => tick + 1), 30_000);
+    return () => window.clearInterval(timer);
+  }, [selectedHazard]);
 
   if (!selectedHazard) return null;
 
