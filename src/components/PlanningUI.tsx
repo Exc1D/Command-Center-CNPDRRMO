@@ -283,6 +283,7 @@ export function PlanningSidebar() {
     { label: 'Mapped items', tab: 'map' as const, complete: scenario.objects.length > 0 },
     { label: 'Classification', tab: 'brief' as const, complete: Boolean(scenario.classification) },
   ];
+  const readyCount = readiness.filter(item => item.complete).length;
   const SelectedSymbolIcon = getPlanningSymbolIcon(planning.symbolKey);
   const canPublish = !planning.temporary && canEdit && navigator.onLine && !planning.dirty && validation.errors.length === 0;
   const publishBlockers = [
@@ -292,6 +293,9 @@ export function PlanningSidebar() {
     ...(planning.dirty ? ['Save the latest changes before publishing'] : []),
     ...validation.errors,
   ];
+  // The checklist already lists these, so the blocker box shows only what it does not.
+  const CHECKLIST_ERRORS = new Set(['Give the plan a specific name', 'State the operational objective', 'Set the operational period', 'Choose an information classification', 'Add at least one planning object']);
+  const otherBlockers = publishBlockers.filter(blocker => !CHECKLIST_ERRORS.has(blocker));
 
   const publish = async () => {
     if (!canPublish || publishing) return;
@@ -392,9 +396,9 @@ export function PlanningSidebar() {
 
         {sidebarTab === 'review' && <div className="space-y-6">
           <section>
-            <h3 className="text-base font-bold mb-4">Ready to publish</h3>
+            <div className="flex items-baseline justify-between gap-3 mb-4"><h3 className="text-base font-bold">Ready to publish</h3><span className="text-xs font-semibold text-on-surface/70">{readyCount} of {readiness.length} done</span></div>
             <div className="divide-y divide-outline-variant/35 border-y border-outline-variant/35">{readiness.map(item => <button key={item.label} onClick={() => setSidebarTab(item.tab)} className="w-full min-h-12 flex items-center gap-3 py-2 text-sm text-left hover:bg-surface-container">{item.complete ? <CheckCircle2 size={20} aria-hidden className="text-success" /> : <Circle size={20} aria-hidden className="text-on-surface/40" />}<span className="flex-1">{item.label}<span className="sr-only">{item.complete ? ', complete' : ', missing'}</span></span><ChevronRight size={16} aria-hidden /></button>)}</div>
-            {publishBlockers.length > 0 && <div className="mt-4 p-3 rounded-xl bg-planning-container text-on-planning-container"><p className="text-xs font-bold mb-1">Complete before publishing</p><ul className="text-xs leading-relaxed list-disc pl-4">{publishBlockers.map(error => <li key={error}>{error}</li>)}</ul></div>}
+            {otherBlockers.length > 0 && <div className="mt-4 p-3 rounded-xl bg-planning-container text-on-planning-container"><p className="text-xs font-bold mb-1">Also needed before publishing</p><ul className="text-xs leading-relaxed list-disc pl-4">{otherBlockers.map(error => <li key={error}>{error}</li>)}</ul></div>}
             {unlabeledObjects > 0 && <p className="mt-3 text-xs leading-relaxed text-on-surface/60">{unlabeledObjects} mapped {unlabeledObjects === 1 ? 'item needs' : 'items need'} an assignment label before handoff.</p>}
           </section>
 

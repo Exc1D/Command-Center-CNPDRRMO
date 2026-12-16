@@ -703,3 +703,20 @@ textarea:disabled {
 @media (max-width: 767px) { .header-clock { display: none; } }
 @media (max-width: 680px) { .summary-card { flex-shrink: 0; } }
 .severity-key { display: grid; grid-template-columns: 1fr 1fr; }
+
+/* Evacuation center card: occupancy meter and one-tap status choice. */
+.occupancy-meter { height: 8px; border-radius: 999px; background: rgb(118 118 128 / 0.16); overflow: hidden; }
+.occupancy-meter > span { display: block; height: 100%; border-radius: inherit; transition: width 400ms ease-out; }
+.center-status-options { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 3px; border-radius: 12px; background: rgb(118 118 128 / 0.12); }
+.center-status-options label { position: relative; display: grid; place-items: center; min-height: 40px; border-radius: 9px; font-size: 13px; font-weight: 600; color: #48484a; cursor: pointer; }
+.center-status-options input { position: absolute; opacity: 0; pointer-events: none; }
+.center-status-options label:has(input:checked) { background: #fff; color: var(--color-on-surface); box-shadow: 0 1px 4px rgb(0 0 0 / 0.12); }
+.center-status-options label:has(input:focus-visible) { outline: 2px solid var(--color-tertiary); outline-offset: 1px; }
+
+/* Report form severity: four visible choices carrying the map key's shape and color. */
+.severity-options { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.severity-options label { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; border-radius: 12px; border: 2px solid var(--color-outline-variant); background: #fff; font-size: 13px; font-weight: 600; color: #48484a; cursor: pointer; }
+.severity-options input { position: absolute; opacity: 0; pointer-events: none; }
+.severity-shape { font-size: 14px; line-height: 1; color: var(--sev); }
+.severity-options label:has(input:checked) { border-color: var(--sev); background: color-mix(in srgb, var(--sev) 8%, white); color: var(--color-on-surface); }
+.severity-options label:has(input:focus-visible) { outline: 2px solid var(--color-tertiary); outline-offset: 2px; }

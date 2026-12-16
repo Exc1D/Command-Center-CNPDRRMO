@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import type { Hazard } from '../lib/db';
-import { HAZARD_TYPES, ROAD_STATUS, hazardDefinition, canonicalLocation } from '../lib/reference';
+import { HAZARD_TYPES, ROAD_STATUS, SEVERITY_STYLE, hazardDefinition, canonicalLocation } from '../lib/reference';
 import { LocationFields } from './ReferenceControls';
 import { SymbolOptions } from './SymbolOptions';
 import { PLANNING_SYMBOLS } from '../lib/planning';
@@ -66,21 +66,28 @@ export function IncidentForm({record,geometry,onClose}:{record?:Hazard;geometry:
         <SymbolOptions />
       </select><span className="block text-xs font-normal mt-1">Uses the same symbols as Planning.</span></label>;
   return <div className="backdrop-in fixed inset-0 z-[1000] flex items-center justify-center bg-on-surface/20 backdrop-blur-sm p-4">
-    <form onSubmit={save} role="dialog" aria-modal="true" aria-labelledby="incident-heading" className="sheet-in w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl p-6 bg-surface-container-lowest shadow-ambient text-on-surface space-y-4">
-      <div className="flex justify-between gap-3"><h2 id="incident-heading" className="text-xl font-bold">{isRoad?(record?'Edit Road or Bridge Status':'Road or Bridge Status'):isResource?(record?'Edit Resource Pin':'Resource Pin Details'):(record?'Edit Incident Details':'Incident Details')}</h2><button type="button" aria-label="Close incident details" className="min-w-11 min-h-11 grid place-items-center" onClick={onClose} disabled={busy}><X/></button></div>
+    <form onSubmit={save} role="dialog" aria-modal="true" aria-labelledby="incident-heading" className="sheet-in w-full max-w-lg max-h-[90dvh] flex flex-col rounded-2xl bg-surface-container-lowest shadow-panel text-on-surface overflow-hidden">
+      <div className="flex justify-between items-center gap-3 px-6 pt-5 pb-3"><h2 id="incident-heading" className="text-xl font-bold">{isRoad?(record?'Edit road or bridge status':'Road or bridge status'):isResource?(record?'Edit resource pin':'Resource pin details'):(record?'Edit incident details':'Incident details')}</h2><button type="button" aria-label="Close incident details" className="location-card-close w-10! h-10!" onClick={onClose} disabled={busy}><X size={20}/></button></div>
+      <div className="flex-1 overflow-y-auto px-6 pb-4 space-y-4">
       {!record && <label className="block text-sm font-semibold">Pin type<select className="reference-select mt-1" value={kind} onChange={e=>setKind(e.target.value)}><option value="incident">Incident</option>{geometry?.type==='Point' && <option value="resource">Resource</option>}<option value="road">Road or bridge status</option></select></label>}
-      <label className="block text-sm font-semibold">{isResource?'Resource title':isRoad?'Road or bridge name':'Incident Title'} <span className="font-normal text-on-surface/60">(optional)</span><input autoFocus className="reference-select mt-1" value={title} maxLength={120} onChange={e=>setTitle(e.target.value)} placeholder={isResource?'e.g. Ambulance Team Alpha':isRoad?'e.g. Bagasbas Bridge':'e.g. Flooding at Bagasbas'}/></label>
+      <label className="block text-sm font-semibold">{isResource?'Resource title':isRoad?'Road or bridge name':'Incident title'} <span className="font-normal text-on-surface/60">(optional)</span><input autoFocus className="reference-select mt-1" value={title} maxLength={120} onChange={e=>setTitle(e.target.value)} placeholder={isResource?'e.g. Ambulance Team Alpha':isRoad?'e.g. Bagasbas Bridge':'e.g. Flooding at Bagasbas'}/></label>
       <LocationFields required municipality={municipality} barangay={barangay} onChange={(m,b)=>{setMunicipality(m);setBarangay(b);setSuggestion('');}}/>
-      {suggestion && <p role="status" className="text-xs">{suggestion}</p>}
+      {suggestion && <p role="status" className="text-xs text-on-surface/75 -mt-2">{suggestion}</p>}
       {isRoad && <label className="block text-sm font-semibold">Road status<select className="reference-select mt-1" value={roadStatus} onChange={e=>setRoadStatus(e.target.value)}>{Object.keys(ROAD_STATUS).map(s=><option key={s}>{s}</option>)}</select></label>}
-      {kind==='incident' && <label className="block text-sm font-semibold">Hazard Type<select className="reference-select mt-1" value={type} onChange={e=>setType(e.target.value)}>
+      {kind==='incident' && <label className="block text-sm font-semibold">Hazard type<select className="reference-select mt-1" value={type} onChange={e=>setType(e.target.value)}>
         {!HAZARD_TYPES.some(t=>t.id===type) && <option value={type}>{hazardDefinition(type)?.label || type}</option>}
         {HAZARD_TYPES.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}
       </select></label>}
       {isResource && symbolField}
-      {kind==='incident' && <><label className="block text-sm font-semibold">Severity Level<select className="reference-select mt-1" value={severity} onChange={e=>setSeverity(e.target.value)}>{['Minor','Moderate','Severe','Critical'].map(s=><option key={s}>{s}</option>)}</select></label>
-      <label className="block text-sm font-semibold">Affected Population<input type="number" min={0} max={100000000} step={1} className="reference-select mt-1" value={affected} onChange={e=>{setAffected(e.target.value);setBasis('reported');}} placeholder="Unknown"/></label>
-      <p className="text-xs text-on-surface/60">Leave blank if unknown. Enter 0 only when zero affected people is confirmed.</p>
+      {kind==='incident' && <><fieldset role="radiogroup" aria-label="Severity"><legend className="text-sm font-semibold mb-1">Severity</legend>
+        {/* Same shapes and colors as the map key, so the choice reads the way it will look on the map. */}
+        <div className="severity-options">{['Minor','Moderate','Severe','Critical'].map(level=>{const style=SEVERITY_STYLE[level];return <label key={level} style={{['--sev' as string]:style.color}}>
+          <input type="radio" name="severity" value={level} checked={severity===level} onChange={()=>setSeverity(level)}/>
+          <span aria-hidden="true" className="severity-shape">{style.badge || '○'}</span>{level}
+        </label>;})}</div>
+      </fieldset>
+      <label className="block text-sm font-semibold">Affected population<input type="number" min={0} max={100000000} step={1} className="reference-select mt-1" value={affected} onChange={e=>{setAffected(e.target.value);setBasis('reported');}} placeholder="Unknown"/></label>
+      <p className="text-xs text-on-surface/75 -mt-2">Leave blank if unknown. Enter 0 only when zero affected people is confirmed.</p>
       </>}
       {kind==='incident' && <details className="rounded-xl border border-outline-variant p-3"><summary className="text-sm font-semibold cursor-pointer min-h-8">More options</summary><div className="space-y-4 mt-3">
       {kind==='incident' && <section className="space-y-2">
@@ -111,9 +118,13 @@ export function IncidentForm({record,geometry,onClose}:{record?:Hazard;geometry:
         </div>}
         <p className="text-xs font-semibold">Population basis: {basis==='population_estimate'?'Provisional population estimate':'Field report / manual entry'}</p>
       </section>}</div></details>}
-      <label className="block text-sm font-semibold">Field Notes<textarea className="reference-select mt-1" rows={3} maxLength={4000} value={notes} onChange={e=>setNotes(e.target.value)}/></label>
-      {error && <p role="alert" className="text-primary">{error}</p>}
-      <button disabled={busy} className="btn-primary w-full min-h-12 disabled:opacity-50">{busy?'Saving…':record?'Save Changes':isResource?'Save Resource Pin':isRoad?'Save Road Status':'Save Incident'}</button>
+      <label className="block text-sm font-semibold">Field notes<textarea className="reference-select mt-1" rows={3} maxLength={4000} value={notes} onChange={e=>setNotes(e.target.value)}/></label>
+      </div>
+      {/* Pinned footer: the save action and any error stay in view however long the form gets. */}
+      <div className="px-6 py-4 border-t border-outline-variant space-y-2 bg-surface-container-lowest">
+        {error && <p role="alert" className="text-sm font-semibold text-on-error-container">{error}</p>}
+        <button disabled={busy} className="btn-primary w-full min-h-12 rounded-xl font-semibold disabled:opacity-50">{busy?'Saving…':record?'Save changes':isResource?'Save resource pin':isRoad?'Save road status':'Save incident'}</button>
+      </div>
     </form>
   </div>;
 }

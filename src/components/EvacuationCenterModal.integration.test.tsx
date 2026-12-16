@@ -100,7 +100,7 @@ describe('EvacuationCenterModal - Integration', () => {
     const capacityInput = await screen.findByPlaceholderText('e.g. 150');
     await userEvent.type(capacityInput, '150');
 
-    const saveButton = await screen.findByRole('button', { name: 'Save Center' });
+    const saveButton = await screen.findByRole('button', { name: 'Save center' });
     await userEvent.click(saveButton);
 
     await waitFor(() => {
@@ -134,7 +134,7 @@ describe('EvacuationCenterModal - Integration', () => {
     const capacityInput = await screen.findByPlaceholderText('e.g. 150');
     await userEvent.type(capacityInput, '100');
 
-    const saveButton = await screen.findByRole('button', { name: 'Save Center' });
+    const saveButton = await screen.findByRole('button', { name: 'Save center' });
     await userEvent.click(saveButton);
 
     await waitFor(() => {

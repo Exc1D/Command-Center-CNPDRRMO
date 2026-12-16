@@ -16,7 +16,7 @@ it('gives incidents the hazard icon automatically, with no symbol to pick', asyn
   const user=userEvent.setup();
   render(<IncidentForm record={{...record,symbolKey:'rescue-boat'}} geometry={point} onClose={()=>{}} />);
   expect(screen.queryByRole('combobox',{name:/Pin symbol/})).not.toBeInTheDocument();
-  await user.click(screen.getByRole('button',{name:'Save Changes'}));
+  await user.click(screen.getByRole('button',{name:'Save changes'}));
   await waitFor(()=>expect(HazardAPI.updateHazard).toHaveBeenCalledWith(expect.objectContaining({type:'flood',symbolKey:null,severity:'Moderate',version:2})));
 });
 
@@ -31,17 +31,17 @@ it('creates a standalone resource without incident fields and excludes it from a
   const user=userEvent.setup();
   render(<IncidentForm geometry={point} onClose={()=>{}} />);
   await user.selectOptions(screen.getByLabelText('Pin type'),'resource');
-  expect(screen.queryByLabelText('Hazard Type')).not.toBeInTheDocument();
-  expect(screen.queryByLabelText('Severity Level')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Hazard type')).not.toBeInTheDocument();
+  expect(screen.queryByRole('radiogroup',{name:'Severity'})).not.toBeInTheDocument();
   expect(screen.queryByLabelText('Affected Population')).not.toBeInTheDocument();
   await user.selectOptions(screen.getByLabelText('Municipality'),'Daet');
   await user.selectOptions(screen.getByLabelText('Barangay'),'Bagasbas');
-  await user.click(screen.getByRole('button',{name:'Save Resource Pin'}));
+  await user.click(screen.getByRole('button',{name:'Save resource pin'}));
   expect(screen.getByRole('alert')).toHaveTextContent('Choose a resource symbol.');
   expect(HazardAPI.addHazard).not.toHaveBeenCalled();
   await user.selectOptions(screen.getByRole('combobox',{name:/Pin symbol/}),'ambulance');
   await user.type(screen.getByLabelText(/^Resource title/),'Ambulance Team Alpha');
-  await user.click(screen.getByRole('button',{name:'Save Resource Pin'}));
+  await user.click(screen.getByRole('button',{name:'Save resource pin'}));
   await waitFor(()=>expect(HazardAPI.addHazard).toHaveBeenCalledWith(expect.objectContaining({type:'resource',symbolKey:'ambulance',title:'Ambulance Team Alpha',severity:'Not applicable',affectedPopulation:null,geometry:point})));
   const saved=vi.mocked(HazardAPI.addHazard).mock.calls[0][0];
   useStore.getState().setHazards([saved,record]);
@@ -51,8 +51,8 @@ it('creates a standalone resource without incident fields and excludes it from a
 it('edits a resource pin without changing it into an incident', async () => {
   const user=userEvent.setup();
   render(<IncidentForm record={{...record,type:'resource',symbolKey:'ambulance',severity:'Not applicable'}} geometry={point} onClose={()=>{}} />);
-  expect(screen.getByRole('heading',{name:'Edit Resource Pin'})).toBeInTheDocument();
+  expect(screen.getByRole('heading',{name:'Edit resource pin'})).toBeInTheDocument();
   await user.selectOptions(screen.getByRole('combobox',{name:/Pin symbol/}),'eoc');
-  await user.click(screen.getByRole('button',{name:'Save Changes'}));
+  await user.click(screen.getByRole('button',{name:'Save changes'}));
   await waitFor(()=>expect(HazardAPI.updateHazard).toHaveBeenCalledWith(expect.objectContaining({type:'resource',symbolKey:'eoc',severity:'Not applicable',version:2})));
 });
