@@ -29,6 +29,37 @@ beforeEach(async () => {
   useStore.setState({ syncState: { isSyncing: false, lastSyncError: null } });
 });
 
+describe('freshness and ordering', () => {
+  it('drops a slow, older poll that answers after a newer one', async () => {
+    let answerOld!: (value: unknown) => void;
+    api.get.mockImplementationOnce(() => new Promise(resolve => { answerOld = resolve; }));
+    api.get.mockResolvedValueOnce({ data: [{ ...hazard('a'), version: 2, notes: 'newer' }] });
+    const older = HazardAPI.getAllHazards();
+    const newer = await HazardAPI.getAllHazards();
+    expect(newer).toMatchObject([{ id: 'a', notes: 'newer' }]);
+    answerOld({ data: [{ ...hazard('a'), version: 1, notes: 'older' }, hazard('gone')] });
+    expect(await older).toMatchObject([{ id: 'a', notes: 'newer' }]);
+    expect(await db.hazards.get('a')).toMatchObject({ notes: 'newer', version: 2 });
+    expect(await db.hazards.get('gone')).toBeUndefined();
+  });
+
+  it('keeps a record saved at a newer version than the server snapshot', async () => {
+    await db.hazards.put({ ...hazard('a', 'synced'), version: 3, notes: 'just edited' });
+    api.get.mockResolvedValueOnce({ data: [{ ...hazard('a'), version: 2, notes: 'before the edit' }] });
+    expect(await HazardAPI.getAllHazards()).toMatchObject([{ id: 'a', version: 3, notes: 'just edited' }]);
+  });
+
+  it('reports the oldest feed time, so one fresh feed cannot hide a stale one', () => {
+    useStore.setState({ feedFetchedAt: {}, lastServerFetchAt: null });
+    const now = vi.spyOn(Date, 'now');
+    now.mockReturnValue(1_000); useStore.getState().markServerFetch('/api/hazards');
+    now.mockReturnValue(2_000); useStore.getState().markServerFetch('/api/evacuation-centers');
+    now.mockReturnValue(9_000); useStore.getState().markServerFetch('/api/evacuation-centers');
+    expect(useStore.getState().lastServerFetchAt).toBe(1_000);
+    now.mockRestore();
+  });
+});
+
 describe('offline reconciliation', () => {
   it('syncs offline pin symbols and preserves conflicts that differ only by symbol', async () => {
     Object.defineProperty(navigator, 'onLine', { value: false });

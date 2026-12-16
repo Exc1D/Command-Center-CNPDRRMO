@@ -51,6 +51,8 @@ export default function App() {
           await EvacuationCenterAPI.syncPending();
           try { await PlanningAPI.syncPending(usePlanningStore.getState().sessionId); } catch { /* cached drafts remain available */ }
         }
+        // Counted after the sync attempt, so the header shows what is still only on this device.
+        try { useStore.getState().setPendingPlanningChanges(await PlanningAPI.countPending()); } catch { /* storage unavailable */ }
         const [hazards, centers] = await Promise.all([HazardAPI.getAllHazards(), EvacuationCenterAPI.getAllCenters()]);
         setHazards(hazards);
         setEvacuationCenters(centers);
@@ -255,6 +257,7 @@ function HeaderClock() {
 }
 
 const STALE_AFTER_MS = 2 * 60_000;
+const FEED_LABELS: Record<string, string> = { '/api/hazards': 'Reports', '/api/evacuation-centers': 'Evacuation centers' };
 const isPending = (status?: string) => Boolean(status?.startsWith('pending'));
 
 // Exception-only status (ISA-101): silent while data is live and saved; speaks up when it is not.
@@ -262,8 +265,12 @@ function SystemStatus() {
   const online = useOnline();
   const now = useNow(15_000);
   const lastFetch = useStore(state => state.lastServerFetchAt);
+  const feeds = useStore(state => state.feedFetchedAt);
   const authorized = useStore(state => state.isMapAuthorized);
-  const pending = useStore(state => state.hazards.filter(h => isPending(h.syncStatus)).length + state.evacuationCenters.filter(c => isPending(c.syncStatus)).length);
+  const pending = useStore(state => state.hazards.filter(h => isPending(h.syncStatus)).length + state.evacuationCenters.filter(c => isPending(c.syncStatus)).length + state.pendingPlanningChanges);
+  // Name the feed that has gone quiet, so "not updated" points at the right part of the picture.
+  const stalest = Object.entries(feeds).sort(([, a], [, b]) => a - b)[0]?.[0];
+  const stalePrefix = Object.keys(feeds).length > 1 && stalest ? `${FEED_LABELS[stalest] ?? 'Data'} not updated` : 'Not updated';
   const changes = `${pending} ${pending === 1 ? 'change' : 'changes'}`;
   let content: [typeof WifiOff, string, string] | null = null;
   let kind = '';
@@ -272,7 +279,7 @@ function SystemStatus() {
   if (!online) { kind = 'offline'; content = [WifiOff, 'Offline · showing saved data', pending ? `${since} · ${changes} will send when the connection returns` : since]; }
   // Sync runs only while editing is unlocked, so say so instead of implying it is under way.
   else if (pending) content = authorized ? [CloudUpload, `${changes} waiting to sync`, 'Saved on this device; sending to the server'] : [CloudUpload, `${changes} not sent yet`, 'Saved on this device; unlock editing to send them'];
-  else if (lastFetch && now - lastFetch > STALE_AFTER_MS) content = [Clock3, `Not updated since ${format(lastFetch, 'HH:mm')}`, 'The server has not answered recently; the map may be out of date'];
+  else if (lastFetch && now - lastFetch > STALE_AFTER_MS) content = [Clock3, `${stalePrefix} since ${format(lastFetch, 'HH:mm')}`, 'The server has not answered recently; the map may be out of date'];
   return <div role="status" aria-live="polite" className="contents">
     {content && (() => { const [Icon, text, hint] = content; return <span className="system-status" data-kind={kind || undefined} title={hint}><Icon size={16} aria-hidden="true" /><span className="system-status-text"><span>{text}</span><small>{hint}</small></span></span>; })()}
   </div>;

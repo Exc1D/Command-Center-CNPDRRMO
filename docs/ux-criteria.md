@@ -63,3 +63,13 @@ Review feedback: make the whole experience feel more refined without adding visu
 | Markers, popups and the incident card bounced in with an overshoot. | C2 | They fade and settle without overshoot. The single critical ripple is the only motion that asks for attention. |
 | In Planning an empty "Hazard legend" card sat open over the map, and a greyed-out "New plan" button sat under the PIN prompt. | C5 | The legend is a one-line chip until a hazard layer is on. View-only users see only the PIN prompt. |
 | Type rendered differently on Apple and Windows machines, and "Il1" looked alike. | C8 | Inter everywhere, with its disambiguation glyphs (tailed l, serifed I). Secondary text uses solid greys at 4.9:1 or better. |
+
+## Follow-up: data freshness (December 2026)
+
+Review of the polish pass found three places where the status cues could mislead. All three fail C4.
+
+| Finding | Fails | Change |
+|---------|-------|--------|
+| A fresh incident feed hid a stale evacuation-center feed, because both shared one "last fetched" time. | C4 | Each feed keeps its own time. The status uses the oldest one and names the feed that has gone quiet ("Evacuation centers not updated since 02:11"). |
+| On a slow link, an earlier poll that answered late could put older reports back on the map. | C4 | Each fetch takes a ticket, and a response older than one already applied is dropped. A record already saved at a newer version is never rolled back to an older server copy. |
+| Plans and templates saved only on this device were missing from the header's sync count. | C4 | They are counted with pending incidents and centers ("2 changes not sent yet"). |

@@ -278,6 +278,19 @@ describe('App', () => {
       online.mockRestore();
     });
 
+    it('counts planning drafts that are only on this device', async () => {
+      render(<App />);
+      act(() => useStore.setState({ pendingPlanningChanges: 2, isMapAuthorized: false }));
+      expect(screen.getByText('2 changes not sent yet')).toBeInTheDocument();
+    });
+
+    it('names the feed that has gone quiet', async () => {
+      render(<App />);
+      const old = Date.now() - 5 * 60_000;
+      act(() => useStore.setState({ pendingPlanningChanges: 0, feedFetchedAt: { '/api/hazards': Date.now(), '/api/evacuation-centers': old }, lastServerFetchAt: old }));
+      expect(screen.getByText(/^Evacuation centers not updated since/)).toBeInTheDocument();
+    });
+
     it('shows the editing state in the header and opens the PIN to unlock', async () => {
       render(<App />);
       await userEvent.click(screen.getByRole('button', { name: 'View only. Unlock editing' }));

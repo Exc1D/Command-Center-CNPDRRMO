@@ -48,9 +48,14 @@ interface AppState {
   setSyncState: (s: { isSyncing: boolean; lastSyncError: string | null }) => void;
   clearSyncError: () => void;
   setSyncError: (msg: string) => void;
-  // When the server last answered a data fetch; null until it has. Drives the stale-data warning.
+  // When the server last answered each feed. lastServerFetchAt is the oldest of them (null until every
+  // feed that has been asked has answered once), so one fresh feed never hides a stale one.
+  feedFetchedAt: Record<string, number>;
   lastServerFetchAt: number | null;
-  markServerFetch: () => void;
+  markServerFetch: (feed?: string) => void;
+  // Planning drafts and templates saved on this device but not yet on the server.
+  pendingPlanningChanges: number;
+  setPendingPlanningChanges: (count: number) => void;
 
   // Modals state
   isDropTagModalOpen: boolean;
@@ -194,6 +199,12 @@ export const useStore = create<AppState>((set) => ({
   setSyncState: (s) => set({ syncState: s }),
   clearSyncError: () => set((state) => ({ syncState: { ...state.syncState, lastSyncError: null } })),
   setSyncError: (msg) => set((state) => ({ syncState: { ...state.syncState, lastSyncError: msg } })),
+  feedFetchedAt: {},
   lastServerFetchAt: null,
-  markServerFetch: () => set({ lastServerFetchAt: Date.now() }),
+  markServerFetch: (feed = 'default') => set(state => {
+    const feedFetchedAt = { ...state.feedFetchedAt, [feed]: Date.now() };
+    return { feedFetchedAt, lastServerFetchAt: Math.min(...Object.values(feedFetchedAt)) };
+  }),
+  pendingPlanningChanges: 0,
+  setPendingPlanningChanges: (count) => set({ pendingPlanningChanges: count }),
 }));

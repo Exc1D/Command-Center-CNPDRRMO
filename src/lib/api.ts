@@ -29,7 +29,12 @@ async function reconcile<T extends SyncRecord>(table: Table<T, string>, server: 
   const pendingIds = new Set(pending.map(item => item.id));
   const serverIds = new Set(server.map(item => item.id));
   const stale = local.filter(item => !item.syncStatus?.startsWith('pending_') && item.syncStatus !== 'conflict' && !serverIds.has(item.id)).map(item => item.id);
+  const localById = new Map(local.map(item => [item.id, item]));
   const merged = server.filter(item => !pendingIds.has(item.id)).map(item => {
+    // A record already saved at a newer version (for example by an edit that finished while this poll was
+    // in flight) is kept rather than rolled back to the older server snapshot.
+    const known = localById.get(item.id);
+    if (known && (known.version ?? 0) > (item.version ?? 0)) return known;
     const conflict = conflicts.get(item.id);
     return conflict ? { ...item, conflictData: conflict.conflictData, syncStatus: 'conflict' } as T : item;
   });
@@ -58,6 +63,9 @@ function syncedTable<T extends SyncRecord>({ table, endpoint, fields, fromServer
     record.syncStatus = 'synced';
   });
   let running: Promise<void> | null = null;
+  // Polls can overlap on a slow link. Each fetch takes a ticket; a response older than one already
+  // applied is dropped, so a slow earlier poll can never restore older reports over newer ones.
+  let issued = 0, applied = 0;
 
   async function resolveConflict(error: unknown, local: Draft) {
     if (!axios.isAxiosError(error) || error.response?.status !== 409 || !error.response.data?.current) return 'unhandled' as const;
@@ -74,9 +82,13 @@ function syncedTable<T extends SyncRecord>({ table, endpoint, fields, fromServer
     async getAll(): Promise<T[]> {
       try {
         if (navigator.onLine) {
+          const ticket = ++issued;
           const response = await axios.get(endpoint);
-          useStore.getState().markServerFetch?.();
-          return reconcile(table, (response.data as T[]).map(fromServer));
+          if (ticket > applied) {
+            applied = ticket;
+            useStore.getState().markServerFetch?.(endpoint);
+            return reconcile(table, (response.data as T[]).map(fromServer));
+          }
         }
       } catch (error) {
         console.warn(`Failed to fetch ${label.toLowerCase()}s; using the local cache.`, error);
