@@ -74,6 +74,16 @@ export async function createDatabase(url?: string): Promise<Database> {
     )`,
     `CREATE INDEX IF NOT EXISTS operations_events_record ON operations_events (record_id, id)`,
     `CREATE INDEX IF NOT EXISTS operations_events_at ON operations_events (at)`,
+    `CREATE TABLE IF NOT EXISTS displaced_outside (
+      id TEXT PRIMARY KEY, municipality TEXT NOT NULL, barangay TEXT NOT NULL,
+      familiesNow INTEGER NOT NULL DEFAULT 0, personsNow INTEGER NOT NULL DEFAULT 0,
+      familiesCumulative INTEGER NOT NULL DEFAULT 0, personsCumulative INTEGER NOT NULL DEFAULT 0,
+      updatedAt TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1, UNIQUE (municipality, barangay)
+    )`,
+    `CREATE TABLE IF NOT EXISTS sitreps (
+      number INTEGER PRIMARY KEY, as_of TEXT NOT NULL, issued_at TEXT NOT NULL,
+      issued_by TEXT NOT NULL, scope TEXT NOT NULL, snapshot TEXT NOT NULL
+    )`,
     `CREATE TABLE IF NOT EXISTS planning_events (
       id INTEGER PRIMARY KEY AUTOINCREMENT, scenario_id TEXT NOT NULL, event TEXT NOT NULL,
       data TEXT NOT NULL, created_at INTEGER NOT NULL

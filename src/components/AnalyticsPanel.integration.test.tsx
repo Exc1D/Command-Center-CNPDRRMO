@@ -76,11 +76,11 @@ it('exports the situation report as a Word document with the map',async()=>{
   URL.createObjectURL=(b:Blob)=>{blob=b;return 'blob:report';};URL.revokeObjectURL=()=>{};
   vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
   render(<><div className="leaflet-container"/><AnalyticsPanel/></>);
-  fireEvent.click(screen.getByRole('button',{name:'Export Report (Word)'}));
+  fireEvent.click(screen.getByRole('button',{name:'Export overview (Word)'}));
   await waitFor(()=>expect(blob).toBeDefined());
   const zip=await JSZip.loadAsync(blob!);
   const xml=await zip.file('word/document.xml')!.async('string');
-  expect(xml).toContain('Camarines Norte - Situation Report · Camarines Norte');
+  expect(xml).toContain('Camarines Norte - Situation Overview · Camarines Norte');
   expect(xml).toContain('Mercedes: 1 severe · 1 total');
   expect(xml).toContain('Map context - current visible layers');
   expect(Object.keys(zip.files).some(f=>f.startsWith('word/media/'))).toBe(true);

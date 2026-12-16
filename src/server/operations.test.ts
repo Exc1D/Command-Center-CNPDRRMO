@@ -145,3 +145,47 @@ describe('acknowledging severe and critical reports (C12)', () => {
     expect((await client.post(`/api/hazards/${hazard.id}/ack`).send({})).status).toBe(404);
   });
 });
+
+describe('lifelines, people outside centers and numbered sitreps (C13)', () => {
+  let db: Database;
+  let client: ReturnType<typeof request.agent>;
+  beforeEach(async () => {
+    db = await createDatabase(':memory:');
+    client = request.agent(createApp(db, '1234'));
+    await client.post('/api/verify-pin').send({ pin: '1234', name: 'Juan Cruz', role: 'Planning' });
+  });
+  afterEach(() => db.close());
+
+  it('stores a lifeline with its service and status and times a status change', async () => {
+    const power = { ...hazard, type: 'lifeline', symbolKey: 'power', severity: 'Interrupted', title: 'CANORECO feeder 3' };
+    expect((await client.post('/api/hazards').send(power)).status).toBe(201);
+    expect((await client.post('/api/hazards').send({ ...power, id: '550e8400-e29b-41d4-a716-446655440001', severity: 'Severe' })).status).toBe(400);
+    expect((await client.post('/api/hazards').send({ ...hazard, id: '550e8400-e29b-41d4-a716-446655440002', type: 'flood', severity: 'Interrupted' })).status).toBe(400);
+    await client.put(`/api/hazards/${hazard.id}`).send({ version: 1, severity: 'Restored' });
+    const row = await one<{ status: string; statusUpdatedAt: string | null }>(db, 'SELECT status, statusUpdatedAt FROM hazards WHERE id = ?', hazard.id);
+    expect(row).toMatchObject({ status: 'active' });
+    expect(row?.statusUpdatedAt).toBeTruthy();
+  });
+
+  it('keeps one count of people outside centers per barangay and logs updates', async () => {
+    const count = { id: '750e8400-e29b-41d4-a716-446655440000', municipality: 'Daet', barangay: 'Bagasbas', familiesNow: 12, personsNow: 50, familiesCumulative: 12, personsCumulative: 50 };
+    expect((await client.post('/api/displaced').send(count)).status).toBe(201);
+    expect((await client.post('/api/displaced').send({ ...count, id: '750e8400-e29b-41d4-a716-446655440001' })).status).toBe(409);
+    expect((await client.post('/api/displaced').send({ ...count, id: '750e8400-e29b-41d4-a716-446655440002', barangay: 'Nowhere' })).status).toBe(400);
+    expect((await client.put(`/api/displaced/${count.id}`).send({ version: 1, familiesNow: 4, personsNow: 20, familiesCumulative: 2, personsCumulative: 50 })).status).toBe(400);
+    expect((await client.put(`/api/displaced/${count.id}`).send({ version: 1, familiesNow: 4, personsNow: 20, familiesCumulative: 12, personsCumulative: 50 })).status).toBe(200);
+    expect((await client.get('/api/displaced')).body[0]).toMatchObject({ barangay: 'Bagasbas', personsNow: 20, version: 2 });
+    const [event] = (await client.get('/api/events')).body;
+    expect(event).toMatchObject({ recordTitle: 'Outside centers: Bagasbas, Daet', action: 'updated' });
+  });
+
+  it('numbers sitreps in order and keeps each one as issued', async () => {
+    const issue = (scope: string) => client.post('/api/sitreps').send({ asOf: '2026-12-16T06:00:00Z', scope, snapshot: { incidents: 3 } });
+    expect((await issue('Camarines Norte')).body).toMatchObject({ number: 1, issuedBy: 'Juan Cruz' });
+    expect((await issue('Daet')).body.number).toBe(2);
+    const list = (await client.get('/api/sitreps')).body;
+    expect(list.map((r: { number: number }) => r.number)).toEqual([2, 1]);
+    expect(list[1].snapshot).toEqual({ incidents: 3 });
+    expect((await request(createApp(db, '1234')).get('/api/sitreps')).status).toBe(401);
+  });
+});

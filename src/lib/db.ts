@@ -55,12 +55,31 @@ export interface EvacuationCenter {
   changeNote?: string;
 }
 
+// People displaced but staying with relatives or elsewhere, one row per barangay (DROMIC "outside ECs", C13).
+export interface DisplacedCount {
+  id: string;
+  municipality: string;
+  barangay: string;
+  familiesNow: number;
+  personsNow: number;
+  familiesCumulative: number;
+  personsCumulative: number;
+  updatedAt?: string;
+  version?: number;
+  conflictData?: string;
+  syncStatus?: SyncStatus;
+  editedBy?: string;
+  editedAt?: string;
+  changeNote?: string;
+}
+
 export class OfflineDB extends Dexie {
   hazards!: Table<Hazard, string>;
   evacuationCenters!: Table<EvacuationCenter, string>;
   planningScenarios!: Table<PlanningScenario & { publishedRevision?: number | null; syncStatus?: string }, string>;
   planningRevisions!: Table<PlanningRevision, string>;
   planningTemplates!: Table<PlanningTemplate & { syncStatus?: string }, string>;
+  displacedOutside!: Table<DisplacedCount, string>;
 
   constructor() {
     super('CamarinesDRRMC_DB');
@@ -75,6 +94,7 @@ export class OfflineDB extends Dexie {
       planningRevisions: 'id, scenarioId, revision, publishedAt',
       planningTemplates: 'id, name, updatedAt, syncStatus',
     });
+    this.version(4).stores({ displacedOutside: 'id, syncStatus' });
   }
 }
 

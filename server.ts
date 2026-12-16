@@ -11,7 +11,7 @@ import { createPlanningRouter } from "./src/server/planning";
 import { all, createDatabase, execute, one, type Database } from "./src/server/database";
 import { diffRecord, editFields, eventStatement, eventsRouter, operatorName, operatorRole, type SessionRow } from "./src/server/operations";
 
-import { HAZARD_TYPES, INCIDENT_STATUSES, LEGACY_TYPES, ROAD_STATUS, canonicalLocation, municipalities, EXPOSURE_LAYERS, FLOOD_COLORS } from './src/lib/reference';
+import { HAZARD_TYPES, INCIDENT_STATUSES, LEGACY_TYPES, ROAD_STATUS, LIFELINE_STATUS, LIFELINES, STATUS_PIN_TYPES, canonicalLocation, municipalities, EXPOSURE_LAYERS, FLOOD_COLORS } from './src/lib/reference';
 import { PLANNING_SYMBOLS } from './src/lib/planning';
 
 export { createDatabase } from "./src/server/database";
@@ -34,11 +34,11 @@ const geometrySchema = z.discriminatedUnion('type', [
 
 const hazardSchema = z.object({
   id: z.string().uuid(),
-  type: z.string().refine(value => value === 'resource' || value === 'road' || [...HAZARD_TYPES,...LEGACY_TYPES].some(t => t.id === value)),
-  symbolKey: z.string().refine(value => PLANNING_SYMBOLS.some(symbol => symbol.key === value)).nullable().optional(),
+  type: z.string().refine(value => STATUS_PIN_TYPES.includes(value) || [...HAZARD_TYPES,...LEGACY_TYPES].some(t => t.id === value)),
+  symbolKey: z.string().refine(value => PLANNING_SYMBOLS.some(symbol => symbol.key === value) || LIFELINES.some(l => l.id === value)).nullable().optional(),
   affectedPopulationBasis: z.enum(['reported','population_estimate','household_estimate']).transform(value => value === 'household_estimate' ? 'population_estimate' : value).optional(),
   affectedPopulation: z.number().int().min(0).max(100_000_000).nullable().optional(),
-  severity: z.enum(['Minor', 'Moderate', 'Severe', 'Critical', 'Not applicable', ...Object.keys(ROAD_STATUS)] as [string, ...string[]]),
+  severity: z.enum(['Minor', 'Moderate', 'Severe', 'Critical', 'Not applicable', ...Object.keys(ROAD_STATUS), ...Object.keys(LIFELINE_STATUS)] as [string, ...string[]]),
   title: z.string().trim().max(120).optional(),
   municipality: z.string().trim().max(120).optional(),
   barangay: z.string().trim().max(500).optional(),
@@ -58,7 +58,9 @@ function validPinKind(record: { type: unknown; severity: unknown; symbolKey?: un
   const roadStatus = Object.hasOwn(ROAD_STATUS, String(record.severity));
   if (record.type === 'resource') return record.geometry?.type === 'Point' && Boolean(record.symbolKey) && record.severity === 'Not applicable' && noPopulation;
   if (record.type === 'road') return (record.geometry?.type === 'Point' || record.geometry?.type === 'LineString') && roadStatus && noPopulation;
-  return record.severity !== 'Not applicable' && !roadStatus;
+  const lifelineStatus = Object.hasOwn(LIFELINE_STATUS, String(record.severity));
+  if (record.type === 'lifeline') return record.geometry?.type !== 'LineString' && LIFELINES.some(l => l.id === record.symbolKey) && lifelineStatus && noPopulation;
+  return record.severity !== 'Not applicable' && !roadStatus && !lifelineStatus;
 }
 
 const headcount = z.number().int().nonnegative().max(1_000_000);
@@ -81,6 +83,29 @@ const evacuationCenterSchema = z.object({
   ...editFields,
 });
 // DROMIC cumulative counts include everyone currently inside. ponytail: checked only when both sides are sent; the card always sends both.
+// Families and persons displaced but staying outside evacuation centers, per barangay (G6, C13; DROMIC "outside ECs").
+const displacedSchema = z.object({
+  id: z.string().uuid(),
+  municipality: z.string().trim().min(1).max(120),
+  barangay: z.string().trim().min(1).max(500),
+  familiesNow: headcount.default(0),
+  personsNow: headcount.default(0),
+  familiesCumulative: headcount.default(0),
+  personsCumulative: headcount.default(0),
+  updatedAt: z.string().datetime().optional(),
+  version: z.number().int().nonnegative().optional(),
+  ...editFields,
+});
+const DISPLACED_FIELDS = ['familiesNow', 'personsNow', 'familiesCumulative', 'personsCumulative'] as const;
+
+// Sitreps are numbered by the server and keep the figures they were issued with, so any number can be reissued as it was (C13).
+const sitrepSchema = z.object({
+  asOf: z.string().datetime(),
+  scope: z.string().trim().max(200),
+  snapshot: z.record(z.string(), z.unknown()),
+  ...editFields,
+});
+
 const cumulativeCoversNow = (center: { familiesNow?: number; personsNow?: number; familiesCumulative?: number; personsCumulative?: number }) =>
   (center.familiesNow == null || center.familiesCumulative == null || center.familiesCumulative >= center.familiesNow)
   && (center.personsNow == null || center.personsCumulative == null || center.personsCumulative >= center.personsNow);
@@ -258,7 +283,7 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
     return current ? res.status(409).json({ error: `${label} changed`, current }) : res.status(404).json({ error: `${label} not found` });
   };
 
-  for (const [base, table, label] of [['/api/hazards', 'hazards', 'Hazard'], ['/api/evacuation-centers', 'evacuation_centers', 'Evacuation center']]) {
+  for (const [base, table, label] of [['/api/hazards', 'hazards', 'Hazard'], ['/api/evacuation-centers', 'evacuation_centers', 'Evacuation center'], ['/api/displaced', 'displaced_outside', 'Displaced count']]) {
     const noun = label.toLowerCase();
     app.get(base, route(`fetch ${noun}s`, async (_req, res) => {
       res.json(await all(db, `SELECT * FROM ${table}`));
@@ -267,10 +292,10 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
       const { id } = req.params;
       if (!uuidRegex.test(id)) return res.status(400).json({ error: `Invalid ${noun} ID format` });
       const edit = z.object(editFields).safeParse(req.body ?? {});
-      const current = await one<{ title?: string; name?: string }>(db, `SELECT * FROM ${table} WHERE id = ?`, id);
+      const current = await one<{ title?: string; name?: string; barangay?: string; municipality?: string }>(db, `SELECT * FROM ${table} WHERE id = ?`, id);
       const [result] = await db.batch([
         { sql: `DELETE FROM ${table} WHERE id = ?`, args: [id] },
-        eventStatement(sessionOf(res), { recordType: table, recordId: id, recordTitle: current?.title ?? current?.name, action: 'deleted', onlyIfChanged: true, ...(edit.success ? { editedBy: edit.data.editedBy, editedAt: edit.data.editedAt, note: edit.data.changeNote } : {}) }),
+        eventStatement(sessionOf(res), { recordType: table, recordId: id, recordTitle: current?.title ?? current?.name ?? (current?.barangay ? `Outside centers: ${current.barangay}, ${current.municipality}` : undefined), action: 'deleted', onlyIfChanged: true, ...(edit.success ? { editedBy: edit.data.editedBy, editedAt: edit.data.editedAt, note: edit.data.changeNote } : {}) }),
       ], 'write');
       if (result.rowsAffected === 0) return res.status(404).json({ error: `${label} not found` });
       res.json({ success: true });
@@ -286,7 +311,7 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
     if (!location) return res.status(400).json({error:'Select a valid municipality and barangay'});
     const {municipality,barangay} = location;
     // A new incident is unconfirmed until someone verifies it (C11); roads and resources have no lifecycle.
-    const status = parsed.data.status ?? (type === 'road' || type === 'resource' ? 'active' : 'reported');
+    const status = parsed.data.status ?? (STATUS_PIN_TYPES.includes(type) ? 'active' : 'reported');
     await db.batch([
       { sql: `INSERT INTO hazards (id, type, severity, title, municipality, barangay, notes, geometry, dateAdded, affectedPopulation, affectedPopulationBasis, symbolKey, status, statusUpdatedAt)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -349,7 +374,7 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
       escalated ? 1 : 0,
       escalated ? 1 : 0,
       severity,
-      status !== undefined && status !== current.status ? 1 : 0,
+      (status !== undefined && status !== current.status) || (current.type === 'lifeline' && severity !== undefined && severity !== current.severity) ? 1 : 0,
       parsed.data.editedAt ?? new Date().toISOString(),
       status,
       title,
@@ -441,6 +466,61 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
     ) }, eventStatement(sessionOf(res), { recordType: 'evacuation_centers', recordId: id, recordTitle: name ?? String(current?.name ?? ''), action: 'updated', changes, editedBy: parsed.data.editedBy, editedAt: parsed.data.editedAt, note: parsed.data.changeNote, onlyIfChanged: true })], 'write');
     if (result.rowsAffected === 0) return staleOrMissing(res, 'evacuation_centers', id, 'Evacuation center');
     res.json({ success: true, id, version: version + 1 });
+  }));
+
+  const displacedTitle = (row: { barangay?: unknown; municipality?: unknown }) => `Outside centers: ${row.barangay}, ${row.municipality}`;
+  app.post('/api/displaced', route('save displaced count', async (req, res) => {
+    const parsed = displacedSchema.refine(cumulativeCoversNow, 'Cumulative counts cannot be below current counts').safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Invalid displaced count', details: parsed.error.flatten() });
+    const place = canonicalLocation(parsed.data.municipality, parsed.data.barangay);
+    if (!place) return res.status(400).json({ error: 'Select a valid municipality and barangay' });
+    const { id, familiesNow, personsNow, familiesCumulative, personsCumulative } = parsed.data;
+    const at = parsed.data.updatedAt ?? parsed.data.editedAt ?? new Date().toISOString();
+    await db.batch([
+      { sql: 'INSERT INTO displaced_outside (id, municipality, barangay, familiesNow, personsNow, familiesCumulative, personsCumulative, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        args: [id, place.municipality, place.barangay, familiesNow, personsNow, familiesCumulative, personsCumulative, at] },
+      eventStatement(sessionOf(res), { recordType: 'displaced_outside', recordId: id, recordTitle: displacedTitle(place), action: 'created', editedBy: parsed.data.editedBy, editedAt: parsed.data.editedAt, note: parsed.data.changeNote }),
+    ], 'write');
+    res.status(201).json({ success: true, id, version: 1 });
+  }, 'This barangay already has a count; update it instead'));
+
+  app.put('/api/displaced/:id', route('update displaced count', async (req, res) => {
+    const { id } = req.params;
+    if (!uuidRegex.test(id)) return res.status(400).json({ error: 'Invalid displaced count ID format' });
+    const parsed = displacedSchema.pick({ familiesNow: true, personsNow: true, familiesCumulative: true, personsCumulative: true, updatedAt: true, editedBy: true, editedAt: true, changeNote: true })
+      .extend({ version: z.number().int().positive() }).refine(cumulativeCoversNow, 'Cumulative counts cannot be below current counts').safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Invalid update data', details: parsed.error.flatten() });
+    const current = await one<Record<string, unknown>>(db, 'SELECT * FROM displaced_outside WHERE id = ?', id);
+    const changes = current ? diffRecord(current, parsed.data, DISPLACED_FIELDS) : [];
+    const { familiesNow, personsNow, familiesCumulative, personsCumulative, version } = parsed.data;
+    const [result] = await db.batch([
+      { sql: 'UPDATE displaced_outside SET familiesNow = ?, personsNow = ?, familiesCumulative = ?, personsCumulative = ?, updatedAt = ?, version = version + 1 WHERE id = ? AND version = ?',
+        args: [familiesNow, personsNow, familiesCumulative, personsCumulative, parsed.data.updatedAt ?? parsed.data.editedAt ?? new Date().toISOString(), id, version] },
+      eventStatement(sessionOf(res), { recordType: 'displaced_outside', recordId: id, recordTitle: current ? displacedTitle(current) : null, action: 'updated', changes, editedBy: parsed.data.editedBy, editedAt: parsed.data.editedAt, note: parsed.data.changeNote, onlyIfChanged: true }),
+    ], 'write');
+    if (result.rowsAffected === 0) return staleOrMissing(res, 'displaced_outside', id, 'Displaced count');
+    res.json({ success: true, id, version: version + 1 });
+  }));
+
+  // Numbered situation reports (G5, C13). Staff only; the number comes from the server so two desks never issue the same one.
+  app.get('/api/sitreps', route('list situation reports', async (req, res) => {
+    if (!(await operationsSession(req))) return res.status(401).json({ error: 'Authorization required' });
+    const rows = await all<{ id: number; number: number; as_of: string; issued_at: string; issued_by: string; scope: string; snapshot: string }>(db, 'SELECT * FROM sitreps ORDER BY number DESC LIMIT 50');
+    res.json(rows.map(row => ({ number: row.number, asOf: row.as_of, issuedAt: row.issued_at, issuedBy: row.issued_by, scope: row.scope, snapshot: JSON.parse(row.snapshot) })));
+  }));
+  app.post('/api/sitreps', route('issue situation report', async (req, res) => {
+    const parsed = sitrepSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Invalid situation report', details: parsed.error.flatten() });
+    const session = sessionOf(res);
+    const by = parsed.data.editedBy || session?.operator_name || 'Unnamed operator';
+    const issuedAt = new Date().toISOString();
+    const [inserted] = await db.batch([
+      { sql: 'INSERT INTO sitreps (number, as_of, issued_at, issued_by, scope, snapshot) SELECT COALESCE(MAX(number), 0) + 1, ?, ?, ?, ?, ? FROM sitreps RETURNING number',
+        args: [parsed.data.asOf, issuedAt, by, parsed.data.scope, JSON.stringify(parsed.data.snapshot)] },
+    ], 'write');
+    const number = Number(inserted.rows[0]?.number);
+    await db.batch([eventStatement(session, { recordType: 'sitreps', recordId: String(number), recordTitle: `Situation report no. ${number}`, action: 'issued', editedBy: parsed.data.editedBy, note: parsed.data.scope })], 'write');
+    res.status(201).json({ number, asOf: parsed.data.asOf, issuedAt, issuedBy: by, scope: parsed.data.scope });
   }));
 
   app.use((error: unknown, _request: express.Request, response: express.Response, next: express.NextFunction) => {

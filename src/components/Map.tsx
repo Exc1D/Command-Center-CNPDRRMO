@@ -9,7 +9,7 @@ import { usePlanningStore } from '../lib/planningStore';
 import { MapScaleControl, PlanningMapLayer, PublishedPlanningLayers } from './PlanningMapLayer';
 import { ReferenceMapLayers, incidentIcon, SEVERITY_STYLE } from './ReferenceMapLayers';
 import { LocationPicker, LocationCard } from './LocationPicker';
-import { hazardDefinition, filterMapRecords, INCIDENT_STATUS, ROAD_STATUS } from '../lib/reference';
+import { hazardDefinition, filterMapRecords, INCIDENT_STATUS, ROAD_STATUS, LIFELINE_STATUS, STATUS_PIN_TYPES, lifelineLabel } from '../lib/reference';
 import { centerOccupancyTone, getCentroid } from '../lib/utils';
 
 // Fix Leaflet icon issue
@@ -259,7 +259,7 @@ export default function DangerMap() {
   const hazards = useStore(state => state.hazards);
   const municipality = useStore(state => state.selectedMunicipality);
   const barangay = useStore(state => state.selectedBarangay);
-  const resourcePins = filterMapRecords(hazards, ['resource', 'road'], municipality, barangay);
+  const resourcePins = filterMapRecords(hazards, STATUS_PIN_TYPES, municipality, barangay);
   const setSelectedHazard = useStore(state => state.setSelectedHazard);
   const incidentsVisible = useStore(state => state.incidentsVisible);
   const isPlanningMode = usePlanningStore(state => state.isPlanningMode);
@@ -364,12 +364,12 @@ export default function DangerMap() {
                 key={JSON.stringify(hazard)}
                 pmIgnore={true}
                 pointToLayer={(_feature,latlng)=>{
-                  const isIncident=hazard.type!=='road' && hazard.type!=='resource';
-                  const label=hazard.title || hazardDefinition(hazard.type)?.label || 'Resource pin';
+                  const isIncident=!STATUS_PIN_TYPES.includes(hazard.type);
+                  const label=hazard.type==='lifeline'?`${lifelineLabel(hazard.symbolKey)}: ${hazard.severity}${hazard.title?` · ${hazard.title}`:''}`:hazard.title || hazardDefinition(hazard.type)?.label || 'Resource pin';
                   return L.marker(latlng,{
                     title:isIncident?`${label} · ${hazard.severity} · ${INCIDENT_STATUS[hazard.status ?? 'active']?.label ?? ''}`:label,
                     alt:hazard.title || (hazard.type==='resource'?'Resource pin':'Incident'),
-                    icon:incidentIcon(hazard.type,hazard.symbolKey,hazard.type==='road'?ROAD_STATUS[hazard.severity]:undefined,isIncident?hazard.severity:undefined,isIncident?hazard.status:undefined,isIncident && ['Critical','Severe'].includes(hazard.severity) && !hazard.acknowledgedAt),
+                    icon:incidentIcon(hazard.type,hazard.symbolKey,hazard.type==='road'?ROAD_STATUS[hazard.severity]:hazard.type==='lifeline'?LIFELINE_STATUS[hazard.severity]:undefined,isIncident?hazard.severity:undefined,isIncident?hazard.status:undefined,isIncident && ['Critical','Severe'].includes(hazard.severity) && !hazard.acknowledgedAt),
                     // Worse incidents draw on top so a cluster never hides the critical one; resolved ones sit underneath.
                     zIndexOffset:isIncident?(hazard.status==='resolved'?-1000:(SEVERITY_STYLE[hazard.severity]?.rank ?? 0)*1000):0,
                     pmIgnore:true,

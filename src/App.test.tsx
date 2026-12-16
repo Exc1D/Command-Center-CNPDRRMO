@@ -30,6 +30,7 @@ vi.mock('./lib/api', () => ({
     getAllCenters: mockGetAllCenters,
     syncPending: mockSyncCenters,
   },
+  DisplacedAPI: { getAll: async () => [], syncPending: async () => undefined },
 }));
 
 // Mock framer-motion

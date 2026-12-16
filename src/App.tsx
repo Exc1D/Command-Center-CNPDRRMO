@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useStore } from "./lib/store";
-import { EvacuationCenterAPI, HazardAPI } from "./lib/api";
+import { DisplacedAPI, EvacuationCenterAPI, HazardAPI } from "./lib/api";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import Sidebar from "./components/Sidebar";
 import DangerMap from "./components/Map";
@@ -13,11 +13,12 @@ import { usePlanningStore } from "./lib/planningStore";
 import { getCentroid, monitorSummary } from "./lib/utils";
 import { MAP_CONFIG } from "./lib/constants";
 import { PlanningAPI } from "./lib/planningApi";
-import { AlertOctagon, ChartColumn, ChevronDown, ChevronUp, CircleHelp, ClipboardList, Clock3, CloudUpload, Construction, Filter, House, LockKeyhole, LockOpen, Map as MapIcon, RotateCcw, TriangleAlert, UsersRound, WifiOff, X } from "lucide-react";
+import { AlertOctagon, ChartColumn, ChevronDown, ChevronUp, CircleHelp, ClipboardList, Clock3, CloudUpload, Construction, Filter, House, LockKeyhole, LockOpen, Map as MapIcon, PlugZap, RotateCcw, TriangleAlert, UsersRound, WifiOff, X } from "lucide-react";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { format } from "date-fns";
 import { liveQuery } from "dexie";
-import { HAZARD_TYPES, hazardDefinition } from "./lib/reference";
+import { HAZARD_TYPES, hazardDefinition, lifelineLabel } from "./lib/reference";
+import type { Hazard } from "./lib/db";
 import { loadSession, signOut, useIdleLock } from "./components/Operations";
 import { AlarmChip, useCriticalNotifications } from "./components/Alerts";
 
@@ -64,12 +65,14 @@ export default function App() {
           void loadSession();
           await HazardAPI.syncPending();
           await EvacuationCenterAPI.syncPending();
+          await DisplacedAPI.syncPending();
           try { await PlanningAPI.syncPending(usePlanningStore.getState().sessionId); } catch { /* cached drafts remain available */ }
         }
         // Counted after the sync attempt, so the header shows what is still only on this device.
-        const [hazards, centers] = await Promise.all([HazardAPI.getAllHazards(), EvacuationCenterAPI.getAllCenters()]);
+        const [hazards, centers, displaced] = await Promise.all([HazardAPI.getAllHazards(), EvacuationCenterAPI.getAllCenters(), DisplacedAPI.getAll()]);
         setHazards(hazards);
         setEvacuationCenters(centers);
+        useStore.getState().setDisplaced(displaced);
       } catch (error) {
         console.error("Failed to refresh operational data:", error);
       } finally {
@@ -282,7 +285,7 @@ function SystemStatus() {
   const lastFetch = useStore(state => state.lastServerFetchAt);
   const feeds = useStore(state => state.feedFetchedAt);
   const authorized = useStore(state => state.isMapAuthorized);
-  const pending = useStore(state => state.hazards.filter(h => isPending(h.syncStatus)).length + state.evacuationCenters.filter(c => isPending(c.syncStatus)).length + state.pendingPlanningChanges);
+  const pending = useStore(state => state.hazards.filter(h => isPending(h.syncStatus)).length + state.evacuationCenters.filter(c => isPending(c.syncStatus)).length + state.displaced.filter(d => isPending(d.syncStatus)).length + state.pendingPlanningChanges);
   // Name the feed that has gone quiet, so "not updated" points at the right part of the picture.
   const stalest = Object.entries(feeds).sort(([, a], [, b]) => a - b)[0]?.[0];
   const stalePrefix = Object.keys(feeds).length > 1 && stalest ? `${FEED_LABELS[stalest] ?? 'Data'} not updated` : 'Not updated';
@@ -336,8 +339,8 @@ function MonitorSummary({ loaded }: { loaded: boolean }) {
   const toggle = () => setHidden(value => { writeFlag(SUMMARY_HIDDEN_KEY, !value); return !value; });
 
   const showCenters = () => { const s = useStore.getState(); if (!s.evacuationCentersVisible) s.toggleEvacuationCenters(); };
-  const nextClosedRoad = () => {
-    const closed = hazards.filter(h => h.type === 'road' && h.severity === 'Not passable' && getCentroid(h.geometry));
+  const cycle = (match: (h: Hazard) => boolean) => () => {
+    const closed = hazards.filter(h => match(h) && getCentroid(h.geometry));
     if (!closed.length) return;
     const road = closed[roadIndex % closed.length];
     const point = getCentroid(road.geometry)!;
@@ -345,6 +348,10 @@ function MonitorSummary({ loaded }: { loaded: boolean }) {
     useStore.getState().setSelectedHazard(road);
     setRoadIndex(index => index + 1);
   };
+  const nextClosedRoad = cycle(h => h.type === 'road' && h.severity === 'Not passable');
+  const nextLifelineOut = cycle(h => h.type === 'lifeline' && h.severity !== 'Restored');
+  const lifelinesOut = hazards.filter(h => h.type === 'lifeline' && h.severity !== 'Restored');
+  const servicesOut = [...new Set(lifelinesOut.map(h => lifelineLabel(h.symbolKey).toLowerCase()))].join(', ');
   const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
   const incidentDetail = [summary.critical && `${summary.critical} critical`, summary.severe && `${summary.severe} severe`, summary.unverified && `${summary.unverified} unconfirmed`].filter(Boolean).join(' · ')
     || (summary.incidents ? 'None critical or severe' : 'None reported');
@@ -353,6 +360,8 @@ function MonitorSummary({ loaded }: { loaded: boolean }) {
   const items: { label: string; short: string; value: string; detail: string; hint: string; tone: Tone; Icon: typeof House; onClick: () => void }[] = [
     { label: 'Open incidents', short: summary.incidents === 1 ? 'open incident' : 'open incidents', value: summary.incidents.toLocaleString(), detail: incidentDetail, hint: 'Open analytics', tone: summary.critical ? 'alert' : summary.severe ? 'warn' : 'normal', Icon: summary.critical ? AlertOctagon : TriangleAlert, onClick: () => useStore.getState().setAnalyticsOpen(true) },
     { label: 'Roads not passable', short: summary.roadsClosed === 1 ? 'road closed' : 'roads closed', value: summary.roadsClosed.toLocaleString(), detail: summary.roadsLimited ? `${summary.roadsLimited} limited access` : summary.roadsClosed ? 'Tap to show the next one' : 'None reported', hint: summary.roadsClosed ? 'Show next closed road on the map' : 'No closed roads', tone: summary.roadsClosed ? 'alert' : summary.roadsLimited ? 'warn' : 'normal', Icon: Construction, onClick: nextClosedRoad },
+    // Exception-only (G6): the lifeline tile appears only while a service is out.
+    ...(summary.lifelinesDown ? [{ label: 'Lifelines out', short: summary.lifelinesDown === 1 ? 'lifeline out' : 'lifelines out', value: summary.lifelinesDown.toLocaleString(), detail: servicesOut, hint: 'Show the next lifeline that is out', tone: (lifelinesOut.some(h => h.severity === 'Interrupted') ? 'alert' : 'warn') as Tone, Icon: PlugZap, onClick: nextLifelineOut }] : []),
     { label: 'Centers open', short: 'centers open', value: `${summary.openCenters}/${summary.totalCenters}`, detail: summary.fullCenters ? `${summary.fullCenters} full` : summary.openCenters ? 'Space available' : 'None open', hint: 'Show evacuation centers on the map', tone: summary.fullCenters ? 'warn' : 'normal', Icon: House, onClick: showCenters },
     { label: 'Evacuees inside now', short: summary.personsNow === 1 ? 'evacuee' : 'evacuees', value: summary.personsNow.toLocaleString(), detail: `${plural(summary.personsNow, 'person')}, ${summary.familiesNow.toLocaleString()} ${summary.familiesNow === 1 ? 'family' : 'families'}`, hint: 'Show evacuation centers on the map', tone: 'normal', Icon: UsersRound, onClick: showCenters },
   ];

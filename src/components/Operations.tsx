@@ -91,7 +91,7 @@ export function describeChange(change: OperationsEvent['changes'][number]) {
 }
 
 export function describeEvent(event: OperationsEvent) {
-  const what = event.action === 'created' ? 'Added' : event.action === 'deleted' ? 'Deleted' : event.action === 'acknowledged' ? 'Acknowledged'
+  const what = event.action === 'created' ? 'Added' : event.action === 'deleted' ? 'Deleted' : event.action === 'acknowledged' ? 'Acknowledged' : event.action === 'issued' ? 'Issued'
     : event.action === 'alert_status' ? 'Alert status changed' : event.changes.length ? event.changes.map(describeChange).join(' · ') : 'Saved with no field changes';
   return what;
 }

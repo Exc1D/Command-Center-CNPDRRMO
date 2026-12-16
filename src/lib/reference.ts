@@ -18,6 +18,17 @@ export const LEGACY_TYPES = [
 ];
 // Road and bridge status reuses incident storage; its status lives in the severity field.
 export const ROAD_TYPE = {id:'road',label:'Road / Bridge Status',color:'#475569',symbol:'═'};
+// Lifeline status (G6, C13): power, water and communications service, like roads stored with its status in severity.
+export const LIFELINE_TYPE = {id:'lifeline',label:'Lifeline status',color:'#475569',symbol:'ϟ'};
+export const LIFELINES = [
+  {id:'power',label:'Power',symbol:'ϟ'},
+  {id:'water',label:'Water',symbol:'◍'},
+  {id:'communications',label:'Communications',symbol:'⌔'},
+];
+export const LIFELINE_STATUS: Record<string,string> = {Interrupted:'#dc2626','Partly restored':'#d97706',Restored:'#15803d'};
+export const lifelineLabel = (key?: string | null) => LIFELINES.find(l => l.id === key)?.label ?? 'Lifeline';
+/** Storage kinds that are not incidents: they have no severity, lifecycle or alarm. */
+export const STATUS_PIN_TYPES = ['resource', 'road', 'lifeline'];
 // Severity reads three ways at once (ISA-101 / WCAG 1.4.1): ring color, marker size and a shaped badge.
 export const SEVERITY_STYLE: Record<string,{color:string;size:number;badge:string;rank:number}> = {
   // Only critical and severe carry a badge: fewer marks on the map, and the two that need action still read without color.
@@ -35,10 +46,10 @@ export const INCIDENT_STATUS: Record<IncidentStatus, { label: string; hint: stri
   active: { label: 'Active', hint: 'Response under way' },
   resolved: { label: 'Resolved', hint: 'Over; hidden from the map by default' },
 };
-export const isIncident = (h: { type: string }) => h.type !== 'resource' && h.type !== 'road';
+export const isIncident = (h: { type: string }) => !STATUS_PIN_TYPES.includes(h.type);
 export const isOpen = (h: { type: string; status?: string }) => !isIncident(h) || (h.status ?? 'active') !== 'resolved';
 export const ROAD_STATUS: Record<string,string> = {Passable:'#15803d','Limited access':'#d97706','Not passable':'#dc2626'};
-export const hazardDefinition = (id: string) => [...HAZARD_TYPES, ...LEGACY_TYPES, ROAD_TYPE].find(t => t.id === id);
+export const hazardDefinition = (id: string) => [...HAZARD_TYPES, ...LEGACY_TYPES, ROAD_TYPE, LIFELINE_TYPE].find(t => t.id === id);
 export const FLOOD_COLORS: Record<string,string> = {'Very High':'#12003c',High:'#3e0683',Moderate:'#a61fec',Low:'#d5beee'};
 export const RIL_COLORS: Record<string,string> = {'Very High Susceptibility':'#902400','High Susceptibility':'#FF0000','Moderate Susceptibility':'#008000','Low Susceptibility':'#FFFF00','Debris Flow/Possible Accumulation Zone':'#000000'};
 export const REFERENCE_LAYERS = [
@@ -69,7 +80,7 @@ export function filterMapRecords(hazards: Hazard[], types: string[], municipalit
     (!barangay || normalize(h.barangay || '') === normalize(barangay)));
 }
 export function filterIncidents(hazards: Hazard[], types: string[], municipality = '', barangay = '', includeResolved = false) {
-  return filterMapRecords(hazards, types.filter(type => type !== 'resource' && type !== 'road'), municipality, barangay)
+  return filterMapRecords(hazards, types.filter(type => !STATUS_PIN_TYPES.includes(type)), municipality, barangay)
     .filter(h => includeResolved || isOpen(h));
 }
 // Ray casting over GeoJSON rings; a point inside a hole is outside the shape.

@@ -8,19 +8,20 @@ import { getPlanningSymbolIcon } from '../lib/planningIcons';
 import { REFERENCE_LAYERS, ELEMENT_LAYERS, hazardDefinition, SUSCEPTIBILITY_KEY, SEVERITY_STYLE } from '../lib/reference';
 export { SEVERITY_STYLE } from '../lib/reference';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { School, Landmark, Cross, Church, Flame, Shield, Building2, Plane, Anchor, Bus, Flag, Tent, ShoppingBasket, Briefcase, Waves, Mountain, Activity, Zap, Droplets, TrafficCone } from 'lucide-react';
+import { School, Landmark, Cross, Church, Flame, Shield, Building2, Plane, Anchor, Bus, Flag, Tent, ShoppingBasket, Briefcase, Waves, Mountain, Activity, Zap, Droplets, TrafficCone, PlugZap, Droplet, RadioTower } from 'lucide-react';
 
 const icons: Record<string, typeof School> = {School, 'Municipal Hall':Landmark, 'Barangay Hall':Landmark, 'Fire Station':Flame, 'Health Center/Station':Cross, Hospital:Cross, 'Pharmacy/ Drug Store':Cross, Church, Chapel:Church, 'Police Station':Shield, 'Transportation: Port, Airport':Plane, 'Transportation: Port, Fishlanding/Dock/Pier':Anchor, 'Transportation: Terminal, PUV/Bus':Bus, 'Red Cross':Cross, Plaza:Flag, 'Military/Armed Forces':Tent, Market:ShoppingBasket, 'Multipurpose Hall':Building2, 'National Government Agency':Briefcase};
 const hazardIcons: Record<string,typeof Waves> = {flood:Droplets,storm_surge:Waves,rain_induced_landslide:Mountain,landslide:Mountain,tsunami:Waves,liquefaction:Activity,erosion:Mountain,groundshaking:Activity,earthquake_event:Zap,earthquake:Zap,road:TrafficCone};
+const lifelineIcons: Record<string,typeof Waves> = {power:PlugZap,water:Droplet,communications:RadioTower};
 export function incidentIcon(type: string, symbolKey?: string | null, color?: string, severity?: string, status?: string, unacknowledged?: boolean) {
-  const def=hazardDefinition(type); const Icon=symbolKey ? getPlanningSymbolIcon(symbolKey) : hazardIcons[type] || Flag;
+  const def=hazardDefinition(type); const Icon=type==='lifeline' ? lifelineIcons[symbolKey ?? ''] ?? PlugZap : symbolKey ? getPlanningSymbolIcon(symbolKey) : hazardIcons[type] || Flag;
   const level=severity ? SEVERITY_STYLE[severity] : undefined;
   const size=level?.size ?? 36;
   const glyph=renderToStaticMarkup(<Icon color={color ?? def?.color ?? '#555'} size={Math.round(size*0.6)}/>);
   const badge=level?.badge ? `<span class="incident-badge" aria-hidden="true" style="background:${level.color}">${level.badge}</span>` : '';
   return L.divIcon({
     // Unconfirmed reports draw a dashed ring and resolved ones fade, so the state reads without color (C3, C11).
-    className:`incident-icon${level?` incident-icon--${severity!.toLowerCase()}`:''}${status==='reported'?' incident-icon--unverified':status==='resolved'?' incident-icon--resolved':''}${unacknowledged?' incident-icon--new':''}`,
+    className:`incident-icon${type==='lifeline'?' incident-icon--lifeline':''}${level?` incident-icon--${severity!.toLowerCase()}`:''}${status==='reported'?' incident-icon--unverified':status==='resolved'?' incident-icon--resolved':''}${unacknowledged?' incident-icon--new':''}`,
     html:`${glyph}${badge}`,
     iconSize:[size,size],iconAnchor:[size/2,size/2],
   });

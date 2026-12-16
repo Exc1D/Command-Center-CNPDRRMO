@@ -1,6 +1,6 @@
 import axios from 'axios';
 import type { Table } from 'dexie';
-import { db, type EvacuationCenter, type Hazard, type SyncStatus } from './db';
+import { db, type DisplacedCount, type EvacuationCenter, type Hazard, type SyncStatus } from './db';
 import { useStore } from './store';
 
 const OFFLINE_WARNING = 'Operating offline — changes are safely queued';
@@ -291,4 +291,30 @@ export const EvacuationCenterAPI = {
   acceptCenterConflict: centers.acceptConflict,
   applyCenterConflict: centers.applyConflict,
   syncPending: centers.syncPending,
+};
+
+const displaced = syncedTable<DisplacedCount>({
+  table: db.displacedOutside,
+  endpoint: '/api/displaced',
+  fields: ['municipality', 'barangay', 'familiesNow', 'personsNow', 'familiesCumulative', 'personsCumulative'],
+  fromServer: row => ({ ...row, syncStatus: 'synced' }),
+  label: 'Displaced count',
+  resetsError: false,
+});
+
+export const DisplacedAPI = {
+  getAll: displaced.getAll,
+  add: displaced.add,
+  update: displaced.update,
+  remove: displaced.remove,
+  syncPending: displaced.syncPending,
+};
+
+export type SitrepRecord = { number: number; asOf: string; issuedAt: string; issuedBy: string; scope: string; snapshot?: unknown };
+// A number is only given out by the server, so issuing a situation report needs a connection (C13).
+export const SitrepAPI = {
+  async list(): Promise<SitrepRecord[]> { return (await axios.get('/api/sitreps')).data; },
+  async issue(input: { asOf: string; scope: string; snapshot: object }): Promise<SitrepRecord> {
+    return (await axios.post('/api/sitreps', { ...input, editedBy: useStore.getState().operator?.name })).data;
+  },
 };

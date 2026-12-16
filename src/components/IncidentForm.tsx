@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import type { Hazard } from '../lib/db';
-import { HAZARD_TYPES, INCIDENT_STATUS, INCIDENT_STATUSES, ROAD_STATUS, hazardDefinition, canonicalLocation, type IncidentStatus } from '../lib/reference';
+import { HAZARD_TYPES, INCIDENT_STATUS, INCIDENT_STATUSES, ROAD_STATUS, LIFELINES, LIFELINE_STATUS, lifelineLabel, hazardDefinition, canonicalLocation, type IncidentStatus } from '../lib/reference';
 import { findPossibleDuplicate } from '../lib/utils';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { LocationFields } from './ReferenceControls';
@@ -14,10 +14,12 @@ import { detectLocationFromGeometry } from '../lib/utils';
 export function IncidentForm({record,geometry,onClose}:{record?:Hazard;geometry:any;onClose:()=>void}) {
   const [type,setType]=useState(record?.type ?? 'flood');
   const [symbolKey,setSymbolKey]=useState(record?.symbolKey ?? '');
-  const [kind,setKind]=useState(record?.type === 'resource' || record?.type === 'road' ? record.type : record || geometry?.type!=='LineString' ? 'incident' : 'road');
-  const isResource=kind==='resource', isRoad=kind==='road';
+  const [kind,setKind]=useState(record?.type === 'resource' || record?.type === 'road' || record?.type === 'lifeline' ? record.type : record || geometry?.type!=='LineString' ? 'incident' : 'road');
+  const isResource=kind==='resource', isRoad=kind==='road', isLifeline=kind==='lifeline';
   const [severity,setSeverity]=useState(record?.severity ?? 'Moderate');
   const [roadStatus,setRoadStatus]=useState(isRoad && record ? record.severity : 'Not passable');
+  const [service,setService]=useState(isLifeline && record?.symbolKey ? record.symbolKey : 'power');
+  const [serviceStatus,setServiceStatus]=useState(isLifeline && record ? record.severity : 'Interrupted');
   const [title,setTitle]=useState(record?.title ?? '');
   const [municipality,setMunicipality]=useState(record?.municipality?.trim() ?? '');
   const [barangay,setBarangay]=useState(record?.barangay?.trim() ?? '');
@@ -53,7 +55,7 @@ export function IncidentForm({record,geometry,onClose}:{record?:Hazard;geometry:
   async function save(event:React.FormEvent) {
     event.preventDefault();
     if(!canonicalLocation(municipality,barangay) && !unchangedLocation) {setError('Select a valid municipality and barangay.');return;}
-    const affectedPopulation=isResource || isRoad || affected===''?null:Number(affected);
+    const affectedPopulation=kind!=='incident' || affected===''?null:Number(affected);
     if(isResource && !symbolKey) {setError('Choose a resource symbol.');return;}
     if(affectedPopulation!==null && (!Number.isSafeInteger(affectedPopulation) || affectedPopulation<0 || affectedPopulation>100_000_000)) {setError('Affected population must be a whole number from 0 to 100,000,000.');return;}
     if(!record && kind==='incident' && !duplicateChecked) {
@@ -63,8 +65,8 @@ export function IncidentForm({record,geometry,onClose}:{record?:Hazard;geometry:
     }
     setBusy(true);setError('');
     const place=barangay?` – ${barangay}`:'';
-    const defaultTitle=isResource?PLANNING_SYMBOLS.find(symbol=>symbol.key===symbolKey)?.label:isRoad?`Road or bridge${place}`:`${hazardDefinition(type)?.label || 'Incident'}${place}`;
-    const hazard:Hazard={...record,id:record?.id ?? crypto.randomUUID(),type:isResource || isRoad?kind:type,symbolKey:isResource?symbolKey || null:null,severity:isResource?'Not applicable':isRoad?roadStatus:severity,title:title.trim() || defaultTitle,municipality,barangay,notes,affectedPopulation,affectedPopulationBasis:isResource || isRoad?'reported':basis,geometry,dateAdded:record?.dateAdded ?? new Date().toISOString(),...(kind==='incident'?{status,statusUpdatedAt:status!==record?.status?new Date().toISOString():record?.statusUpdatedAt}:{})};
+    const defaultTitle=isResource?PLANNING_SYMBOLS.find(symbol=>symbol.key===symbolKey)?.label:isRoad?`Road or bridge${place}`:isLifeline?`${lifelineLabel(service)} service${place}`:`${hazardDefinition(type)?.label || 'Incident'}${place}`;
+    const hazard:Hazard={...record,id:record?.id ?? crypto.randomUUID(),type:kind!=='incident'?kind:type,symbolKey:isResource?symbolKey || null:isLifeline?service:null,severity:isResource?'Not applicable':isRoad?roadStatus:isLifeline?serviceStatus:severity,title:title.trim() || defaultTitle,municipality,barangay,notes,affectedPopulation,affectedPopulationBasis:kind!=='incident'?'reported':basis,geometry,dateAdded:record?.dateAdded ?? new Date().toISOString(),...(kind==='incident'?{status,statusUpdatedAt:status!==record?.status?new Date().toISOString():record?.statusUpdatedAt}:{})};
     try {
       if(record) await HazardAPI.updateHazard(hazard); else await HazardAPI.addHazard(hazard);
       setHazards(await HazardAPI.getAllHazards());
@@ -79,11 +81,13 @@ export function IncidentForm({record,geometry,onClose}:{record?:Hazard;geometry:
       </select><span className="block text-xs font-normal mt-1">Uses the same symbols as Planning.</span></label>;
   return <div className="backdrop-in fixed inset-0 z-[1000] flex items-center justify-center bg-on-surface/20 backdrop-blur-sm p-4">
     <form onSubmit={save} role="dialog" aria-modal="true" aria-labelledby="incident-heading" className="sheet-in w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl p-6 bg-surface-container-lowest shadow-ambient text-on-surface space-y-4">
-      <div className="flex justify-between gap-3"><h2 id="incident-heading" className="text-xl font-bold">{isRoad?(record?'Edit Road or Bridge Status':'Road or Bridge Status'):isResource?(record?'Edit Resource Pin':'Resource Pin Details'):(record?'Edit Incident Details':'Incident Details')}</h2><button type="button" aria-label="Close incident details" className="min-w-11 min-h-11 grid place-items-center" onClick={onClose} disabled={busy}><X/></button></div>
-      {!record && <label className="block text-sm font-semibold">Pin type<select className="reference-select mt-1" value={kind} onChange={e=>setKind(e.target.value)}><option value="incident">Incident</option>{geometry?.type==='Point' && <option value="resource">Resource</option>}<option value="road">Road or bridge status</option></select></label>}
-      <label className="block text-sm font-semibold">{isResource?'Resource title':isRoad?'Road or bridge name':'Incident Title'} <span className="font-normal text-on-surface/60">(optional)</span><input autoFocus className="reference-select mt-1" value={title} maxLength={120} onChange={e=>setTitle(e.target.value)} placeholder={isResource?'e.g. Ambulance Team Alpha':isRoad?'e.g. Bagasbas Bridge':'e.g. Flooding at Bagasbas'}/></label>
+      <div className="flex justify-between gap-3"><h2 id="incident-heading" className="text-xl font-bold">{isRoad?(record?'Edit Road or Bridge Status':'Road or Bridge Status'):isLifeline?(record?'Edit Lifeline Status':'Lifeline Status'):isResource?(record?'Edit Resource Pin':'Resource Pin Details'):(record?'Edit Incident Details':'Incident Details')}</h2><button type="button" aria-label="Close incident details" className="min-w-11 min-h-11 grid place-items-center" onClick={onClose} disabled={busy}><X/></button></div>
+      {!record && <label className="block text-sm font-semibold">Pin type<select className="reference-select mt-1" value={kind} onChange={e=>setKind(e.target.value)}><option value="incident">Incident</option>{geometry?.type==='Point' && <option value="resource">Resource</option>}<option value="road">Road or bridge status</option>{geometry?.type!=='LineString' && <option value="lifeline">Lifeline: power, water or communications</option>}</select></label>}
+      <label className="block text-sm font-semibold">{isResource?'Resource title':isRoad?'Road or bridge name':isLifeline?'Area or provider':'Incident Title'} <span className="font-normal text-on-surface/60">(optional)</span><input autoFocus className="reference-select mt-1" value={title} maxLength={120} onChange={e=>setTitle(e.target.value)} placeholder={isResource?'e.g. Ambulance Team Alpha':isRoad?'e.g. Bagasbas Bridge':isLifeline?'e.g. CANORECO feeder 3':'e.g. Flooding at Bagasbas'}/></label>
       <LocationFields required municipality={municipality} barangay={barangay} onChange={(m,b)=>{setMunicipality(m);setBarangay(b);setSuggestion('');}}/>
       {suggestion && <p role="status" className="text-xs">{suggestion}</p>}
+      {isLifeline && <><label className="block text-sm font-semibold">Service<select className="reference-select mt-1" value={service} onChange={e=>setService(e.target.value)}>{LIFELINES.map(l=><option key={l.id} value={l.id}>{l.label}</option>)}</select></label>
+      <label className="block text-sm font-semibold">Service status<select className="reference-select mt-1" value={serviceStatus} onChange={e=>setServiceStatus(e.target.value)}>{Object.keys(LIFELINE_STATUS).map(s=><option key={s}>{s}</option>)}</select></label></>}
       {isRoad && <label className="block text-sm font-semibold">Road status<select className="reference-select mt-1" value={roadStatus} onChange={e=>setRoadStatus(e.target.value)}>{Object.keys(ROAD_STATUS).map(s=><option key={s}>{s}</option>)}</select></label>}
       {kind==='incident' && <label className="block text-sm font-semibold">Hazard Type<select className="reference-select mt-1" value={type} onChange={e=>setType(e.target.value)}>
         {!HAZARD_TYPES.some(t=>t.id===type) && <option value={type}>{hazardDefinition(type)?.label || type}</option>}

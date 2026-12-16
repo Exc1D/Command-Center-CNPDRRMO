@@ -4,6 +4,7 @@ import { MAP_CONFIG } from './constants';
 import { format } from 'date-fns';
 import type { EvacuationCenter } from './db';
 import { pointInsideProvince, type ProvinceGeometry } from './planning';
+import { STATUS_PIN_TYPES } from './reference';
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -34,7 +35,7 @@ export function centerOccupancyTone(center: Pick<EvacuationCenter, 'status' | 'p
 // Counts open incidents only: a resolved flood is history, not part of what is happening now (C1).
 export function monitorSummary(hazards: { type: string; severity: string; status?: string }[], centers: (Pick<EvacuationCenter, 'status' | 'personsNow' | 'familiesNow'> & { capacity?: number })[]) {
   const sheltering = centers.filter(center => center.status === 'open' || center.status === 'full');
-  const incidents = hazards.filter(hazard => hazard.type !== 'resource' && hazard.type !== 'road' && hazard.status !== 'resolved');
+  const incidents = hazards.filter(hazard => !STATUS_PIN_TYPES.includes(hazard.type) && hazard.status !== 'resolved');
   return {
     incidents: incidents.length,
     unverified: incidents.filter(hazard => hazard.status === 'reported').length,
@@ -42,6 +43,8 @@ export function monitorSummary(hazards: { type: string; severity: string; status
     severe: incidents.filter(hazard => hazard.severity === 'Severe').length,
     roadsClosed: hazards.filter(hazard => hazard.type === 'road' && hazard.severity === 'Not passable').length,
     roadsLimited: hazards.filter(hazard => hazard.type === 'road' && hazard.severity === 'Limited access').length,
+    // Exception-only (G6): a lifeline counts while its service is out or only partly back.
+    lifelinesDown: hazards.filter(hazard => hazard.type === 'lifeline' && hazard.severity !== 'Restored').length,
     fullCenters: sheltering.filter(center => center.status === 'full' || (center.capacity != null && (center.personsNow ?? 0) >= center.capacity)).length,
     openCenters: sheltering.length,
     totalCenters: centers.length,
@@ -180,7 +183,7 @@ export async function detectLocationFromGeometry(
 export const DUPLICATE_RADIUS_KM = 0.5;
 export function findPossibleDuplicate<T extends { id: string; type: string; status?: string; geometry: any; syncStatus?: string }>(candidate: { type: string; geometry: any }, existing: T[]) {
   const here = getCentroid(candidate.geometry);
-  if (!here || candidate.type === 'road' || candidate.type === 'resource') return null;
+  if (!here || STATUS_PIN_TYPES.includes(candidate.type)) return null;
   let best: { record: T; km: number } | null = null;
   for (const record of existing) {
     if (record.type !== candidate.type || record.status === 'resolved' || record.syncStatus === 'pending_delete') continue;

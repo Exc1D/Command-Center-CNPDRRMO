@@ -1,4 +1,5 @@
 import { OperationsLog, ReviewOldIncidents } from './Operations';
+import { DisplacedOutside, SitrepSection } from './SitRep';
 import { resolveModernColors } from '../lib/resolveModernColors';
 import { useState } from 'react';
 import { X, Share, AlertTriangle, CheckCircle2, HelpCircle } from 'lucide-react';
@@ -111,7 +112,7 @@ export function AnalyticsPanel() {
       const line=(text:string,size?:number)=>body.push(new Paragraph({children:[new TextRun({text,size})]}));
       const heading=(text:string)=>body.push(new Paragraph({text,heading:HeadingLevel.HEADING_2}));
       const swatch=(color:string,label:string)=>body.push(new Paragraph({children:[new TextRun({text:'■ ',color:color.replace('#','')}),new TextRun(label)]}));
-      body.push(new Paragraph({text:'Camarines Norte - Situation Report · '+scope,heading:HeadingLevel.HEADING_1}));
+      body.push(new Paragraph({text:'Camarines Norte - Situation Overview · '+scope,heading:HeadingLevel.HEADING_1}));
       line(s.showResolved?'Includes resolved incidents.':'Open incidents only; resolved incidents are not counted.');
       line('Incident types: '+s.activeFilters.map(t=>hazardDefinition(t)?.label || t).join(', ')+' | Generated: '+new Date().toLocaleString());
       heading('Overview');
@@ -151,7 +152,7 @@ export function AnalyticsPanel() {
       const blob=await Packer.toBlob(new Document({sections:[{properties:{page:{size:{orientation:PageOrientation.LANDSCAPE}}},children:body}]}));
       const link=document.createElement('a');
       link.href=URL.createObjectURL(blob);
-      link.download='Camarines-Norte-Situation-Report-'+new Date().toISOString().slice(0,10)+'.docx';
+      link.download='Camarines-Norte-Situation-Overview-'+new Date().toISOString().slice(0,10)+'.docx';
       link.click();
       setTimeout(()=>URL.revokeObjectURL(link.href),1000);
     }catch (error) {console.warn('Report export failed',error);setError('Report export failed. Please try again.');}
@@ -162,7 +163,7 @@ export function AnalyticsPanel() {
   return <aside aria-label="Situation overview" className="analytics-panel absolute inset-3 sm:left-auto sm:w-[min(760px,95%)] z-[800] bg-surface-container-lowest shadow-ambient rounded-2xl border border-outline-variant flex flex-col overflow-hidden">
     <header className="p-4 flex items-center justify-between border-b border-outline-variant gap-3">
       <div className="min-w-0"><h2 className="text-xl font-bold">Situation overview</h2><p className="text-sm text-on-surface/70">{scope}</p></div>
-      <div className="flex gap-2 shrink-0"><button className="min-h-11 px-3 border rounded-xl text-sm flex items-center gap-2 whitespace-nowrap" onClick={exportReport} disabled={exporting}><Share size={16} aria-hidden="true"/>{exporting?'Exporting…':'Export Report (Word)'}</button><button aria-label="Close analytics" className="min-w-11 min-h-11 grid place-items-center" onClick={()=>s.setAnalyticsOpen(false)}><X/></button></div>
+      <div className="flex gap-2 shrink-0"><button className="min-h-11 px-3 border rounded-xl text-sm flex items-center gap-2 whitespace-nowrap" onClick={exportReport} disabled={exporting}><Share size={16} aria-hidden="true"/>{exporting?'Exporting…':'Export overview (Word)'}</button><button aria-label="Close analytics" className="min-w-11 min-h-11 grid place-items-center" onClick={()=>s.setAnalyticsOpen(false)}><X/></button></div>
     </header>
     <div className="overflow-y-auto p-4 space-y-6">
       {error && <p role="alert">{error}</p>}
@@ -204,6 +205,8 @@ export function AnalyticsPanel() {
           <span className="text-sm text-right shrink-0"><span className="font-semibold" style={{color:colors[severities.indexOf(h.severity)]}}>{h.severity}</span><span className="block text-on-surface/70">{formatDistanceToNow(new Date(h.dateAdded),{addSuffix:true})}</span></span>
         </button></li>)}</ul>
       </section>}
+      <DisplacedOutside/>
+      <SitrepSection/>
       <ReviewOldIncidents/>
       <OperationsLog/>
       <details className="border-t border-outline-variant pt-2 text-sm"><summary className="min-h-11 cursor-pointer font-semibold py-3">About these numbers</summary>

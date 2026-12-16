@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { Hazard, EvacuationCenter } from './db';
+import { Hazard, EvacuationCenter, type DisplacedCount } from './db';
 import type { PlanningScenario } from './planning';
 
 import { HAZARD_TYPES, FLOOD_COLORS, filterIncidents } from './reference';
@@ -31,6 +31,8 @@ interface AppState {
   mapCenter: [number, number];
   mapZoom: number;
   evacuationCenters: EvacuationCenter[];
+  displaced: DisplacedCount[];
+  setDisplaced: (rows: DisplacedCount[]) => void;
   evacuationCentersVisible: boolean;
   toggleEvacuationCenters: () => void;
   
@@ -127,6 +129,8 @@ export const useStore = create<AppState>((set) => ({
   mapCenter: [14.1167, 122.9500] as [number, number], // Camarines Norte center approx
   mapZoom: 10,
   evacuationCenters: [],
+  displaced: [],
+  setDisplaced: (displaced) => set({ displaced }),
   evacuationCentersVisible: false,
   toggleEvacuationCenters: () => set((state) => ({ evacuationCentersVisible: !state.evacuationCentersVisible })),
 

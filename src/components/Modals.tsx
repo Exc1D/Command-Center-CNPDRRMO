@@ -1,5 +1,5 @@
 import { IncidentForm } from './IncidentForm';
-import { hazardDefinition, INCIDENT_STATUS, INCIDENT_STATUSES, ROAD_STATUS, SEVERITY_STYLE, type IncidentStatus } from '../lib/reference';
+import { hazardDefinition, INCIDENT_STATUS, INCIDENT_STATUSES, ROAD_STATUS, LIFELINE_STATUS, lifelineLabel, SEVERITY_STYLE, type IncidentStatus } from '../lib/reference';
 import { PLANNING_SYMBOLS } from '../lib/planning';
 import { useState, useEffect } from 'react';
 import { useStore, DISASTER_TYPES } from '../lib/store';
@@ -34,11 +34,22 @@ export function PopUpCard() {
   const typeDef = hazardDefinition(selectedHazard.type);
   const isResource = selectedHazard.type === 'resource';
   const isRoad = selectedHazard.type === 'road';
-  const symbolLabel = PLANNING_SYMBOLS.find(symbol => symbol.key === selectedHazard.symbolKey)?.label;
+  const isLifeline = selectedHazard.type === 'lifeline';
+  const isStatusPin = isResource || isRoad || isLifeline;
+  const symbolLabel = isLifeline ? lifelineLabel(selectedHazard.symbolKey) : PLANNING_SYMBOLS.find(symbol => symbol.key === selectedHazard.symbolKey)?.label;
 
-  const severityStyle = !isResource && !isRoad ? SEVERITY_STYLE[selectedHazard.severity] : undefined;
-  const accent = isRoad ? ROAD_STATUS[selectedHazard.severity] : severityStyle?.color ?? typeDef?.color;
-  const kind = isResource ? 'Resource pin' : isRoad ? 'Road / bridge status' : 'Incident report';
+  const severityStyle = !isStatusPin ? SEVERITY_STYLE[selectedHazard.severity] : undefined;
+  const accent = isRoad ? ROAD_STATUS[selectedHazard.severity] : isLifeline ? LIFELINE_STATUS[selectedHazard.severity] : severityStyle?.color ?? typeDef?.color;
+  const kind = isResource ? 'Resource pin' : isRoad ? 'Road / bridge status' : isLifeline ? 'Lifeline status' : 'Incident report';
+  const changeService = async (next: string) => {
+    if (next === selectedHazard.severity) return;
+    setStatusBusy(true);
+    try {
+      await HazardAPI.updateHazard({ ...selectedHazard, severity: next, statusUpdatedAt: new Date().toISOString() });
+      setHazards(await HazardAPI.getAllHazards());
+    } catch { /* the shared sync banner reports authorization and validation failures */ }
+    setStatusBusy(false);
+  };
   const added = new Date(selectedHazard.dateAdded);
   const age = Number.isNaN(added.getTime()) ? '' : formatDistanceToNowStrict(added, { addSuffix: true });
   const status = (selectedHazard.status ?? 'active') as IncidentStatus;
@@ -82,14 +93,21 @@ export function PopUpCard() {
           </button>
         </div>
 
-        {(isRoad || severityStyle || (!isResource && selectedHazard.severity)) && (
+        {(isRoad || isLifeline || severityStyle || (!isResource && selectedHazard.severity)) && (
           <span className="severity-pill" style={{ ['--pill' as string]: accent }}>
             {severityStyle?.badge && <span aria-hidden="true">{severityStyle.badge}</span>}
-            {selectedHazard.severity}{!isRoad && ' severity'}
+            {selectedHazard.severity}{!isRoad && !isLifeline && ' severity'}
           </span>
         )}
 
-        {!isResource && !isRoad && <div className="space-y-2">
+        {isLifeline && <div className="space-y-2">
+          <p className="text-sm text-on-surface/75">{selectedHazard.severity === 'Restored' ? 'Service restored' : 'Service out'}{statusAge && <> · as of <time dateTime={selectedHazard.statusUpdatedAt}>{statusAge}</time></>}</p>
+          {isMapAuthorized && <div role="group" aria-label="Change service status" className="status-buttons">
+            {Object.keys(LIFELINE_STATUS).map(item => <button key={item} type="button" aria-pressed={item === selectedHazard.severity} disabled={statusBusy} onClick={() => changeService(item)}>{item}</button>)}
+          </div>}
+        </div>}
+
+        {!isStatusPin && <div className="space-y-2">
           <p className="flex flex-wrap items-center gap-2 text-sm">
             <span className="status-pill" data-status={status}>{INCIDENT_STATUS[status].label}</span>
             <span className="text-on-surface/75">{INCIDENT_STATUS[status].hint}{statusAge && <> · as of <time dateTime={selectedHazard.statusUpdatedAt}>{statusAge}</time></>}</span>
@@ -99,13 +117,13 @@ export function PopUpCard() {
           </div>}
         </div>}
 
-        {!isResource && !isRoad && ALARM_SEVERITIES.includes(selectedHazard.severity) && (selectedHazard.acknowledgedAt
+        {!isStatusPin && ALARM_SEVERITIES.includes(selectedHazard.severity) && (selectedHazard.acknowledgedAt
           ? <p className="text-xs text-on-surface/75">Acknowledged by {selectedHazard.acknowledgedBy || 'staff'} {formatDistanceToNowStrict(new Date(selectedHazard.acknowledgedAt), { addSuffix: true })}</p>
           : <div className="ack-callout"><p><strong>New</strong> · not yet acknowledged by anyone in the room</p><AckButton hazard={selectedHazard} /></div>)}
 
         <dl className="incident-facts">
           <dt>Location</dt><dd>{[selectedHazard.barangay || 'Barangay unknown', selectedHazard.municipality || 'Location unknown'].join(', ')}</dd>
-          {!isResource && !isRoad && <><dt>People affected</dt><dd>{selectedHazard.affectedPopulation == null ? 'Not reported' : selectedHazard.affectedPopulation.toLocaleString()}{selectedHazard.affectedPopulationBasis === 'population_estimate' && <span className="block text-xs font-normal text-on-surface/70">Provisional population estimate</span>}</dd></>}
+          {!isStatusPin && <><dt>People affected</dt><dd>{selectedHazard.affectedPopulation == null ? 'Not reported' : selectedHazard.affectedPopulation.toLocaleString()}{selectedHazard.affectedPopulationBasis === 'population_estimate' && <span className="block text-xs font-normal text-on-surface/70">Provisional population estimate</span>}</dd></>}
           <dt>Reported</dt><dd>{formatDate(selectedHazard.dateAdded, 'MMM d, yyyy · HH:mm')}</dd>
         </dl>
 
