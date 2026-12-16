@@ -5,6 +5,7 @@ import { X, Users, MapPin } from 'lucide-react';
 import { CENTER_STATUS, centerOccupancyTone, formatDate } from '../lib/utils';
 import { EvacuationCenterAPI } from '../lib/api';
 import type { EvacuationCenter } from '../lib/db';
+import { RecordHistory } from './Operations';
 
 const CENTER_TYPE_LABELS: Record<string, string> = {
   school: 'School',
@@ -138,6 +139,8 @@ export function EvacuationCenterCard() {
             </p>
           </div>
         </div>
+
+        <div className="mb-3"><RecordHistory recordId={selectedEvacuationCenter.id} version={selectedEvacuationCenter.version} /></div>
 
         {isMapAuthorized && selectedEvacuationCenter.syncStatus !== 'conflict' && <OccupancyEditor key={`${selectedEvacuationCenter.id}:${selectedEvacuationCenter.version}`} center={selectedEvacuationCenter} />}
 

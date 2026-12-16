@@ -6,6 +6,7 @@ import { HAZARD_TYPES, FLOOD_COLORS, filterIncidents } from './reference';
 
 // '' = not chosen yet: the map draws Street, so the picker marks Street as the one shown.
 type BaseMapType = '' | 'street' | 'topo' | 'satellite';
+export type Operator = { name: string; role?: string | null; startedAt?: number | null };
 
 interface AppState {
   referenceLayers: string[];
@@ -42,6 +43,10 @@ interface AppState {
 
   // Authorization
   isMapAuthorized: boolean;
+  // Who is signed in on this screen, and who else is on shift (C11).
+  operator: Operator | null;
+  onShift: Operator[];
+  setOperator: (operator: Operator | null, onShift?: Operator[]) => void;
 
   // Sync state
   syncState: { isSyncing: boolean; lastSyncError: string | null };
@@ -129,6 +134,9 @@ export const useStore = create<AppState>((set) => ({
   setSelectedEvacuationCenter: (center) => set({ selectedEvacuationCenter: center }),
 
   isMapAuthorized: false,
+  operator: null,
+  onShift: [],
+  setOperator: (operator, onShift) => set(state => ({ operator, onShift: onShift ?? state.onShift })),
 
   isDropTagModalOpen: false,
   dropTagTempGeometry: null,
@@ -187,7 +195,7 @@ export const useStore = create<AppState>((set) => ({
     selectedBarangay: mapState.selectedBarangay ?? '',
     filteredHazards: filterIncidents(state.hazards,mapState.activeFilters,mapState.selectedMunicipality,mapState.selectedBarangay),
   })),
-  setMapAuthorized: (isMapAuthorized) => set({ isMapAuthorized }),
+  setMapAuthorized: (isMapAuthorized) => set(isMapAuthorized ? { isMapAuthorized } : { isMapAuthorized, operator: null, onShift: [] }),
   
   openDropTagModal: (geom) => set({ isDropTagModalOpen: true, dropTagTempGeometry: geom }),
   closeDropTagModal: () => set({ isDropTagModalOpen: false, dropTagTempGeometry: null }),

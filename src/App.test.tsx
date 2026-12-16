@@ -307,7 +307,7 @@ describe('App', () => {
 
     it('shows the editing state in the header and opens the PIN to unlock', async () => {
       render(<App />);
-      await userEvent.click(screen.getByRole('button', { name: 'View only. Unlock editing' }));
+      await userEvent.click(screen.getByRole('button', { name: 'View only. Sign in to edit' }));
       expect(useStore.getState()).toMatchObject({ isPinModalOpen: true, pinActionType: 'unlock' });
     });
   });

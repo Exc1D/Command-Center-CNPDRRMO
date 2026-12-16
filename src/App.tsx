@@ -18,6 +18,7 @@ import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { format } from "date-fns";
 import { liveQuery } from "dexie";
 import { HAZARD_TYPES, hazardDefinition } from "./lib/reference";
+import { loadSession, signOut, useIdleLock } from "./components/Operations";
 
 const AnalyticsPanel = lazy(() => import('./components/AnalyticsPanel').then(module => ({ default: module.AnalyticsPanel })));
 
@@ -49,14 +50,16 @@ export default function App() {
     return () => sub.unsubscribe();
   }, []);
 
-  useEffect(() => {
-    fetch('/api/session').then(response => response.json()).then(data => setMapAuthorized(data.valid === true)).catch(() => {});
-  }, [setMapAuthorized]);
+  useEffect(() => { void loadSession(); }, []);
+  // A shared workstation left unlocked locks itself (decision D1).
+  useIdleLock();
 
   useEffect(() => {
     const refresh = async () => {
       try {
         if (isMapAuthorized) {
+          // Keeps "on shift" current and notices a session that expired on the server.
+          void loadSession();
           await HazardAPI.syncPending();
           await EvacuationCenterAPI.syncPending();
           try { await PlanningAPI.syncPending(usePlanningStore.getState().sessionId); } catch { /* cached drafts remain available */ }
@@ -299,16 +302,20 @@ function SystemStatus() {
 async function toggleEditing() {
   const s = useStore.getState();
   if (!s.isMapAuthorized) { s.openPinModal('unlock'); return; }
-  try { const r = await fetch('/api/logout', { method: 'POST' }); if (!r.ok) throw new Error('Could not lock operations'); s.setMapAuthorized(false); }
-  catch { s.setSyncError('Could not end the session. Try again.'); }
+  await signOut();
 }
 
-// Edit state is always visible in the header (clear mode boundaries), whether or not the sidebar is open.
+// Edit state is always visible in the header (clear mode boundaries), and names who is signed in (C9, C11).
 function EditingChip() {
   const on = useStore(state => state.isMapAuthorized);
-  return <button onClick={toggleEditing} data-on={on} className="edit-chip" title={on ? 'Lock editing' : 'Unlock editing with the PIN'} aria-label={on ? 'Editing on. Lock editing' : 'View only. Unlock editing'}>
+  const operator = useStore(state => state.operator);
+  const others = useStore(state => state.onShift.filter(person => person.name !== state.operator?.name).length);
+  const who = operator ? `${operator.name}${operator.role ? `, ${operator.role}` : ''}` : 'unnamed operator';
+  const shift = others ? ` ${others} other${others === 1 ? '' : 's'} on shift.` : '';
+  return <button onClick={toggleEditing} data-on={on} className="edit-chip" title={on ? `Signed in as ${who}.${shift} Tap to sign out and lock editing` : 'Sign in to edit'} aria-label={on ? `Editing as ${who}.${shift} Sign out and lock editing` : 'View only. Sign in to edit'}>
     {on ? <LockOpen size={16} aria-hidden="true" /> : <LockKeyhole size={16} aria-hidden="true" />}
-    <span className="max-sm:hidden">{on ? 'Editing on' : 'View only'}</span>
+    <span className="max-sm:hidden edit-chip-name">{on ? operator?.name ?? 'Editing on' : 'View only'}</span>
+    {on && others > 0 && <small className="max-lg:hidden">+{others} on shift</small>}
   </button>;
 }
 

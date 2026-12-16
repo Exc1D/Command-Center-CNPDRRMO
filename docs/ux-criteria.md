@@ -1,6 +1,6 @@
 # UX criteria for the Command Center
 
-These are the criteria used to review and redesign the interface in December 2026. Each one comes from published guidance on control-room, emergency-management or map interfaces. Each finding below names the criterion it fails.
+These are the criteria used to review and redesign the interface in December 2026. C11 to C14 were added after the best-practice completeness audit of 16 December 2026, and cover what happens to information after it is drawn. Each one comes from published guidance on control-room, emergency-management or map interfaces. Each finding below names the criterion it fails.
 
 ## Criteria
 
@@ -16,6 +16,10 @@ These are the criteria used to review and redesign the interface in December 202
 | C8 | **Large, forgiving targets and legible type.** Targets are at least 44 px for stylus and touch. Text is at least 12 px and meets 4.5:1 contrast. Touch is less precise than a mouse. | WCAG 2.2 SC 2.5.8 and 1.4.3; [NN/g mobile maps](https://www.nngroup.com/articles/mobile-maps-locations/); PRODUCT.md |
 | C9 | **Clear mode boundaries.** The operator always knows which workspace they are in, and whether editing is unlocked. | PRODUCT.md principle 5; Nielsen heuristic 1 |
 | C10 | **Time is part of the picture.** Show the current time and how old each report is, as relative ages ("38 min ago") rather than only raw timestamps. | Endsley, comprehension and projection levels |
+| C11 | **Every report has a state, a time and an owner.** An operator can tell whether a report is unverified, active or resolved, when that last changed, and who changed it. | ICS 214 activity log ([FEMA ICS forms](https://training.fema.gov/emiweb/is/icsresource/assets/nims%20ics%20forms%20booklet.v3.pdf)); WebEOC Significant Events and Sign In/Sign Out boards ([board definitions](https://tlcgis.org/eoc/Help/Board-Definitions)); NDRRMC SitRep "Actions taken" column |
+| C12 | **Alarms wait for acknowledgement, and stay rare.** Only Severe and Critical alarm. An alarm stays visible until acknowledged, then turns calm. Bursts are grouped. | ISA-18.2 alarm states ([state diagram](https://documentation.iconics.com/v10.97.3/Content/Alarming/Alarm%20Server/Alarm%20References/alarm-state-transition-diagram.htm)); EEMUA 191 rate bands ([ASM benchmark](https://process.honeywell.com/content/dam/process/en/documents/document-lists/doc_asm-consortium/white-papers/February%2028%202005%20-%20Acheiving%20Effective%20Alarm%20System%20Performance%20Benchmarking.pdf)); [Helgerson et al. 2018](https://par.nsf.gov/servlets/purl/10091262) |
+| C13 | **Report in the form the next level reads.** Exports follow the NDRRMC SitRep and DSWD DROMIC layout, are numbered and carry one "as of" cut-off. | [NDRRMC SitRep #12, STY Rolly](https://archive.org/download/ndrrmc-sitrep-20/NDRRMC_20-22W_Rolly_SitRep%2312.pdf); [DSWD DROMIC report](https://dromic.dswd.gov.ph/wp-content/uploads/2024/12/DSWD-DROMIC-Report-4-on-the-Effects-of-Shear-Line-as-of-05-December-2024-6AM.pdf) |
+| C14 | **The picture survives the network.** Everything an operator needs to act works offline, and the app says whether this device is ready. | [Esri / Missouri SEMA](https://www.esri.com/en-us/industries/blog/articles/how-missouri-sema-modernized-situational-awareness-with-gis); [MDN PWA caching](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Caching); [OSM tile usage policy](https://operations.osmfoundation.org/policies/tiles/) |
 
 ## Findings in the September build and what changed
 

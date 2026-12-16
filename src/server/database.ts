@@ -66,6 +66,14 @@ export async function createDatabase(url?: string): Promise<Database> {
     `CREATE TABLE IF NOT EXISTS planning_previews (
       scenario_id TEXT PRIMARY KEY, document TEXT NOT NULL
     )`,
+    // Who did what, when (C11). Append-only: one row per change to an operational record.
+    `CREATE TABLE IF NOT EXISTS operations_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, received_at TEXT NOT NULL,
+      operator TEXT NOT NULL, role TEXT, signed_in_as TEXT, record_type TEXT NOT NULL,
+      record_id TEXT NOT NULL, record_title TEXT, action TEXT NOT NULL, changes TEXT, note TEXT
+    )`,
+    `CREATE INDEX IF NOT EXISTS operations_events_record ON operations_events (record_id, id)`,
+    `CREATE INDEX IF NOT EXISTS operations_events_at ON operations_events (at)`,
     `CREATE TABLE IF NOT EXISTS planning_events (
       id INTEGER PRIMARY KEY AUTOINCREMENT, scenario_id TEXT NOT NULL, event TEXT NOT NULL,
       data TEXT NOT NULL, created_at INTEGER NOT NULL
@@ -83,6 +91,8 @@ export async function createDatabase(url?: string): Promise<Database> {
     ['evacuation_centers', 'familiesNow', 'INTEGER NOT NULL DEFAULT 0'], ['evacuation_centers', 'personsNow', 'INTEGER NOT NULL DEFAULT 0'],
     ['evacuation_centers', 'familiesCumulative', 'INTEGER NOT NULL DEFAULT 0'], ['evacuation_centers', 'personsCumulative', 'INTEGER NOT NULL DEFAULT 0'],
     ['evacuation_centers', 'occupancyUpdatedAt', 'TEXT'],
+    ['operations_sessions', 'operator_name', 'TEXT'], ['operations_sessions', 'role', 'TEXT'],
+    ['operations_sessions', 'started_at', 'INTEGER'],
   ];
   for (const [table, column, type] of migrations) {
     const columns = (await db.execute(`PRAGMA table_info(${table})`)).rows as Row[];

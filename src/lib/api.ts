@@ -4,7 +4,7 @@ import { db, type EvacuationCenter, type Hazard, type SyncStatus } from './db';
 import { useStore } from './store';
 
 const OFFLINE_WARNING = 'Operating offline — changes are safely queued';
-type SyncRecord = { id: string; version?: number; conflictData?: string; syncStatus?: SyncStatus };
+type SyncRecord = { id: string; version?: number; conflictData?: string; syncStatus?: SyncStatus; editedBy?: string; editedAt?: string; changeNote?: string };
 
 const statusOf = (error: unknown) => axios.isAxiosError(error) ? error.response?.status : undefined;
 
@@ -53,6 +53,14 @@ async function merge<T extends SyncRecord>(table: Table<T, string>, server: T[],
   return [...merged, ...kept, ...pending.filter(item => item.syncStatus !== 'pending_delete'), ...[...conflicts.values()].filter(item => !serverIds.has(item.id))];
 }
 
+// Every local write carries its author and time, so a change queued offline is credited correctly.
+function stamp<T extends object>(record: T): T {
+  const operator = useStore.getState().operator?.name;
+  return { ...record, editedBy: operator ?? (record as { editedBy?: string }).editedBy, editedAt: new Date().toISOString() };
+}
+const authorship = (record?: { editedBy?: string; editedAt?: string; changeNote?: string }) =>
+  record ? { editedBy: record.editedBy, editedAt: record.editedAt, changeNote: record.changeNote } : {};
+
 const comparable = (record: object, field: string) =>
   JSON.stringify((record as Record<string, unknown>)[field] ?? (field === 'affectedPopulationBasis' ? 'reported' : null));
 
@@ -75,10 +83,12 @@ function syncedTable<T extends SyncRecord>({ table, endpoint, fields, fromServer
   // was requested before it, so its snapshot may predate the record.
   const touched = new Map<string, number>();
   const touch = (id: string) => touched.set(id, issued);
-  const save = (record: Draft, syncStatus: SyncStatus, version = record.version) => { touch(record.id); return table.put({ ...record, version, syncStatus } as T); };
+  // A change note belongs to one change: once it reaches the server it is not sent again.
+  const save = (record: Draft, syncStatus: SyncStatus, version = record.version) => { touch(record.id); return table.put({ ...record, version, syncStatus, changeNote: syncStatus === 'synced' ? undefined : (record as SyncRecord).changeNote } as T); };
   const markSynced = (id: string, version: number | undefined) => { touch(id); return table.update(id, record => {
     record.version = version;
     record.syncStatus = 'synced';
+    delete record.changeNote;
   }); };
 
   async function resolveConflict(error: unknown, local: Draft) {
@@ -116,7 +126,8 @@ function syncedTable<T extends SyncRecord>({ table, endpoint, fields, fromServer
       return (await table.toArray()).filter(record => record.syncStatus !== 'pending_delete');
     },
 
-    async add(record: Draft) {
+    async add(input: Draft) {
+      const record = stamp(input);
       try {
         if (navigator.onLine) {
           const response = await axios.post(endpoint, record);
@@ -134,7 +145,8 @@ function syncedTable<T extends SyncRecord>({ table, endpoint, fields, fromServer
       await save(record, 'pending_add');
     },
 
-    async update(record: Draft) {
+    async update(input: Draft) {
+      const record = stamp(input);
       if ((await table.get(record.id))?.syncStatus === 'pending_add') {
         await save(record, 'pending_add');
         if (navigator.onLine) await api.syncPending();
@@ -154,9 +166,10 @@ function syncedTable<T extends SyncRecord>({ table, endpoint, fields, fromServer
     },
 
     async remove(id: string) {
+      const author = stamp({});
       try {
         if (navigator.onLine) {
-          await axios.delete(`${endpoint}/${id}`);
+          await axios.delete(`${endpoint}/${id}`, { data: author });
           touch(id);
           await table.delete(id);
           return;
@@ -170,7 +183,7 @@ function syncedTable<T extends SyncRecord>({ table, endpoint, fields, fromServer
         reportQueued(error);
       }
       const existing = await table.get(id);
-      if (existing) await save(existing, 'pending_delete');
+      if (existing) await save({ ...existing, ...author }, 'pending_delete');
     },
 
     async acceptConflict(id: string) {
@@ -217,7 +230,7 @@ function syncedTable<T extends SyncRecord>({ table, endpoint, fields, fromServer
             }
           });
           await process('pending_delete', async record => {
-            try { await axios.delete(`${endpoint}/${record.id}`); }
+            try { await axios.delete(`${endpoint}/${record.id}`, { data: authorship(record) }); }
             catch (error) { if (statusOf(error) !== 404) throw error; }
             touch(record.id);
             await table.delete(record.id);

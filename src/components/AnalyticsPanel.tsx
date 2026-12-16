@@ -1,3 +1,4 @@
+import { OperationsLog } from './Operations';
 import { resolveModernColors } from '../lib/resolveModernColors';
 import { useState } from 'react';
 import { X, Share, AlertTriangle, CheckCircle2, HelpCircle } from 'lucide-react';
@@ -202,6 +203,7 @@ export function AnalyticsPanel() {
           <span className="text-sm text-right shrink-0"><span className="font-semibold" style={{color:colors[severities.indexOf(h.severity)]}}>{h.severity}</span><span className="block text-on-surface/70">{formatDistanceToNow(new Date(h.dateAdded),{addSuffix:true})}</span></span>
         </button></li>)}</ul>
       </section>}
+      <OperationsLog/>
       <details className="border-t border-outline-variant pt-2 text-sm"><summary className="min-h-11 cursor-pointer font-semibold py-3">About these numbers</summary>
         <ul className="list-disc pl-5 space-y-1 text-on-surface/80">
           <li>Figures come from incidents recorded in this app and follow the location and incident-type filters, which are shared with the map.</li>

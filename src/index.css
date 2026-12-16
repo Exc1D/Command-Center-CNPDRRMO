@@ -703,3 +703,34 @@ textarea:disabled {
 @media (max-width: 767px) { .header-clock { display: none; } }
 @media (max-width: 680px) { .summary-card { flex-shrink: 0; } }
 .severity-key { display: grid; grid-template-columns: 1fr 1fr; }
+
+/* ── Operations layer (adoption plan, December 2026) ── */
+/* Shared segmented control for short choice lists (C7: every choice visible). */
+.segmented-row { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: 11px; background: rgb(118 118 128 / 0.12); }
+.segmented-option { flex: 1 1 auto; min-height: 44px; padding: 0 12px; border-radius: 9px; color: var(--ink-2); font-size: 13px; font-weight: 600; }
+.segmented-option:hover { color: var(--ink-1); }
+.segmented-option[aria-checked="true"], .segmented-option[aria-pressed="true"] { background: var(--card); color: var(--ink-1); box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); }
+
+/* Change history and the operations log (C11). */
+.record-history summary { display: flex; align-items: center; gap: 6px; min-height: 44px; font-size: 14px; font-weight: 600; color: var(--color-tertiary); cursor: pointer; list-style: none; }
+.record-history summary::-webkit-details-marker { display: none; }
+.event-list { display: grid; gap: 2px; }
+.event-row { display: grid; grid-template-columns: 64px 1fr; gap: 10px; padding: 8px 0; border-top: 0.5px solid var(--color-outline-variant); font-size: 13px; }
+.event-row time { font-weight: 700; font-variant-numeric: tabular-nums; display: flex; flex-direction: column; }
+.event-row time small { font-weight: 500; font-size: 12px; color: rgb(60 60 67 / 0.72); }
+.event-record { font-weight: 700; }
+.event-what { color: var(--ink-1); }
+.event-note { font-style: italic; color: rgb(60 60 67 / 0.85); }
+.event-who { font-size: 12px; color: rgb(60 60 67 / 0.72); }
+
+/* Sign-in: who is at the screen (C11), large targets for stylus and touch (C8). */
+.signin-recent { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.signin-recent button { min-height: 48px; padding: 6px 12px; border-radius: 12px; background: rgb(118 118 128 / 0.12); text-align: left; font-weight: 600; font-size: 14px; line-height: 1.2; }
+.signin-recent button small { display: block; font-weight: 500; font-size: 12px; color: rgb(60 60 67 / 0.72); }
+.signin-recent button[aria-pressed="true"] { background: #e3effb; box-shadow: inset 0 0 0 2px var(--color-tertiary); }
+.signin-input { width: 100%; min-height: 48px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--color-outline-variant); background: var(--color-surface-container-lowest); font-size: 16px; }
+.signin-input:focus-visible { outline: 2px solid var(--color-tertiary); outline-offset: 1px; }
+.signin-continue { width: 100%; min-height: 48px; border-radius: 12px; background: var(--color-tertiary); color: white; font-weight: 700; font-size: 15px; }
+.signin-continue:disabled { opacity: 0.4; }
+.edit-chip-name { max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.edit-chip small { font-weight: 500; opacity: 0.8; }

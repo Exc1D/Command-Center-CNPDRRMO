@@ -10,6 +10,7 @@ import { Edit3, X, AlertTriangle, ShieldAlert, Check, Delete, CloudUpload, Cross
 import { detectLocationFromGeometry, formatDate, getCentroid } from '../lib/utils';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { MAP_CONFIG } from '../lib/constants';
+import { OPERATOR_ROLES, RecordHistory, loadSession, recentOperators, rememberOperator } from './Operations';
 
 export function DropTagModal() {
   const {isDropTagModalOpen,dropTagTempGeometry,closeDropTagModal}=useStore();
@@ -88,6 +89,8 @@ export function PopUpCard() {
           </p>
         </div>
 
+        <RecordHistory recordId={selectedHazard.id} version={selectedHazard.version} />
+
         {selectedHazard.syncStatus && selectedHazard.syncStatus !== 'synced' && selectedHazard.syncStatus !== 'conflict' && (
           <p className="flex items-center gap-2 rounded-xl bg-[#fff4d6] text-[#7a4f00] px-3 py-2 text-sm font-semibold">
             <CloudUpload size={16} aria-hidden="true" /> Saved on this device, not yet sent to the server
@@ -137,6 +140,11 @@ export function PinModal() {
   const [isVerifying, setIsVerifying] = useState(false);
   const [success, setSuccess] = useState(false);
   const [message, setMessage] = useState('');
+  // Unlocking starts by asking who is at the screen, so every change carries a name (C11, decision D1).
+  const [step, setStep] = useState<'who' | 'pin'>('pin');
+  const [name, setName] = useState('');
+  const [role, setRole] = useState('');
+  const recent = isPinModalOpen ? recentOperators() : [];
   const busy = error || isVerifying || success;
   // Short buzz on phones that support it; silently skipped elsewhere.
   const buzz = (pattern: number | number[]) => navigator.vibrate?.(pattern);
@@ -149,8 +157,12 @@ export function PinModal() {
       setIsVerifying(false);
       setSuccess(false);
       setMessage('');
+      const last = recentOperators()[0];
+      setName(last?.name ?? '');
+      setRole(last?.role ?? '');
+      setStep(pinActionType === 'unlock' ? 'who' : 'pin');
     }
-  }, [isPinModalOpen]);
+  }, [isPinModalOpen, pinActionType]);
 
   useEffect(() => {
     if (pin.length === 4 && !isVerifying) {
@@ -165,7 +177,9 @@ export function PinModal() {
       const response = await fetch('/api/verify-pin', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pin }),
+        body: JSON.stringify(pinActionType === 'unlock'
+          ? { pin, name: name.trim(), role: role || undefined }
+          : { pin, name: useStore.getState().operator?.name, role: useStore.getState().operator?.role ?? undefined }),
       });
       const data = await response.json();
       if (data.valid) {
@@ -173,6 +187,10 @@ export function PinModal() {
         setSuccess(true);
         buzz(30);
         await new Promise(resolve => setTimeout(resolve, 450));
+        if (data.operator) {
+          useStore.getState().setOperator(data.operator);
+          if (pinActionType === 'unlock') rememberOperator(data.operator);
+        }
         if (pinActionType === 'delete') {
           await handleDelete();
         } else if (pinActionType === 'unlock') {
@@ -202,6 +220,7 @@ export function PinModal() {
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
       if (!isPinModalOpen) return;
+      if (step === 'who') { if (e.key === 'Escape') closePinModal(); return; }
       if (e.key >= '0' && e.key <= '9') {
         if (pin.length < 4 && !busy) {
           setPin(prev => prev + e.key);
@@ -214,7 +233,7 @@ export function PinModal() {
     };
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [isPinModalOpen, pin, busy]);
+  }, [isPinModalOpen, pin, busy, step]);
 
   const handleDelete = async () => {
     if (pinActionData) {
@@ -239,6 +258,7 @@ export function PinModal() {
   const handleUnlock = () => {
     setMapAuthorized(true);
     closePinModal();
+    void loadSession();
   };
 
   const handleKeyPress = (num: string) => {
@@ -248,6 +268,40 @@ export function PinModal() {
   };
 
   if (!isPinModalOpen) return null;
+
+  if (step === 'who') {
+    const ready = name.trim().length > 0 && role !== '';
+    return (
+      <div className="backdrop-in fixed inset-0 z-[2000] flex items-center justify-center bg-on-surface/20 backdrop-blur-sm p-4">
+        <form
+          onSubmit={event => { event.preventDefault(); if (ready) setStep('pin'); }}
+          aria-labelledby="signin-title"
+          className="w-[min(420px,100%)] bg-surface-container-lowest shadow-ambient rounded-2xl p-6 relative space-y-4"
+        >
+          <button type="button" aria-label="Close sign-in" onClick={closePinModal} className="location-card-close absolute top-4 right-4 w-10! h-10!"><X className="w-5 h-5" /></button>
+          <div>
+            <h2 id="signin-title" className="text-xl font-display font-bold">Who is signing in?</h2>
+            <p className="text-sm text-on-surface/75 mt-1">Your name is saved with every change you make, so the team can see who did what.</p>
+          </div>
+          {recent.length > 0 && <div className="signin-recent" aria-label="Recent names on this device">
+            {recent.map(item => <button type="button" key={item.name} aria-pressed={item.name === name} onClick={() => { setName(item.name); setRole(item.role ?? ''); }}>
+              {item.name}{item.role && <small>{item.role}</small>}
+            </button>)}
+          </div>}
+          <label className="block text-sm font-semibold">Name
+            <input className="signin-input mt-1" value={name} maxLength={60} autoComplete="name" autoFocus={!recent.length} onChange={event => setName(event.target.value)} placeholder="e.g. Juan Dela Cruz" />
+          </label>
+          <fieldset>
+            <legend className="text-sm font-semibold mb-1">Role on this shift</legend>
+            <div role="radiogroup" aria-label="Role" className="segmented-row">
+              {OPERATOR_ROLES.map(item => <button type="button" key={item} role="radio" aria-checked={role === item} onClick={() => setRole(item)} className="segmented-option">{item}</button>)}
+            </div>
+          </fieldset>
+          <button type="submit" disabled={!ready} className="signin-continue">Continue to PIN</button>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div className="backdrop-in fixed inset-0 z-[2000] flex items-center justify-center bg-on-surface/20 backdrop-blur-sm">
@@ -269,6 +323,9 @@ export function PinModal() {
             {success ? <Check className="w-7 h-7" strokeWidth={3} /> : pinActionType === 'unlock' ? <ShieldAlert className="w-6 h-6" /> : '!'}
           </motion.div>
           <h2 className="text-xl font-display font-bold tracking-tight text-on-surface">Enter PIN</h2>
+          {pinActionType === 'unlock' && <button type="button" onClick={() => setStep('who')} disabled={busy} className="mt-1 min-h-11 px-2 text-sm font-semibold text-tertiary">
+            Signing in as {name.trim()}{role ? ` · ${role}` : ''} · Change
+          </button>}
           <p className="text-[11px] text-on-surface/60 mt-2 font-medium uppercase tracking-[0.05em]">
             {pinActionType === 'unlock' 
               ? 'Enter the 4-digit PIN to add and edit pins on the map.' 

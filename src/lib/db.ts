@@ -20,6 +20,10 @@ export interface Hazard {
   version?: number;
   conflictData?: string;
   syncStatus?: SyncStatus;
+  // Who made the last local change and when, sent with it so the log credits the right person (C11).
+  editedBy?: string;
+  editedAt?: string;
+  changeNote?: string;
 }
 
 export interface EvacuationCenter {
@@ -41,6 +45,9 @@ export interface EvacuationCenter {
   version?: number;
   conflictData?: string;
   syncStatus?: SyncStatus;
+  editedBy?: string;
+  editedAt?: string;
+  changeNote?: string;
 }
 
 export class OfflineDB extends Dexie {

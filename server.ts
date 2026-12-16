@@ -9,6 +9,7 @@ import { z } from "zod";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { createPlanningRouter } from "./src/server/planning";
 import { all, createDatabase, execute, one, type Database } from "./src/server/database";
+import { diffRecord, editFields, eventStatement, eventsRouter, operatorName, operatorRole, type SessionRow } from "./src/server/operations";
 
 import { HAZARD_TYPES, LEGACY_TYPES, ROAD_STATUS, canonicalLocation, municipalities, EXPOSURE_LAYERS, FLOOD_COLORS } from './src/lib/reference';
 import { PLANNING_SYMBOLS } from './src/lib/planning';
@@ -45,7 +46,10 @@ const hazardSchema = z.object({
   geometry: geometrySchema,
   dateAdded: z.string().datetime(),
   version: z.number().int().nonnegative().optional(),
+  ...editFields,
 });
+const HAZARD_FIELDS = ['type', 'symbolKey', 'severity', 'title', 'municipality', 'barangay', 'notes', 'geometry', 'affectedPopulation', 'affectedPopulationBasis'] as const;
+const CENTER_FIELDS = ['name', 'type', 'capacity', 'municipality', 'barangay', 'coordinates', 'status', 'familiesNow', 'personsNow', 'familiesCumulative', 'personsCumulative'] as const;
 
 // Resource pins and road status reuse operational storage and offline sync without becoming incidents.
 function validPinKind(record: { type: unknown; severity: unknown; symbolKey?: unknown; geometry?: { type?: string }; affectedPopulation?: unknown; affectedPopulationBasis?: unknown }) {
@@ -73,11 +77,15 @@ const evacuationCenterSchema = z.object({
   familiesCumulative: headcount.optional(),
   personsCumulative: headcount.optional(),
   occupancyUpdatedAt: z.string().datetime().optional(),
+  ...editFields,
 });
 // DROMIC cumulative counts include everyone currently inside. ponytail: checked only when both sides are sent; the card always sends both.
 const cumulativeCoversNow = (center: { familiesNow?: number; personsNow?: number; familiesCumulative?: number; personsCumulative?: number }) =>
   (center.familiesNow == null || center.familiesCumulative == null || center.familiesCumulative >= center.familiesNow)
   && (center.personsNow == null || center.personsCumulative == null || center.personsCumulative >= center.personsNow);
+
+// libsql rejects undefined; a missing optional value is stored as NULL.
+const bindAll = (...values: unknown[]) => values.map(value => value === undefined ? null : value) as (string | number | null)[];
 
 const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -95,12 +103,13 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
     });
   };
   const tokenFrom = (request: express.Request) => request.headers.cookie?.match(/(?:^|;\s*)operationsToken=([^;]+)/)?.[1];
-  const operationsSessionId = async (request: express.Request) => {
+  const operationsSession = async (request: express.Request) => {
     const token = tokenFrom(request);
     if (!token) return undefined;
-    const session = await one<{ id: string }>(db, 'SELECT id FROM operations_sessions WHERE token = ? AND expires_at > ?', token, Date.now());
-    return session?.id;
+    return one<SessionRow>(db, 'SELECT id, operator_name, role, started_at FROM operations_sessions WHERE token = ? AND expires_at > ?', token, Date.now());
   };
+  const operationsSessionId = async (request: express.Request) => (await operationsSession(request))?.id;
+  const sessionOf = (response: express.Response) => response.locals.session as SessionRow | undefined;
   const hasOperationsSession = async (request: express.Request) => Boolean(await operationsSessionId(request));
 
   app.post('/api/verify-pin', (request, response, next) => {
@@ -113,6 +122,10 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
       const now = Date.now();
       const { pin } = request.body;
       if (typeof pin !== 'string' || !/^\d{4}$/.test(pin)) return response.status(400).json({ error: 'Invalid PIN format' });
+      // Name and role are optional on the wire so an older cached client can still sign in; the current
+      // client always sends them. A repeat PIN (for a delete) keeps the name of the session it replaces.
+      const name = operatorName.safeParse(request.body.name), role = operatorRole.safeParse(request.body.role);
+      if (request.body.name !== undefined && !name.success) return response.status(400).json({ error: 'Enter a name of up to 60 characters' });
       // Count the attempt atomically before checking, so parallel requests across instances can't slip past the limit.
       const attempt = await one<{ count: number }>(db, `INSERT INTO pin_attempts (ip, count, reset_at) VALUES (?, 1, ?)
         ON CONFLICT(ip) DO UPDATE SET
@@ -125,13 +138,16 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
         return response.status(401).json({ valid: false });
       }
       const token = randomUUID();
+      const previous = await operationsSession(request);
+      const operator = name.success ? name.data : previous?.operator_name ?? null;
+      const operatorRoleValue = role.success ? role.data : name.success ? null : previous?.role ?? null;
       await db.batch([
         { sql: 'DELETE FROM pin_attempts WHERE ip = ? OR reset_at <= ?', args: [key, now] },
         { sql: 'DELETE FROM operations_sessions WHERE expires_at <= ?', args: [now] },
-        { sql: 'INSERT INTO operations_sessions (token, id, expires_at) VALUES (?, ?, ?)', args: [token, randomUUID(), now + 8 * 60 * 60 * 1000] },
+        { sql: 'INSERT INTO operations_sessions (token, id, expires_at, operator_name, role, started_at) VALUES (?, ?, ?, ?, ?, ?)', args: [token, randomUUID(), now + 8 * 60 * 60 * 1000, operator, operatorRoleValue, previous?.operator_name === operator && previous?.started_at ? previous.started_at : now] },
       ], 'write');
       response.setHeader('Set-Cookie', `operationsToken=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`);
-      response.json({ valid: true });
+      response.json({ valid: true, operator: operator ? { name: operator, role: operatorRoleValue } : null });
     } catch (error) {
       next(error);
     }
@@ -150,8 +166,20 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
     }
   });
 
-  app.get('/api/session', (request, response, next) => {
-    hasOperationsSession(request).then(valid => response.json({ valid }), next);
+  // Who is signed in here, and who else is on shift (names are shown only to signed-in staff).
+  app.get('/api/session', async (request, response, next) => {
+    try {
+      response.setHeader('Cache-Control', 'no-store');
+      const session = await operationsSession(request);
+      if (!session) return response.json({ valid: false });
+      const onShift = await all<{ name: string; role: string | null; started_at: number | null }>(db,
+        'SELECT operator_name AS name, MAX(role) AS role, MIN(started_at) AS started_at FROM operations_sessions WHERE expires_at > ? AND operator_name IS NOT NULL GROUP BY operator_name ORDER BY operator_name', Date.now());
+      response.json({
+        valid: true,
+        operator: session.operator_name ? { name: session.operator_name, role: session.role, startedAt: session.started_at } : null,
+        onShift: onShift.map(row => ({ name: row.name, role: row.role, startedAt: row.started_at })),
+      });
+    } catch (error) { next(error); }
   });
   app.post('/api/logout', (request, response, next) => {
     const token = tokenFrom(request);
@@ -164,8 +192,10 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
   // Protect every current and future mutation at one boundary; public reads opt in inside their routers.
   app.use((request, response, next) => {
     if (['GET', 'HEAD', 'OPTIONS'].includes(request.method) || request.path === '/api/verify-pin') return next();
-    operationsSessionId(request).then(sessionId => {
+    operationsSession(request).then(session => {
+      const sessionId = session?.id;
       if (!sessionId) return response.status(401).json({ error: 'Authorization required' });
+      response.locals.session = session;
       response.on('finish', () => {
         if (response.statusCode < 400 && request.path !== '/api/logout') {
           recordAudit(sessionId, request.method, request.path);
@@ -206,6 +236,7 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
   });
 
   app.use('/api/planning', createPlanningRouter(db, hasOperationsSession, provinceBoundary));
+  app.use('/api/events', eventsRouter(db, operationsSession));
 
   // One 500 shape for every record route; each failure gets an id that operators can quote from the logs.
   const route = (what: string, handler: express.RequestHandler, duplicate?: string): express.RequestHandler => async (req, res, next) => {
@@ -232,7 +263,12 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
     app.delete(`${base}/:id`, route(`delete ${noun}`, async (req, res) => {
       const { id } = req.params;
       if (!uuidRegex.test(id)) return res.status(400).json({ error: `Invalid ${noun} ID format` });
-      const result = await execute(db, `DELETE FROM ${table} WHERE id = ?`, id);
+      const edit = z.object(editFields).safeParse(req.body ?? {});
+      const current = await one<{ title?: string; name?: string }>(db, `SELECT * FROM ${table} WHERE id = ?`, id);
+      const [result] = await db.batch([
+        { sql: `DELETE FROM ${table} WHERE id = ?`, args: [id] },
+        eventStatement(sessionOf(res), { recordType: table, recordId: id, recordTitle: current?.title ?? current?.name, action: 'deleted', onlyIfChanged: true, ...(edit.success ? { editedBy: edit.data.editedBy, editedAt: edit.data.editedAt, note: edit.data.changeNote } : {}) }),
+      ], 'write');
       if (result.rowsAffected === 0) return res.status(404).json({ error: `${label} not found` });
       res.json({ success: true });
     }));
@@ -246,10 +282,12 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
     const location = canonicalLocation(parsed.data.municipality,parsed.data.barangay);
     if (!location) return res.status(400).json({error:'Select a valid municipality and barangay'});
     const {municipality,barangay} = location;
-    await execute(db, `
-      INSERT INTO hazards (id, type, severity, title, municipality, barangay, notes, geometry, dateAdded, affectedPopulation, affectedPopulationBasis, symbolKey)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `, id, type, severity, title || '', municipality || '', barangay || '', notes, JSON.stringify(geometry), dateAdded, affectedPopulation ?? null, affectedPopulationBasis ?? 'reported', symbolKey ?? null);
+    await db.batch([
+      { sql: `INSERT INTO hazards (id, type, severity, title, municipality, barangay, notes, geometry, dateAdded, affectedPopulation, affectedPopulationBasis, symbolKey)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        args: [id, type, severity, title || '', municipality || '', barangay || '', notes, JSON.stringify(geometry), dateAdded, affectedPopulation ?? null, affectedPopulationBasis ?? 'reported', symbolKey ?? null] },
+      eventStatement(sessionOf(res), { recordType: 'hazards', recordId: id, recordTitle: title, action: 'created', editedBy: parsed.data.editedBy, editedAt: parsed.data.editedAt ?? dateAdded, note: parsed.data.changeNote }),
+    ], 'write');
     res.status(201).json({ success: true, id, version: 1 });
   }, 'Hazard already exists'));
 
@@ -273,7 +311,8 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
       affectedPopulationBasis = 'reported';
     }
 
-    const result = await execute(db, `
+    const changes = diffRecord(current, { ...parsed.data, affectedPopulation, affectedPopulationBasis }, HAZARD_FIELDS);
+    const [result] = await db.batch([{ sql: `
       UPDATE hazards
       SET affectedPopulationBasis = COALESCE(?, affectedPopulationBasis),
           affectedPopulation = CASE WHEN ? THEN ? ELSE affectedPopulation END,
@@ -288,7 +327,7 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
           dateAdded = COALESCE(?, dateAdded),
           version = version + 1
       WHERE id = ? AND version = ?
-    `,
+    `, args: bindAll(
       affectedPopulationBasis,
       affectedPopulation !== undefined ? 1 : 0,
       affectedPopulation ?? null,
@@ -304,7 +343,7 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
       dateAdded,
       id,
       version,
-    );
+    ) }, eventStatement(sessionOf(res), { recordType: 'hazards', recordId: id, recordTitle: title ?? String(current.title ?? ''), action: 'updated', changes, editedBy: parsed.data.editedBy, editedAt: parsed.data.editedAt, note: parsed.data.changeNote, onlyIfChanged: true })], 'write');
     if (result.rowsAffected === 0) return staleOrMissing(res, 'hazards', id, 'Hazard');
     res.json({ success: true, id, version: version + 1 });
   }));
@@ -313,10 +352,12 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
     const parsed = evacuationCenterSchema.refine(cumulativeCoversNow, 'Cumulative counts cannot be below current counts').safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Invalid evacuation center data', details: parsed.error.flatten() });
     const { id, name, type, capacity, municipality, barangay, coordinates, dateAdded, status, familiesNow, personsNow, familiesCumulative, personsCumulative, occupancyUpdatedAt } = parsed.data;
-    await execute(db, `
-      INSERT INTO evacuation_centers (id, name, type, capacity, municipality, barangay, coordinates, dateAdded, status, familiesNow, personsNow, familiesCumulative, personsCumulative, occupancyUpdatedAt)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `, id, name, type, capacity, municipality || '', barangay || '', JSON.stringify(coordinates), dateAdded, status ?? 'standby', familiesNow ?? 0, personsNow ?? 0, familiesCumulative ?? 0, personsCumulative ?? 0, occupancyUpdatedAt);
+    await db.batch([
+      { sql: `INSERT INTO evacuation_centers (id, name, type, capacity, municipality, barangay, coordinates, dateAdded, status, familiesNow, personsNow, familiesCumulative, personsCumulative, occupancyUpdatedAt)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        args: bindAll(id, name, type, capacity, municipality || '', barangay || '', JSON.stringify(coordinates), dateAdded, status ?? 'standby', familiesNow ?? 0, personsNow ?? 0, familiesCumulative ?? 0, personsCumulative ?? 0, occupancyUpdatedAt) },
+      eventStatement(sessionOf(res), { recordType: 'evacuation_centers', recordId: id, recordTitle: name, action: 'created', editedBy: parsed.data.editedBy, editedAt: parsed.data.editedAt ?? dateAdded, note: parsed.data.changeNote }),
+    ], 'write');
     res.status(201).json({ success: true, id, version: 1 });
   }, 'Evacuation center already exists'));
 
@@ -327,7 +368,9 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
     const parsed = updateSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Invalid update data', details: parsed.error.flatten() });
     const { name, type, capacity, municipality, barangay, coordinates, dateAdded, status, familiesNow, personsNow, familiesCumulative, personsCumulative, occupancyUpdatedAt, version } = parsed.data;
-    const result = await execute(db, `
+    const current = await one<Record<string, unknown>>(db, 'SELECT * FROM evacuation_centers WHERE id = ?', id);
+    const changes = current ? diffRecord(current, parsed.data, CENTER_FIELDS) : [];
+    const [result] = await db.batch([{ sql: `
       UPDATE evacuation_centers
       SET name = COALESCE(?, name),
           type = COALESCE(?, type),
@@ -344,7 +387,7 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
           occupancyUpdatedAt = COALESCE(?, occupancyUpdatedAt),
           version = version + 1
       WHERE id = ? AND version = ?
-    `,
+    `, args: bindAll(
       name,
       type,
       capacity,
@@ -360,7 +403,7 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
       occupancyUpdatedAt,
       id,
       version,
-    );
+    ) }, eventStatement(sessionOf(res), { recordType: 'evacuation_centers', recordId: id, recordTitle: name ?? String(current?.name ?? ''), action: 'updated', changes, editedBy: parsed.data.editedBy, editedAt: parsed.data.editedAt, note: parsed.data.changeNote, onlyIfChanged: true })], 'write');
     if (result.rowsAffected === 0) return staleOrMissing(res, 'evacuation_centers', id, 'Evacuation center');
     res.json({ success: true, id, version: version + 1 });
   }));

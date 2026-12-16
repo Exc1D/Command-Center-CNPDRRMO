@@ -27,6 +27,7 @@ vi.mock('../lib/api', () => ({
 vi.mock('framer-motion', () => ({
   motion: {
     div: ({ children, ...props }: any) => <div {...props}>{children}</div>,
+    form: ({ children, initial: _i, animate: _a, transition: _t, ...props }: any) => <form {...props}>{children}</form>,
   },
   AnimatePresence: ({ children }: any) => children,
 }));
@@ -203,16 +204,25 @@ describe('PinModal', () => {
     } finally { global.fetch = originalFetch; }
   });
 
-  it('shows the PIN was accepted before unlocking', async () => {
+  it('asks who is signing in, then shows the PIN was accepted before unlocking (C11)', async () => {
     const originalFetch = global.fetch;
-    global.fetch = vi.fn().mockResolvedValue({ json: async () => ({ valid: true }) }) as any;
+    global.fetch = vi.fn().mockResolvedValue({ json: async () => ({ valid: true, operator: { name: 'Juan Cruz', role: 'Logistics' } }) }) as any;
     useStore.setState({ pinActionType: 'unlock', isMapAuthorized: false });
     try {
+      localStorage.removeItem('recentOperators');
       render(<PinModal />);
+      expect(screen.getByRole('button', { name: 'Continue to PIN' })).toBeDisabled();
+      await userEvent.type(screen.getByLabelText('Name'), 'Juan Cruz');
+      await userEvent.click(screen.getByRole('radio', { name: 'Logistics' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Continue to PIN' }));
+      expect(screen.getByRole('button', { name: /Signing in as Juan Cruz · Logistics/ })).toBeInTheDocument();
       expect(screen.getByText('Opens by itself after the 4th digit')).toBeInTheDocument();
       for (const digit of '0000') await userEvent.click(screen.getByRole('button', { name: digit }));
       expect(await screen.findByText('PIN accepted')).toBeInTheDocument();
       await waitFor(() => expect(useStore.getState().isMapAuthorized).toBe(true));
+      expect(JSON.parse((global.fetch as any).mock.calls[0][1].body)).toEqual({ pin: '0000', name: 'Juan Cruz', role: 'Logistics' });
+      expect(useStore.getState().operator).toEqual({ name: 'Juan Cruz', role: 'Logistics' });
+      expect(JSON.parse(localStorage.getItem('recentOperators')!)[0]).toEqual({ name: 'Juan Cruz', role: 'Logistics' });
     } finally { global.fetch = originalFetch; }
   });
 });
