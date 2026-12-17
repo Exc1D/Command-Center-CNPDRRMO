@@ -106,3 +106,25 @@ This pass covered the screens the first review skipped: the detail cards, the PI
 | On phones, Planning opened to a bare map: the plan list starts closed and nothing said where to begin. | C1 | An "Open plans" button, matching "Unlock to add reports" on the map. |
 | "Include legacy records" sat among the everyday incident controls for a rare, archival need. | C5 | Moved to Analytics, shown only when such records exist, with a count and the retired type names. |
 | The household dataset was labelled "Population". | Clarity (client request) | Called "Households" throughout: the map layer, the records card, "Households in hazard zones", and the incident estimate. Person counts derived from it read "household members". The barangay card's census figure keeps "Population", because it counts people. The incident field reads "People affected", matching the card. |
+
+## Design identity: the chart room (December 2026)
+
+Review feedback: the interface "looks awesome but screams generic, soulless app". It was: the palette was the iOS system palette, the type was Inter, and the corners were phone bubbles. Nothing about it said *Camarines Norte* or *disaster operations*.
+
+The identity now comes from the work itself. A provincial operations room plans on charts: NAMRIA topographic sheets, nautical charts of a coastline that faces the Pacific, PAGASA warning maps. Every visual decision below is borrowed from that world, and each one also has to earn its place under C1–C10. Nothing is decoration.
+
+| Element | Where it comes from | What it does for the operator |
+|---------|---------------------|-------------------------------|
+| **Chart paper and printer's ink** (`#f1efe8`, `#16202a`) in place of iOS grey and black. | Printed charts. | A calm, warm base (C2) that keeps ink at 14:1 and secondary text at 5.3:1 or better (C8). |
+| **Deep sea blue** (`#0f5a8a`) for actions. | Chart water tints. | The one colour that means "you can press this"; 7.4:1 with white text. |
+| **Chart-overprint magenta** (`#9b1c66`) for Planning. | On nautical charts, magenta marks what is printed over the base chart. A plan is exactly that. | A mode colour (C9) that cannot be mistaken for the orange of a severe incident, which the old planning orange could. |
+| **Graduated border** around the map, alternating ink and paper by interval of arc, aligned to real latitude and longitude, with degree labels on the margin. | The border of every chart. | Orientation at a glance, and a shared frame of reference when operators talk about positions. Labels hide where a panel covers them; the layer never takes a click. |
+| **Pointer readout** in degrees and decimal minutes (`14°06.80′N 122°57.31′E`). | How positions are passed by radio. | An operator can read a position to a field team without another tool (C1). |
+| **Muted street map** (desaturated, slightly warm). | Printed charts keep the base quiet. | The saturated marks on screen are the ones that mean danger (C2). Satellite keeps true colour. |
+| **Atkinson Hyperlegible Next** for interface text. | Drawn by the Braille Institute for low vision. | Keeps 1/l/I and 0/O apart under stress and fatigue (C8). |
+| **Atkinson Hyperlegible Mono** for times, counts and coordinates. | Instrument read-outs. | Tabular figures that do not shift as they update, and a slashed zero that cannot be read as O. |
+| **Newsreader** for place names and panel titles. | Cartographers letter towns and barangays in a serif. | Places read as places, apart from the interface around them (C5). |
+| **Cartouche** for the first-run guide: ruled frame with the graduated band along the top. | A chart's title block. | The first screen a new operator sees says what kind of tool this is. |
+| **Crisper corners** (14 px cards, 9 px buttons) and edge-first shadows. | Paper on a table, not floating bubbles. | Panels read as layers over the map, with less visual noise. |
+
+All three typefaces are bundled with the app, so they render the same offline in the field. They are no longer fetched from a font service at run time.

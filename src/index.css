@@ -1,20 +1,34 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap');
+/* Type is bundled so it renders offline in the field, the same on every screen.
+   Atkinson Hyperlegible Next: drawn by the Braille Institute for low vision; it keeps 1/l/I and 0/O apart for tired eyes at 3 a.m.
+   Atkinson Hyperlegible Mono: coordinates, times and counts, read aloud over the radio.
+   Newsreader: place names, the way cartographers letter towns and barangays on a chart. */
+@import "@fontsource-variable/atkinson-hyperlegible-next";
+@import "@fontsource-variable/atkinson-hyperlegible-mono";
+@import "@fontsource-variable/newsreader/opsz.css";
 @import "tailwindcss";
 @import "leaflet/dist/leaflet.css";
 @import "@geoman-io/leaflet-geoman-free/dist/leaflet-geoman.css";
 
 /* iOS-style springs sampled into linear(): --ease-spring settles softly (slides, sheets),
    --ease-bounce overshoots a touch (presses and toggles only; things that arrive on the map settle without overshoot, C2). */
+/* The chart room. The palette comes from the paper charts a coastal province plans on, not from a phone:
+   chart paper and printer's ink for the calm base, deep sea blue for the one thing you can press,
+   chart-overprint magenta for what operators draw over the map, and warning colours kept for danger (C2). */
 :root {
-  /* Text tones, solid so contrast is predictable: ink-2 is 8:1 and ink-3 is 4.9:1 on the grouped grey (C8). */
-  --ink-1: #1c1c1e;
-  --ink-2: #48484d;
-  --ink-3: #66666b;
-  --hairline: rgb(60 60 67 / 0.14);
-  --card: #ffffff;
-  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.05), 0 0 0 0.5px rgb(0 0 0 / 0.05);
-  --shadow-2: 0 6px 20px rgb(0 0 0 / 0.08), 0 1px 3px rgb(0 0 0 / 0.06);
-  --shadow-3: 0 18px 48px rgb(0 0 0 / 0.16), 0 2px 6px rgb(0 0 0 / 0.08);
+  /* Ink on paper, solid so contrast is predictable: ink-2 is 8.3:1 and ink-3 is 5.3:1 on chart paper (C8). */
+  --ink-rgb: 22 32 42;
+  --sea-rgb: 15 90 138;
+  --ink-1: #16202a;
+  --ink-2: #3d4650;
+  --ink-3: #5b636c;
+  --sea-deep: #0b4870;
+  --paper: #f1efe8;
+  --hairline: rgb(var(--ink-rgb) / 0.14);
+  --card: #fbfaf6;
+  /* Paper laid on a table: a crisp edge first, a low soft shadow second. */
+  --shadow-1: 0 0 0 1px rgb(var(--ink-rgb) / 0.08), 0 1px 2px rgb(var(--ink-rgb) / 0.06);
+  --shadow-2: 0 0 0 1px rgb(var(--ink-rgb) / 0.1), 0 10px 24px -14px rgb(var(--ink-rgb) / 0.45);
+  --shadow-3: 0 0 0 1px rgb(var(--ink-rgb) / 0.12), 0 24px 48px -20px rgb(var(--ink-rgb) / 0.5);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: linear(0, 0.029, 0.102, 0.197, 0.302, 0.407, 0.506, 0.597, 0.677, 0.745, 0.803, 0.851, 0.889, 0.92, 0.944, 0.962, 0.976, 0.986, 0.993, 0.998, 1.001, 1.002, 1.002, 1.001, 1);
   --ease-bounce: linear(0, 0.045, 0.154, 0.293, 0.441, 0.582, 0.707, 0.81, 0.892, 0.953, 0.995, 1.023, 1.038, 1.045, 1.046, 1.042, 1.036, 1.03, 1.023, 1.017, 1.011, 1.007, 1.004, 1.001, 1);
@@ -44,18 +58,18 @@ summary:active,
 @keyframes sheet-in { from { opacity: 0; scale: 0.92; translate: 0 16px; } }
 .backdrop-in { animation: panel-reveal 240ms ease-out; }
 
-/* Mode tint: Monitor = system blue, Planning = system orange. Mode-coloured chrome reads --mode-tint. */
+/* Mode tint: Monitor = deep sea blue, Planning = chart-overprint magenta. Mode-coloured chrome reads --mode-tint. */
 .app-shell { --mode-tint: var(--color-tertiary); }
 .app-shell[data-mode="planning"] { --mode-tint: var(--color-planning); }
 
 .app-header {
-  background: rgb(255 255 255 / 0.78);
+  background: rgb(251 250 246 / 0.78);
   backdrop-filter: saturate(180%) blur(20px);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
   border-bottom: 0.5px solid var(--color-outline-variant);
   transition: box-shadow 300ms ease-out;
 }
-/* Monitoring is the home state and needs no colored edge. Planning is the other workspace, so it keeps an orange edge (C2, C9). */
+/* Monitoring is the home state and needs no colored edge. Planning is the other workspace, so it keeps a magenta edge (C2, C9). */
 .app-shell[data-mode="planning"] .app-header { box-shadow: inset 0 -2px 0 var(--mode-tint); }
 .brand-title { font-family: var(--font-display); font-size: 16px; font-weight: 650; letter-spacing: -0.015em; line-height: 1.2; color: var(--ink-1); white-space: nowrap; }
 .brand-subtitle { font-size: 12px; line-height: 1.3; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -74,8 +88,8 @@ summary:active,
   transition: background-color 180ms ease-out, color 180ms ease-out, opacity 180ms ease-out;
 }
 /* Header tools are neutral; blue marks only the one that is open (C2: color means something). */
-.nav-text-button:hover { background: rgb(118 118 128 / 0.12); color: var(--ink-1); }
-.nav-text-button[aria-pressed="true"] { background: rgb(0 122 255 / 0.12); color: #0060df; }
+.nav-text-button:hover { background: rgb(var(--ink-rgb) / 0.12); color: var(--ink-1); }
+.nav-text-button[aria-pressed="true"] { background: rgb(var(--sea-rgb) / 0.12); color: var(--color-tertiary); }
 .nav-text-button:focus-visible { outline: 2px solid var(--color-tertiary); outline-offset: 2px; }
 .nav-text-button:disabled { opacity: 0.4; cursor: default; }
 
@@ -83,16 +97,16 @@ summary:active,
 .map-overlay-stack { position: absolute; top: 12px; left: 64px; right: 12px; z-index: 450; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; pointer-events: none; }
 .map-overlay-stack > * { pointer-events: auto; }
 /* Scrolls sideways whenever the map is too narrow for every tile (phones, tablets with the panel open). */
-.summary-strip { display: flex; align-items: stretch; max-width: 100%; border-radius: 14px; background: rgb(255 255 255 / 0.94); border: 1px solid rgb(0 0 0 / 0.08); box-shadow: 0 2px 10px rgb(0 0 0 / 0.1); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.summary-strip { display: flex; align-items: stretch; max-width: 100%; border-radius: 14px; background: rgb(251 250 246 / 0.94); border: 1px solid rgb(var(--ink-rgb) / 0.08); box-shadow: 0 2px 10px rgb(var(--ink-rgb) / 0.1); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .summary-strip::-webkit-scrollbar { display: none; }
 .summary-strip > * { flex-shrink: 0; }
 /* Compact: one line per tile, a second line only when something is abnormal (C5 clarity over volume). */
 .summary-card { position: relative; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 14px 6px 10px; border: 0; background: transparent; cursor: pointer; }
-.summary-card + .summary-card { box-shadow: inset 1px 0 0 rgb(60 60 67 / 0.12); }
-.summary-card:hover { background: rgb(118 118 128 / 0.08); }
+.summary-card + .summary-card { box-shadow: inset 1px 0 0 rgb(var(--ink-rgb) / 0.12); }
+.summary-card:hover { background: rgb(var(--ink-rgb) / 0.08); }
 .summary-card:focus-visible { outline-offset: -3px; }
-.summary-icon { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; color: rgb(60 60 67 / 0.7); flex-shrink: 0; }
-.summary-line { display: block; white-space: nowrap; font-size: 13px; color: rgb(60 60 67 / 0.85); }
+.summary-icon { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; color: rgb(var(--ink-rgb) / 0.7); flex-shrink: 0; }
+.summary-line { display: block; white-space: nowrap; font-size: 13px; color: rgb(var(--ink-rgb) / 0.85); }
 .summary-value { font-size: 17px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--color-on-surface); margin-right: 4px; }
 .summary-detail { display: block; font-size: 12px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
 /* Normal stays neutral. Abnormal colors only the icon, number and detail, never the whole tile (C2), and the icon keeps its shape (C3). */
@@ -101,31 +115,31 @@ summary:active,
 .summary-card[data-tone="alert"] .summary-icon { background: #d70015; color: #fff; }
 .summary-card[data-tone="alert"] .summary-value { color: #b3001a; }
 .summary-card[data-tone="alert"] .summary-detail { color: #b3001a; }
-.summary-hide { display: grid; place-items: center; width: 44px; flex-shrink: 0; border: 0; background: transparent; color: var(--color-tertiary); box-shadow: inset 1px 0 0 rgb(60 60 67 / 0.12); cursor: pointer; }
-.summary-hide:hover { background: rgb(0 122 255 / 0.08); }
+.summary-hide { display: grid; place-items: center; width: 44px; flex-shrink: 0; border: 0; background: transparent; color: var(--color-tertiary); box-shadow: inset 1px 0 0 rgb(var(--ink-rgb) / 0.12); cursor: pointer; }
+.summary-hide:hover { background: rgb(var(--sea-rgb) / 0.08); }
 .summary-loading[data-tone="warn"] { color: #6b4500; background: #fff8e6; }
 .summary-loading { align-items: center; gap: 10px; min-height: 44px; padding: 0 16px; font-size: 13px; font-weight: 550; color: var(--ink-2); }
 .loading-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--color-tertiary); animation: breathe 1.2s ease-in-out infinite; }
 @keyframes breathe { 50% { opacity: 0.25; scale: 0.7; } }
 .sync-error { position: absolute; top: 76px; left: 50%; translate: -50% 0; z-index: 1000; display: flex; align-items: center; gap: 12px; min-width: min(360px, calc(100vw - 24px)); max-width: calc(100vw - 24px); padding: 10px 10px 10px 16px; border-radius: 14px; background: var(--card); color: #a1001a; border: 1px solid rgb(196 0 26 / 0.2); box-shadow: var(--shadow-3); font-size: 14px; font-weight: 550; animation: settle-in 240ms var(--ease-out); }
 .sync-error-close { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 999px; color: var(--ink-2); flex-shrink: 0; }
-.sync-error-close:hover { background: rgb(118 118 128 / 0.12); }
-.summary-chip, .unlock-cta { background: rgb(255 255 255 / 0.96); border: 1px solid rgb(0 0 0 / 0.1); box-shadow: 0 2px 10px rgb(0 0 0 / 0.1); cursor: pointer; border-radius: 999px; min-height: 44px; padding: 0 16px; font-size: 14px; font-weight: 600; color: var(--color-tertiary); }
-.summary-chip:hover, .unlock-cta:hover { background: #fff; }
+.sync-error-close:hover { background: rgb(var(--ink-rgb) / 0.12); }
+.summary-chip, .unlock-cta { background: rgb(251 250 246 / 0.96); border: 1px solid rgb(var(--ink-rgb) / 0.1); box-shadow: 0 2px 10px rgb(var(--ink-rgb) / 0.1); cursor: pointer; border-radius: 999px; min-height: 44px; padding: 0 16px; font-size: 14px; font-weight: 600; color: var(--color-tertiary); }
+.summary-chip:hover, .unlock-cta:hover { background: var(--card); }
 .unlock-cta { color: var(--ink-1); font-weight: 600; box-shadow: var(--shadow-2); }
 .unlock-cta svg { color: var(--ink-3); }
 /* Filtered view: a light blue tag that matches the "Filtered" tags in the panel. Noticeable without a black slab over the map (C2, C6). */
-.filter-bar { display: flex; align-items: center; gap: 10px; min-height: 44px; max-width: 100%; padding: 4px 4px 4px 14px; border-radius: 999px; background: #eef4ff; color: #0b2a5b; font-size: 13px; box-shadow: inset 0 0 0 1px rgb(0 96 223 / 0.22), var(--shadow-2); animation: settle-in 240ms var(--ease-out); }
-.filter-bar > svg { color: #0060df; flex-shrink: 0; }
+.filter-bar { display: flex; align-items: center; gap: 10px; min-height: 44px; max-width: 100%; padding: 4px 4px 4px 14px; border-radius: 999px; background: #eef4ff; color: #0b2a5b; font-size: 13px; box-shadow: inset 0 0 0 1px rgb(var(--sea-rgb) / 0.22), var(--shadow-2); animation: settle-in 240ms var(--ease-out); }
+.filter-bar > svg { color: var(--color-tertiary); flex-shrink: 0; }
 .filter-bar > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.filter-reset { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: #0060df; color: #fff; font-size: 13px; font-weight: 600; cursor: pointer; flex-shrink: 0; }
-.filter-reset:hover { background: #0052c2; }
+.filter-reset { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--color-tertiary); color: #fff; font-size: 13px; font-weight: 600; cursor: pointer; flex-shrink: 0; }
+.filter-reset:hover { background: var(--sea-deep); }
 
 /* Header: workspace switch, exception status, clock, editing state. */
-.mode-switch { display: inline-flex; padding: 3px; border-radius: 12px; background: rgb(118 118 128 / 0.12); }
-.mode-switch a { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border-radius: 9px; color: rgb(60 60 67 / 0.85); font-size: 14px; font-weight: 600; text-decoration: none; transition: background-color 200ms ease-out, color 200ms ease-out, box-shadow 200ms ease-out; }
+.mode-switch { display: inline-flex; padding: 3px; border-radius: 12px; background: rgb(var(--ink-rgb) / 0.12); }
+.mode-switch a { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border-radius: 9px; color: rgb(var(--ink-rgb) / 0.85); font-size: 14px; font-weight: 600; text-decoration: none; transition: background-color 200ms ease-out, color 200ms ease-out, box-shadow 200ms ease-out; }
 .mode-switch a:hover { color: var(--color-on-surface); }
-.mode-switch a[aria-current="page"] { background: #fff; color: var(--mode-tint); box-shadow: 0 1px 4px rgb(0 0 0 / 0.12), 0 0 0 0.5px rgb(0 0 0 / 0.04); cursor: default; }
+.mode-switch a[aria-current="page"] { background: var(--card); color: var(--mode-tint); box-shadow: 0 1px 4px rgb(var(--ink-rgb) / 0.12), 0 0 0 0.5px rgb(var(--ink-rgb) / 0.04); cursor: default; }
 .mode-switch a:focus-visible { outline: 2px solid var(--color-tertiary); outline-offset: 2px; }
 /* One line, date then time, so the header keeps a single baseline. */
 .header-clock { display: inline-flex; align-items: baseline; gap: 8px; padding: 0 12px; font-size: 13px; line-height: 1; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -136,19 +150,19 @@ summary:active,
 .system-status-text small { font-size: 12px; font-weight: 500; color: #7a5300; }
 /* Mid widths keep the offline detail (it carries the last update time) and drop the longer sync hints. */
 @media (min-width: 681px) and (max-width: 1279px) { .system-status:not([data-kind="offline"]) .system-status-text small { display: none; } }
-.edit-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid rgb(60 60 67 / 0.18); border-radius: 999px; background: transparent; color: rgb(60 60 67 / 0.9); font-size: 13px; font-weight: 600; cursor: pointer; }
-.edit-chip:hover { background: rgb(118 118 128 / 0.1); }
+.edit-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid rgb(var(--ink-rgb) / 0.18); border-radius: 999px; background: transparent; color: rgb(var(--ink-rgb) / 0.9); font-size: 13px; font-weight: 600; cursor: pointer; }
+.edit-chip:hover { background: rgb(var(--ink-rgb) / 0.1); }
 .edit-chip[data-on="true"] { background: #e6f7ec; border-color: #9fdcb2; color: #0b6b2c; }
 .edit-chip[data-on="true"]:hover { background: #d4f1de; }
 
 /* Sidebar basemap picker: three visible choices, one tap each. */
 .operational-sidebar fieldset.basemap-picker { padding: 0; background: transparent; }
 /* A segmented control: all three choices visible (C7), one row tall instead of three tiles (C5). */
-.basemap-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 2px; border-radius: 11px; background: rgb(118 118 128 / 0.12); }
+.basemap-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 2px; border-radius: 11px; background: rgb(var(--ink-rgb) / 0.12); }
 .basemap-option { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; border-radius: 9px; color: var(--ink-2); font-size: 13px; font-weight: 600; cursor: pointer; transition: background-color 200ms ease-out, color 180ms ease-out, box-shadow 200ms ease-out; }
 .basemap-option:hover { color: var(--ink-1); }
 .basemap-option input { position: absolute; opacity: 0; pointer-events: none; }
-.basemap-option:has(input:checked) { background: var(--card); color: var(--ink-1); box-shadow: 0 1px 3px rgb(0 0 0 / 0.12), 0 0 0 0.5px rgb(0 0 0 / 0.04); }
+.basemap-option:has(input:checked) { background: var(--card); color: var(--ink-1); box-shadow: 0 1px 3px rgb(var(--ink-rgb) / 0.12), 0 0 0 0.5px rgb(var(--ink-rgb) / 0.04); }
 .basemap-option:has(input:checked) svg { color: var(--color-tertiary); }
 .basemap-option:has(input:focus-visible) { outline: 2px solid var(--color-tertiary); outline-offset: 2px; }
 
@@ -175,8 +189,8 @@ summary:active,
   transition: background-color 180ms ease-out;
 }
 /* Review 1.1: same color as the sidebar, centered on the 55px summary cards beside it. */
-.sidebar-toggle[aria-expanded="false"] { right: auto; left: 12px; top: 12px; width: 44px; height: 44px; border-radius: 14px; background: rgb(255 255 255 / 0.96); box-shadow: var(--shadow-2); }
-.sidebar-toggle:hover { background: rgb(118 118 128 / 0.2); }
+.sidebar-toggle[aria-expanded="false"] { right: auto; left: 12px; top: 12px; width: 44px; height: 44px; border-radius: 14px; background: rgb(251 250 246 / 0.96); box-shadow: var(--shadow-2); }
+.sidebar-toggle:hover { background: rgb(var(--ink-rgb) / 0.2); }
 .sidebar-toggle svg { transition: transform 450ms var(--ease-bounce); }
 .sidebar-toggle:hover svg { transform: translateX(-2px); }
 .sidebar-toggle[aria-expanded="false"]:hover svg { transform: translateX(2px); }
@@ -192,9 +206,9 @@ summary:active,
 .section-head { display: flex; align-items: center; gap: 8px; min-height: 24px; padding: 0 4px; }
 .section-head h3, .operational-sidebar fieldset > legend { font-size: 13px; font-weight: 650; letter-spacing: 0; text-transform: none; color: var(--ink-2); }
 .operational-sidebar fieldset > legend { padding: 0 4px 8px; }
-.filtered-tag { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; background: rgb(0 122 255 / 0.1); color: #0060df; font-size: 11px; font-weight: 650; }
-.section-action { margin-left: auto; min-height: 32px !important; padding: 0 10px; border-radius: 999px; color: #0060df; font-size: 13px; font-weight: 600; }
-.section-action:hover { background: rgb(0 122 255 / 0.08); }
+.filtered-tag { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; background: rgb(var(--sea-rgb) / 0.1); color: var(--color-tertiary); font-size: 11px; font-weight: 650; }
+.section-action { margin-left: auto; min-height: 32px !important; padding: 0 10px; border-radius: 999px; color: var(--color-tertiary); font-size: 13px; font-weight: 600; }
+.section-action:hover { background: rgb(var(--sea-rgb) / 0.08); }
 .section-hint { padding: 0 4px; font-size: 12px; line-height: 1.4; color: var(--ink-3); }
 .layer-card { display: grid; gap: 8px; padding: 12px; border-radius: 14px; background: var(--card); box-shadow: var(--shadow-1); }
 .layer-card .reference-check { padding: 0 4px; }
@@ -224,7 +238,7 @@ summary:active,
 }
 .operations-button span { flex: 1; text-align: left; }
 .operations-button svg { flex-shrink: 0; }
-.operations-button:hover { background: #0a84ff; }
+.operations-button:hover { background: var(--sea-deep); }
 
 /* iOS switches for on/off list rows; the toggle sits at the row's trailing edge. */
 .reference-check { justify-content: flex-start; }
@@ -240,7 +254,7 @@ summary:active,
   cursor: pointer;
   transition: background-color 250ms ease-out;
 }
-.reference-check input[type="checkbox"]::after { content: ""; position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 3px 8px rgb(0 0 0 / 0.15), 0 1px 1px rgb(0 0 0 / 0.16); transition: translate 450ms var(--ease-bounce); }
+.reference-check input[type="checkbox"]::after { content: ""; position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%; background: var(--card); box-shadow: 0 3px 8px rgb(var(--ink-rgb) / 0.15), 0 1px 1px rgb(var(--ink-rgb) / 0.16); transition: translate 450ms var(--ease-bounce); }
 .reference-check input[type="checkbox"]:checked { background: var(--color-success); }
 .reference-check input[type="checkbox"]:checked::after { translate: 18px 0; }
 .reference-check input[type="checkbox"]:disabled { opacity: 0.4; }
@@ -272,7 +286,7 @@ summary:active,
   .sidebar-rail { position: absolute; inset: 0 auto 0 0; width: 0 !important; }
   .sidebar-panel { position: relative; z-index: 2; box-shadow: var(--shadow-3); }
   .sidebar-panel[aria-hidden="true"] { box-shadow: none; }
-  .sidebar-rail[data-open="true"] .sidebar-scrim { display: block; position: absolute; width: 100vw; inset: 0; z-index: 1; border: 0; background: rgb(0 0 0 / 0.28); animation: panel-reveal 200ms ease-out; }
+  .sidebar-rail[data-open="true"] .sidebar-scrim { display: block; position: absolute; width: 100vw; inset: 0; z-index: 1; border: 0; background: rgb(var(--ink-rgb) / 0.28); animation: panel-reveal 200ms ease-out; }
   .sidebar-rail[data-open="true"] .sidebar-toggle { z-index: 3; right: auto; left: calc(var(--sidebar-width) - 52px); }
   .sidebar-rail[data-open="false"] + section .leaflet-top.leaflet-left { top: 56px; }
   /* Narrow phones drop the logo so the header stays one row. */
@@ -311,35 +325,39 @@ summary:active,
 }
 
 @theme {
-  /* iOS system palette: grouped backgrounds, label greys, system tints. */
-  --color-surface: #f2f2f7;
-  --color-surface-container-lowest: #ffffff;
-  --color-surface-container-low: #f2f2f7;
-  --color-surface-container: #e9e9ee;
-  --color-surface-container-high: #e3e3e8;
-  --color-surface-container-highest: #d1d1d6;
-  --color-primary: #ff3b30;
-  --color-primary-container: #ff6259;
+  /* Chart paper and printer's ink; see :root for why. */
+  --color-surface: #f1efe8;
+  --color-surface-container-lowest: #fbfaf6;
+  --color-surface-container-low: #f1efe8;
+  --color-surface-container: #e8e5dc;
+  --color-surface-container-high: #e1ddd2;
+  --color-surface-container-highest: #cfcabd;
+  --color-primary: #c4161c;
+  --color-primary-container: #e0484d;
   --color-on-primary: #ffffff;
-  --color-on-surface: #1c1c1e;
-  --color-outline-variant: rgb(60 60 67 / 0.18);
-  --color-tertiary: #007aff;
+  --color-on-surface: #16202a;
+  --color-outline-variant: rgb(22 32 42 / 0.16);
+  /* Deep sea blue: 7.4:1 with white text, 6.4:1 as text on chart paper. */
+  --color-tertiary: #0f5a8a;
   --color-on-tertiary: #ffffff;
-  --color-success: #34c759;
-  --color-planning: #bf5700; /* system orange (#ff9500) is 2.2:1 with white text; this is 4.6:1 (C8) */
+  --color-success: #2f7d4f;
+  /* Chart-overprint magenta: on nautical charts it marks what is printed over the base chart, which is what a plan is.
+     It also stays clear of the orange that means "severe" on the map. 7.6:1 with white. */
+  --color-planning: #9b1c66;
   --color-on-planning: #ffffff;
-  --color-planning-container: #fff1db;
-  --color-on-planning-container: #9a4f00;
-  --color-error-container: #ffe5e3;
-  --color-on-error-container: #b3261e;
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
-  --radius-2xl: 22px;
-  /* Inter everywhere, so the wall display, operator PCs and phones render the same type (C8). */
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Inter", -apple-system, BlinkMacSystemFont, ui-sans-serif, system-ui, sans-serif;
+  --color-planning-container: #f7e7ef;
+  --color-on-planning-container: #7d1552;
+  --color-error-container: #fbe4e2;
+  --color-on-error-container: #a3171c;
+  /* Crisper corners than a phone: paper cards and instrument panels, not bubbles. */
+  --radius-sm: 4px;
+  --radius-md: 7px;
+  --radius-lg: 9px;
+  --radius-xl: 12px;
+  --radius-2xl: 14px;
+  --font-sans: "Atkinson Hyperlegible Next Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Newsreader Variable", "Iowan Old Style", Georgia, serif;
+  --font-mono: "Atkinson Hyperlegible Mono Variable", ui-monospace, "SFMono-Regular", Menlo, monospace;
 }
 
 .planning-symbol-wrapper,
@@ -351,7 +369,7 @@ summary:active,
 .planning-symbol {
   border: 2px solid white;
   border-radius: 50%;
-  box-shadow: 0 2px 8px rgb(0 0 0 / 35%);
+  box-shadow: 0 2px 8px rgb(var(--ink-rgb) / 35%);
   color: white;
   display: grid;
   place-items: center;
@@ -408,7 +426,7 @@ path.planning-eraser-target--locked {
 }
 
 .planning-text--background {
-  background: rgb(255 255 255 / 90%);
+  background: rgb(251 250 246 / 90%);
   border-radius: 4px;
   padding: 3px 5px;
   text-shadow: none;
@@ -446,7 +464,7 @@ path.planning-eraser-target--locked {
 }
 
 .planning-measurement {
-  background: rgb(255 255 255 / 92%);
+  background: rgb(251 250 246 / 92%);
   border: 1px solid #64748b;
   box-shadow: none;
   color: #0f172a;
@@ -470,11 +488,11 @@ path.planning-eraser-target--locked {
 
 /* Map chrome: a calm neutral where tiles are missing (offline, blocked) instead of Leaflet's flat grey, and
    small attribution and scale text that credit the sources without competing with incidents (C2, C5). */
-.leaflet-container { background: #e7e8ec; font-family: var(--font-sans); }
-.leaflet-control-attribution { font-size: 11px !important; line-height: 1.6; padding: 0 8px !important; border-radius: 8px 0 0 0; background: rgb(255 255 255 / 0.72) !important; color: var(--ink-3) !important; backdrop-filter: blur(8px); }
+.leaflet-container { background: #d5e2e6; font-family: var(--font-sans); }
+.leaflet-control-attribution { font-size: 11px !important; line-height: 1.6; padding: 0 8px !important; border-radius: 8px 0 0 0; background: rgb(251 250 246 / 0.72) !important; color: var(--ink-3) !important; backdrop-filter: blur(8px); }
 .leaflet-control-attribution a { color: var(--ink-2) !important; }
 .leaflet-control-attribution svg { display: none !important; }
-.leaflet-control-scale-line { border-color: var(--ink-3) !important; color: var(--ink-2); background: rgb(255 255 255 / 0.72) !important; font-size: 11px; line-height: 1.5; }
+.leaflet-control-scale-line { border-color: var(--ink-3) !important; color: var(--ink-2); background: rgb(251 250 246 / 0.72) !important; font-size: 11px; line-height: 1.5; }
 .leaflet-bottom.leaflet-left .leaflet-control-scale { margin-bottom: 8px; }
 
 body {
@@ -485,17 +503,16 @@ body {
   color: var(--color-on-surface);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
-  letter-spacing: -0.01em;
-  /* Inter's disambiguation set: l with a tail, I with serifs, so "Il1" never blur in barangay names or counts (C8). */
-  font-feature-settings: "cv05" 1, "cv08" 1;
+  /* Atkinson already keeps "Il1" and "0O" apart (C8), so no feature switches; it is drawn wide, so no tightening either. */
+  letter-spacing: 0;
 }
 
 .shadow-ambient {
-  box-shadow: 0 10px 30px rgb(0 0 0 / 0.1), 0 1px 3px rgb(0 0 0 / 0.06);
+  box-shadow: var(--shadow-2);
 }
 
 .shadow-panel {
-  box-shadow: 0 20px 50px rgb(0 0 0 / 0.16), 0 1px 3px rgb(0 0 0 / 0.08);
+  box-shadow: var(--shadow-3);
 }
 
 button,
@@ -556,30 +573,30 @@ textarea:disabled {
   display: none;
 }
 
-/* Red means danger (ISA-101); routine primary actions use the system blue. */
+/* Red means danger (ISA-101); routine primary actions use the deep sea blue. */
 .btn-primary {
   background: var(--color-tertiary);
   color: var(--color-on-tertiary);
-  border-radius: 0.75rem;
+  border-radius: var(--radius-lg);
   transition: background-color 180ms ease-out;
   border: none;
 }
 
 .btn-primary:hover {
-  background: #0a6fe0;
+  background: var(--sea-deep);
 }
 
-/* Filled with a deeper orange: white on the system orange is only 2.2:1, this is 5:1 (WCAG 1.4.3). */
+/* Chart-overprint magenta with white text: 7.6:1 (WCAG 1.4.3). */
 .btn-planning {
-  background: #b35300;
+  background: var(--color-planning);
   border: none;
-  border-radius: 0.75rem;
+  border-radius: var(--radius-lg);
   color: var(--color-on-planning);
   transition: background-color 180ms ease-out;
 }
 
 .btn-planning:hover {
-  background: #9a4700;
+  background: #7d1552;
 }
 
 /* Customizing Geoman Controls for Editorial Resilience */
@@ -592,7 +609,7 @@ textarea:disabled {
   background: transparent !important;
 }
 .leaflet-bar a:not(.leaflet-pm-action) {
-  background-color: rgb(255 255 255 / 0.85) !important;
+  background-color: rgb(251 250 246 / 0.85) !important;
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   color: var(--color-on-surface) !important;
@@ -633,8 +650,8 @@ textarea:disabled {
   }
 }
 
-.reference-select { width: 100%; min-height: 44px; padding: 10px 12px; border: 0; border-radius: 10px; background-color: rgb(118 118 128 / 0.08); color: var(--ink-1); font-size: 14px; font-weight: 500; transition: background-color 160ms ease-out; }
-.reference-select:hover:not(:disabled) { background-color: rgb(118 118 128 / 0.14); }
+.reference-select { width: 100%; min-height: 44px; padding: 10px 12px; border: 0; border-radius: 10px; background-color: rgb(var(--ink-rgb) / 0.08); color: var(--ink-1); font-size: 14px; font-weight: 500; transition: background-color 160ms ease-out; }
+.reference-select:hover:not(:disabled) { background-color: rgb(var(--ink-rgb) / 0.14); }
 .reference-select:disabled { color: var(--ink-3); opacity: 0.6; }
 .app-shell select:not([multiple]):not([size]) {
   appearance: none;
@@ -654,17 +671,17 @@ textarea:disabled {
 .incident-icon { background: white; border: 2px solid currentColor; border-radius: 12px; display: grid; place-items: center; font-size: 24px; font-weight: bold; box-shadow: 0 2px 6px #0004; }
 /* Severity: ring color + size + badge shape, so it still reads in grayscale or for color-blind operators. */
 .incident-icon[class*="incident-icon--"] { position: relative; border-radius: 50%; border-width: 3px; overflow: visible; }
-.incident-icon--critical { border-color: #d70015; box-shadow: 0 2px 8px rgb(0 0 0 / 0.3); }
+.incident-icon--critical { border-color: #d70015; box-shadow: 0 2px 8px rgb(var(--ink-rgb) / 0.3); }
 .incident-icon--severe { border-color: #e8590c; }
 .incident-icon--moderate { border-color: #b58100; }
 .incident-icon--minor { border-color: #aeaeb2; border-width: 2px; opacity: 0.92; }
-.incident-badge { position: absolute; top: -5px; right: -5px; min-width: 16px; height: 16px; padding: 0 2px; border-radius: 999px; border: 2px solid #fff; color: #fff; font-size: 8px; line-height: 12px; text-align: center; box-shadow: 0 1px 3px rgb(0 0 0 / 0.35); }
+.incident-badge { position: absolute; top: -5px; right: -5px; min-width: 16px; height: 16px; padding: 0 2px; border-radius: 999px; border: 2px solid #fff; color: #fff; font-size: 8px; line-height: 12px; text-align: center; box-shadow: 0 1px 3px rgb(var(--ink-rgb) / 0.35); }
 /* Critical markers ripple once on arrival, then hold still so the room isn't distracted. */
 .incident-icon--critical::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 3px solid #d70015; animation: critical-ripple 1.6s ease-out 1; pointer-events: none; }
 @keyframes critical-ripple { from { opacity: 0.9; scale: 1; } to { opacity: 0; scale: 1.9; } }
-.severity-key { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 8px 0 4px; font-size: 12px; color: rgb(60 60 67 / 0.85); }
+.severity-key { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 8px 0 4px; font-size: 12px; color: rgb(var(--ink-rgb) / 0.85); }
 .severity-key span { display: inline-flex; align-items: center; gap: 6px; }
-.severity-key i { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 3px solid; font-style: normal; }
+.severity-key i { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--card); border: 3px solid; font-style: normal; }
 
 /* Map overlays must not intercept incident or planning marker placement. */
 .incident-drawing .leaflet-overlay-pane *, .incident-drawing .leaflet-marker-pane *,
@@ -672,11 +689,11 @@ textarea:disabled {
 .sheet-in { animation: sheet-in 520ms var(--ease-bounce); }
 
 /* On-map location card (review 3.1 / 10.1): bottom-left over the map, full width on phones. */
-.location-card { position: absolute; left: 12px; bottom: 64px; z-index: 450; width: min(320px, calc(100% - 32px)); padding: 14px 16px; border-radius: 14px; background: rgb(255 255 255 / 0.96); box-shadow: 0 8px 24px rgb(0 0 0 / 0.16); color: var(--color-on-surface); }
-.location-card-close { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 999px; background: rgb(118 118 128 / 0.12); flex-shrink: 0; }
-.location-card-close:hover { background: rgb(118 118 128 / 0.24); }
+.location-card { position: absolute; left: 12px; bottom: 64px; z-index: 450; width: min(320px, calc(100% - 32px)); padding: 14px 16px; border-radius: 14px; background: rgb(251 250 246 / 0.96); box-shadow: 0 8px 24px rgb(var(--ink-rgb) / 0.16); color: var(--color-on-surface); }
+.location-card-close { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 999px; background: rgb(var(--ink-rgb) / 0.12); flex-shrink: 0; }
+.location-card-close:hover { background: rgb(var(--ink-rgb) / 0.24); }
 .location-card-facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin-top: 10px; font-size: 13px; }
-.location-card-facts dt { color: rgb(60 60 67 / 0.65); }
+.location-card-facts dt { color: rgb(var(--ink-rgb) / 0.65); }
 .location-card-facts dd { font-weight: 600; }
 .location-tooltip { font-weight: 600; }
 @media (max-width: 640px) { .location-card { left: 16px; right: 16px; width: auto; bottom: 88px; } }
@@ -685,10 +702,10 @@ textarea:disabled {
 /* Incident detail card: readable sizes, severity pill with a shape, full-size actions. */
 .severity-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 12px; border-radius: 999px; background: color-mix(in srgb, var(--pill) 14%, white); color: color-mix(in srgb, var(--pill) 80%, black); border: 1px solid color-mix(in srgb, var(--pill) 35%, white); font-size: 13px; font-weight: 700; }
 .incident-facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 14px; }
-.incident-facts dt { color: rgb(60 60 67 / 0.75); }
+.incident-facts dt { color: rgb(var(--ink-rgb) / 0.75); }
 .incident-facts dd { font-weight: 600; }
-.card-action { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border-radius: 12px; background: rgb(118 118 128 / 0.12); color: var(--color-tertiary); font-size: 15px; font-weight: 600; }
-.card-action:hover { background: rgb(118 118 128 / 0.2); }
+.card-action { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border-radius: 12px; background: rgb(var(--ink-rgb) / 0.12); color: var(--color-tertiary); font-size: 15px; font-weight: 600; }
+.card-action:hover { background: rgb(var(--ink-rgb) / 0.2); }
 .card-action--danger { background: transparent; color: #c4001a; border: 1px solid rgb(196 0 26 / 0.25); }
 .card-action--danger:hover { background: #fff1f0; }
 
@@ -697,7 +714,7 @@ textarea:disabled {
 .planning-steps li { display: flex; gap: 12px; padding: 12px 14px; border-radius: 14px; background: var(--color-surface-container-lowest); }
 .planning-steps li > span { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--color-planning-container); color: var(--color-on-planning-container); font-weight: 700; font-size: 14px; flex-shrink: 0; }
 .planning-steps strong { font-size: 15px; }
-.planning-steps p { font-size: 13px; color: rgb(60 60 67 / 0.78); margin-top: 2px; }
+.planning-steps p { font-size: 13px; color: rgb(var(--ink-rgb) / 0.78); margin-top: 2px; }
 
 /* Plain CSS outranks Tailwind's layered utilities, so responsive hiding for custom classes lives here. */
 @media (max-width: 767px) { .header-clock { display: none; } }
@@ -705,17 +722,17 @@ textarea:disabled {
 .severity-key { display: grid; grid-template-columns: 1fr 1fr; }
 
 /* Evacuation center card: occupancy meter and one-tap status choice. */
-.occupancy-meter { height: 8px; border-radius: 999px; background: rgb(118 118 128 / 0.16); overflow: hidden; }
+.occupancy-meter { height: 8px; border-radius: 999px; background: rgb(var(--ink-rgb) / 0.16); overflow: hidden; }
 .occupancy-meter > span { display: block; height: 100%; border-radius: inherit; transition: width 400ms ease-out; }
-.center-status-options { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 3px; border-radius: 12px; background: rgb(118 118 128 / 0.12); }
+.center-status-options { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 3px; border-radius: 12px; background: rgb(var(--ink-rgb) / 0.12); }
 .center-status-options label { position: relative; display: grid; place-items: center; min-height: 40px; border-radius: 9px; font-size: 13px; font-weight: 600; color: #48484a; cursor: pointer; }
 .center-status-options input { position: absolute; opacity: 0; pointer-events: none; }
-.center-status-options label:has(input:checked) { background: #fff; color: var(--color-on-surface); box-shadow: 0 1px 4px rgb(0 0 0 / 0.12); }
+.center-status-options label:has(input:checked) { background: var(--card); color: var(--color-on-surface); box-shadow: 0 1px 4px rgb(var(--ink-rgb) / 0.12); }
 .center-status-options label:has(input:focus-visible) { outline: 2px solid var(--color-tertiary); outline-offset: 1px; }
 
 /* Report form severity: four visible choices carrying the map key's shape and color. */
 .severity-options { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.severity-options label { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; border-radius: 12px; border: 2px solid var(--color-outline-variant); background: #fff; font-size: 13px; font-weight: 600; color: #48484a; cursor: pointer; }
+.severity-options label { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; border-radius: 12px; border: 2px solid var(--color-outline-variant); background: var(--card); font-size: 13px; font-weight: 600; color: #48484a; cursor: pointer; }
 .severity-options input { position: absolute; opacity: 0; pointer-events: none; }
 .severity-shape { font-size: 14px; line-height: 1; color: var(--sev); }
 .severity-options label:has(input:checked) { border-color: var(--sev); background: color-mix(in srgb, var(--sev) 8%, white); color: var(--color-on-surface); }
@@ -723,11 +740,50 @@ textarea:disabled {
 
 /* Round 3 (C2, C5, C8). */
 /* An off switch needs a visible edge: the pale fill alone was 1.2:1 against white (WCAG 1.4.11 asks 3:1). */
-.reference-check input[type="checkbox"]:not(:checked) { background: rgb(120 120 128 / 0.2); box-shadow: inset 0 0 0 1.5px rgb(60 60 67 / 0.5); }
-/* Mode-coloured text needs a darker ink than the mode tint: system orange on white is 2.2:1. */
-.app-shell { --mode-ink: #0062cc; }
-.app-shell[data-mode="planning"] { --mode-ink: #b35300; }
+.reference-check input[type="checkbox"]:not(:checked) { background: rgb(var(--ink-rgb) / 0.12); box-shadow: inset 0 0 0 1.5px rgb(var(--ink-rgb) / 0.5); }
+/* Mode-coloured text in the header uses the mode's own ink, both above 6:1 on paper. */
+.app-shell { --mode-ink: var(--color-tertiary); }
+.app-shell[data-mode="planning"] { --mode-ink: var(--color-planning); }
 .mode-switch a[aria-current="page"] { color: var(--mode-ink); }
 /* Analytics repeats the strip's counts; hide the strip rather than let the panel cut it off. */
 .app-shell:has(.analytics-panel) .summary-strip:not([data-tone]),
 .app-shell:has(.analytics-panel) .summary-chip { display: none; }
+
+/* Chart frame: graduated border, coordinate labels and pointer readout (ChartFrame.tsx). */
+.chart-frame { position: absolute; inset: 0; z-index: 450; pointer-events: none; font-family: var(--font-mono); }
+.chart-frame-border { position: absolute; inset: 0; }
+.chart-frame-paper { fill: none; stroke: var(--card); }
+.chart-frame-ink { fill: var(--ink-1); }
+.chart-frame-neatline { fill: none; stroke: var(--ink-1); stroke-width: 1; }
+.chart-label { position: absolute; padding: 1px 5px; border-radius: 3px; background: rgb(251 250 246 / 0.82); color: var(--ink-2); font-size: 12px; line-height: 1.4; letter-spacing: 0.02em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.chart-label--lng { top: 10px; translate: -50% 0; }
+.chart-label--lat { right: 10px; translate: 0 -50%; }
+.chart-pointer { position: absolute; left: 14px; bottom: 42px; padding: 3px 8px; border-radius: 4px; background: var(--ink-1); color: #f1efe8; font-size: 12px; line-height: 1.5; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (hover: none) { .chart-pointer { display: none; } }
+@media (max-width: 767px) { .chart-label { display: none; } }
+/* Leaflet's corner controls sit inside the border. */
+.leaflet-bottom.leaflet-left .leaflet-control-scale { margin-left: 14px; margin-bottom: 14px; }
+.leaflet-bottom.leaflet-right .leaflet-control-attribution { margin: 0 6px 6px 0; border-radius: 3px; }
+/* The street map is printed like a chart: muted and warm, so the only saturated marks are the ones that mean danger (C2).
+   Satellite stays true colour, because there the colour is the information. */
+.basemap-street { filter: saturate(0.32) sepia(0.14) contrast(0.97) brightness(1.03); }
+.basemap-topo { filter: saturate(0.55) sepia(0.08); }
+
+/* Type roles (see the font notes at the top).
+   Place names in Newsreader, as a cartographer letters a town; figures and times in the mono, as an instrument reads. */
+.place-name { font-family: var(--font-display); font-weight: 600; font-optical-sizing: auto; letter-spacing: -0.005em; }
+.figure { font-family: var(--font-mono); font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.brand-title { font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
+.sidebar-title { font-weight: 600 !important; font-size: 24px !important; letter-spacing: -0.01em !important; }
+.header-clock strong, .summary-value { font-family: var(--font-mono); letter-spacing: 0; }
+.header-clock strong { font-weight: 600; }
+.summary-value { font-weight: 600; font-size: 18px; }
+#incident-card-title, #center-card-title { font-weight: 600; letter-spacing: -0.005em; }
+/* Cartouche: the ruled title block of a chart. Ink rule, a paper margin, a fainter outer rule, and along the top
+   the same graduated band as the map's border, so the guide reads as part of the same sheet. */
+.cartouche { position: relative; border-radius: 3px; box-shadow: 0 0 0 1px var(--ink-1), 0 0 0 5px var(--card), 0 0 0 6px rgb(var(--ink-rgb) / 0.3), var(--shadow-3); }
+.cartouche::before { content: ""; position: absolute; inset: 0 0 auto; height: 6px; background: repeating-linear-gradient(90deg, var(--ink-1) 0 32px, transparent 32px 64px); }
+/* Workspace switch as folio tabs: the current one is underlined in its mode's ink, not a floating white pill. */
+.mode-switch { background: transparent; padding: 0; gap: 2px; border-radius: 0; }
+.mode-switch a { border-radius: 6px 6px 2px 2px; }
+.mode-switch a[aria-current="page"] { background: color-mix(in srgb, var(--mode-ink) 9%, transparent); box-shadow: inset 0 -2px 0 var(--mode-ink); }

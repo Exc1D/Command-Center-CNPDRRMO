@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { MapContainer, TileLayer, useMap, GeoJSON, FeatureGroup } from 'react-leaflet';
+import { ChartFrame } from './ChartFrame';
 import L from 'leaflet';
 import '@geoman-io/leaflet-geoman-free';
 import { useStore } from '../lib/store';
@@ -193,7 +194,7 @@ function ProvinceMask() {
       const holes = data.features[0].geometry.coordinates.map((polygon: number[][][]) => polygon[0].map(([lng, lat]) => [lat, lng]));
       mask = L.polygon([[[85, -180], [85, 180], [-85, 180], [-85, -180]], ...holes], {
         pane: 'provinceMask', interactive: false, pmIgnore: true,
-        color: '#334155', weight: 1.5, opacity: 0.7, fillColor: '#0f172a', fillOpacity: 0.3,
+        color: '#16202a', weight: 1.5, opacity: 0.75, fillColor: '#123f5c', fillOpacity: 0.26,
       } as L.PolylineOptions).addTo(map);
     }).catch(() => {}); // ponytail: cosmetic layer, the map works without it
     return () => { controller.abort(); mask?.remove(); };
@@ -331,6 +332,7 @@ export default function DangerMap() {
       >
         <TileLayer
           key={baseMap}
+          className={`basemap-${baseMap}`}
           url={mapUrls[baseMap]}
           attribution={baseMap === "satellite" ? "Tiles © Esri and contributors" : baseMap === "topo" ? "© OpenStreetMap contributors, SRTM | © OpenTopoMap (CC-BY-SA)" : "© OpenStreetMap contributors"}
         />
@@ -339,6 +341,7 @@ export default function DangerMap() {
         {isPlanningMode && <PublishedPlanningLayers />}
         <ProvinceMask />
         <MapScaleControl /><MapResizeHandler />
+        <ChartFrame />
         <FlyToHandler />
         <EvacuationCenterMarkersHandler />
 

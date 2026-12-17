@@ -306,7 +306,7 @@ export function PinModal() {
             <button
               key={num}
               onClick={() => handleKeyPress(num.toString())}
-              className="h-14 bg-surface-container-low hover:bg-surface-container shadow-sm flex items-center justify-center font-display font-bold text-xl text-on-surface rounded-md transition-[transform,background-color] active:scale-95 active:bg-surface-container-high disabled:opacity-60"
+              className="h-14 bg-surface-container-low hover:bg-surface-container shadow-sm flex items-center justify-center font-mono font-medium text-xl text-on-surface rounded-md transition-[transform,background-color] active:scale-95 active:bg-surface-container-high disabled:opacity-60"
               disabled={busy}
             >
               {num}
@@ -314,7 +314,7 @@ export function PinModal() {
           ))}
           <button
             onClick={() => handleKeyPress('0')}
-            className="h-14 bg-surface-container-low hover:bg-surface-container shadow-sm flex items-center justify-center font-display font-bold text-xl text-on-surface rounded-md transition-[transform,background-color] active:scale-95 active:bg-surface-container-high disabled:opacity-60 col-start-2"
+            className="h-14 bg-surface-container-low hover:bg-surface-container shadow-sm flex items-center justify-center font-mono font-medium text-xl text-on-surface rounded-md transition-[transform,background-color] active:scale-95 active:bg-surface-container-high disabled:opacity-60 col-start-2"
             disabled={busy}
           >
             0

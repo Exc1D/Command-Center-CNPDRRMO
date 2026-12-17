@@ -60,7 +60,7 @@ function firstPoint(geometry:any):[number,number]|null {
 function Tile({label,value,detail}:{label:string;value:string;detail?:string}) {
   return <div className="rounded-2xl bg-surface-container-low border border-outline-variant/60 p-4">
     <p className="text-sm text-on-surface/70">{label}</p>
-    <p className="text-3xl font-bold mt-1 tabular-nums">{value}</p>
+    <p className="figure text-3xl mt-1">{value}</p>
     {detail && <p className="text-sm text-on-surface/70 mt-1">{detail}</p>}
   </div>;
 }
@@ -164,7 +164,7 @@ export function AnalyticsPanel() {
   const maxType=Math.max(1,...hazardMix.map(t=>t.count));
   return <aside aria-label="Situation overview" className="analytics-panel absolute inset-3 sm:left-auto sm:w-[min(760px,95%)] z-[800] bg-surface-container-lowest shadow-ambient rounded-2xl border border-outline-variant flex flex-col overflow-hidden">
     <header className="p-4 flex items-center justify-between border-b border-outline-variant gap-3">
-      <div className="min-w-0"><h2 className="text-xl font-bold">Situation overview</h2><p className="text-sm text-on-surface/70">{scope}</p></div>
+      <div className="min-w-0"><h2 className="text-2xl font-display font-semibold">Situation overview</h2><p className="place-name text-base text-on-surface/75">{scope}</p></div>
       <div className="flex gap-2 shrink-0"><button className="min-h-11 px-3 border rounded-xl text-sm flex items-center gap-2 whitespace-nowrap" onClick={exportReport} disabled={exporting}><Share size={16} aria-hidden="true"/>{exporting?'Exporting…':'Export report (Word)'}</button><button aria-label="Close analytics" className="min-w-11 min-h-11 grid place-items-center" onClick={()=>s.setAnalyticsOpen(false)}><X/></button></div>
     </header>
     <div className="overflow-y-auto p-4 space-y-6">
@@ -179,7 +179,7 @@ export function AnalyticsPanel() {
           <div className="flex flex-wrap gap-3 text-xs">{[3,2,1,0].map(i=><span key={i} className="flex items-center gap-1"><span aria-hidden="true" className="w-3 h-3 rounded-sm" style={{background:colors[i]}}/>{severities[i]}</span>)}</div>
           <ol className="space-y-1">{(showAllPlaces?ranked:ranked.slice(0,5)).map(p=>{
             const clickable=!!p.municipality && (!s.selectedMunicipality || !!p.barangay) && !s.selectedBarangay;
-            const body=<><span className="flex justify-between gap-3 w-full"><strong>{p.name}</strong><span className="text-sm">{severityText(p.counts)} · {p.total} total</span></span><SeverityBar counts={p.counts} total={p.total} max={maxTotal}/></>;
+            const body=<><span className="flex justify-between gap-3 w-full"><strong className="place-name">{p.name}</strong><span className="text-sm">{severityText(p.counts)} · {p.total} total</span></span><SeverityBar counts={p.counts} total={p.total} max={maxTotal}/></>;
             return <li key={p.municipality+p.name}>{clickable?<button className="w-full min-h-11 text-left p-2 rounded-xl hover:bg-surface-container space-y-1" onClick={()=>selectPlace(p)}>{body}</button>:<div className="p-2 space-y-1">{body}</div>}</li>;
           })}</ol>
           {ranked.length>5 && <button className="nav-text-button underline" onClick={()=>setShowAllPlaces(v=>!v)}>{showAllPlaces?'Show top 5':`Show all ${ranked.length}`}</button>}
@@ -187,7 +187,7 @@ export function AnalyticsPanel() {
         <section aria-labelledby="shelter-heading" className="space-y-3">
           <div><h3 id="shelter-heading" className="font-bold text-lg">Shelter readiness</h3><p className="text-sm text-on-surface/70">Evacuation center spaces compared with people reported affected.</p></div>
           <ul className="space-y-2">{shelters.map(p=><li key={p.municipality+p.name} className="rounded-xl border border-outline-variant/60 p-3 flex flex-wrap items-center justify-between gap-2">
-            <div><strong>{p.name}</strong><p className="text-sm text-on-surface/70">{p.centers} center{p.centers===1?'':'s'} · {p.capacity.toLocaleString()} spaces · {p.total===p.unknown?'affected not reported':`${p.affected.toLocaleString()} reported affected`}</p></div>
+            <div><strong className="place-name">{p.name}</strong><p className="text-sm text-on-surface/70">{p.centers} center{p.centers===1?'':'s'} · {p.capacity.toLocaleString()} spaces · {p.total===p.unknown?'affected not reported':`${p.affected.toLocaleString()} reported affected`}</p></div>
             <span className="flex items-center gap-1 text-sm font-semibold" style={{color:p.status.tone}}><p.status.Icon size={16} aria-hidden="true"/>{p.status.label}</span>
           </li>)}</ul>
         </section>

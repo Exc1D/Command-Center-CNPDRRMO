@@ -121,7 +121,7 @@ function ReferenceLayer({id}:{id:string}) {
     if(id==='facilities') map.on('zoomend',draw);
     return ()=>{disposed=true;controller.abort();map.off('moveend',draw);map.off('zoomend',draw);group.remove();renderer.remove();};
   },[id,map,activeSusceptibilityFilters,selectedMunicipality,isMapAuthorized,retry,passClicks]);
-  return status?<div role="status" className="bg-white/95 text-slate-800 rounded-xl px-3 py-2 text-xs shadow max-w-xs">{status} <button className="underline min-h-8" onClick={()=>setRetry(n=>n+1)}>Retry</button></div>:null;
+  return status?<div role="status" className="bg-surface-container-lowest/95 text-on-surface rounded-xl px-3 py-2 text-xs shadow max-w-xs">{status} <button className="underline min-h-8" onClick={()=>setRetry(n=>n+1)}>Retry</button></div>:null;
 }
 export function ReferenceMapLayers() {
   const {referenceLayers,elementLayers}=useStore();
@@ -135,9 +135,9 @@ export function ReferenceMapLayers() {
   }, []);
   const title=REFERENCE_LAYERS.filter(t=>referenceLayers.includes(t.id)).map(t=>t.label).join(' + ');
   return <div ref={controls} className="absolute top-3 right-3 z-[450] space-y-2 pointer-events-auto" aria-label="Layer status">
-    {title && <div className="bg-white/95 text-slate-800 rounded-xl p-3 shadow max-w-sm pointer-events-none"><h2 className="font-bold text-sm">{title}</h2></div>}
+    {title && <div className="bg-surface-container-lowest/95 text-on-surface rounded-xl p-3 shadow max-w-sm pointer-events-none"><h2 className="font-bold text-sm">{title}</h2></div>}
     {/* Planning keeps the legend at hand, but folded to a one-line chip until a hazard layer is on (C5). */}
-    {isPlanningMode && <details open={referenceLayers.length>0} className="bg-white/95 text-slate-800 rounded-xl p-3 shadow max-w-sm"><summary className="cursor-pointer font-bold text-sm min-h-8">Hazard legend</summary><div className="max-h-[35vh] overflow-y-auto"><HazardLegend /></div></details>}
+    {isPlanningMode && <details open={referenceLayers.length>0} className="bg-surface-container-lowest/95 text-on-surface rounded-xl p-3 shadow max-w-sm"><summary className="cursor-pointer font-bold text-sm min-h-8">Hazard legend</summary><div className="max-h-[35vh] overflow-y-auto"><HazardLegend /></div></details>}
     {[...referenceLayers,...elementLayers].filter(id=>[...REFERENCE_LAYERS,...ELEMENT_LAYERS].some(t=>t.id===id)).map(id=><ReferenceLayer key={id} id={id}/>)}
   </div>;
 }

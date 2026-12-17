@@ -439,12 +439,12 @@ function QuickGuide({ onClose }: { onClose: () => void }) {
   }, [onClose]);
   return (
     <div className="backdrop-in fixed inset-0 z-[1500] flex items-center justify-center bg-on-surface/20 backdrop-blur-sm p-4">
-      <div role="dialog" aria-modal="true" aria-labelledby="guide-title" className="sheet-in w-full max-w-sm rounded-2xl p-6 bg-surface-container-lowest shadow-ambient text-on-surface space-y-4">
+      <div role="dialog" aria-modal="true" aria-labelledby="guide-title" className="sheet-in cartouche w-full max-w-sm p-6 pt-8 bg-surface-container-lowest text-on-surface space-y-4">
         <div className="flex items-center justify-between">
-          <p className="text-xs font-semibold text-on-surface/70">Quick guide · {step + 1} of {GUIDE_STEPS.length}</p>
-          <div className="flex gap-1.5" aria-hidden="true">{GUIDE_STEPS.map((_, i) => <span key={i} className={`h-1.5 rounded-full transition-all duration-300 ${i === step ? 'w-5 bg-tertiary' : 'w-1.5 bg-on-surface/20'}`} />)}</div>
+          <p className="text-xs font-mono text-on-surface/75">Quick guide · {step + 1} of {GUIDE_STEPS.length}</p>
+          <div className="flex gap-1.5" aria-hidden="true">{GUIDE_STEPS.map((_, i) => <span key={i} className={`h-1.5 transition-all duration-300 ${i === step ? 'w-5 bg-on-surface' : 'w-1.5 bg-on-surface/25'}`} />)}</div>
         </div>
-        <h2 id="guide-title" className="text-lg font-bold">{title}</h2>
+        <h2 id="guide-title" className="text-2xl font-display font-semibold leading-tight">{title}</h2>
         <p className="text-sm leading-relaxed">{body}</p>
         <div className="flex items-center justify-between gap-2 pt-2">
           <button onClick={onClose} className="nav-text-button">Skip</button>

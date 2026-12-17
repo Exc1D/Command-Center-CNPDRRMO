@@ -57,9 +57,9 @@ export function LocationPicker({ interactive = true }: { interactive?: boolean }
   useEffect(() => {
     drawn.forEach(({ layer, municipality: m, name, kind }) => {
       const picked = m === municipality, exact = picked && name === barangay;
-      if (kind === 'barangay') layer.setStyle({ color: picked ? '#0a84ff' : '#64748b', weight: exact ? 3 : picked ? 1.2 : 0.6, opacity: picked ? 0.9 : 0.6 });
-      else if (kind === 'municipality') layer.setStyle({ color: picked ? '#0a84ff' : '#334155', weight: picked ? 3 : 1.5, opacity: 0.85 });
-      else { (layer as L.CircleMarker).setRadius(exact ? 7 : picked ? 4 : 2.5); layer.setStyle({ weight: picked ? 1.5 : 1, fillColor: picked ? '#0a84ff' : '#334155', fillOpacity: picked ? 1 : 0.7 }); }
+      if (kind === 'barangay') layer.setStyle({ color: picked ? '#0f5a8a' : '#5b636c', weight: exact ? 3 : picked ? 1.2 : 0.6, opacity: picked ? 0.9 : 0.6 });
+      else if (kind === 'municipality') layer.setStyle({ color: picked ? '#0f5a8a' : '#16202a', weight: picked ? 3 : 1.5, opacity: 0.85 });
+      else { (layer as L.CircleMarker).setRadius(exact ? 7 : picked ? 4 : 2.5); layer.setStyle({ weight: picked ? 1.5 : 1, fillColor: picked ? '#0f5a8a' : '#16202a', fillOpacity: picked ? 1 : 0.7 }); }
     });
   }, [drawn, municipality, barangay]);
 
@@ -129,8 +129,8 @@ export function LocationCard() {
   return <div className="location-card" role="region" aria-label="Selected location">
     <div className="flex items-start gap-2">
       <div className="flex-1 min-w-0">
-        <p className="text-xs uppercase tracking-wide text-on-surface/60">{b ? `Barangay · ${m}` : 'Municipality'}</p>
-        <h3 className="text-lg font-bold leading-tight">{b || m}</h3>
+        <p className="text-xs font-medium text-on-surface/70">{b ? `Barangay · ${m}` : "Municipality"}</p>
+        <h3 className="place-name text-xl leading-tight">{b || m}</h3>
       </div>
       <button type="button" className="location-card-close" aria-label={b ? `Back to ${m}` : 'Back to province'} onClick={close}><X size={18} aria-hidden="true" /></button>
     </div>
