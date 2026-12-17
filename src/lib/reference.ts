@@ -41,7 +41,7 @@ export const REFERENCE_LAYERS = [
 ];
 export const EXPOSURE_LAYERS = REFERENCE_LAYERS.filter(layer => layer.exposure !== false);
 export const ELEMENT_LAYERS = [
-  {id:'facilities',label:'Critical Point Facilities'}, {id:'population',label:'Population'},
+  {id:'facilities',label:'Critical Point Facilities'}, {id:'population',label:'Households'},
   {id:'roads',label:'Road Network'}, {id:'rivers',label:'Rivers'},
 ];
 export const municipalities = Object.keys(locations);

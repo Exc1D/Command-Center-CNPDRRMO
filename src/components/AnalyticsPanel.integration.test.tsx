@@ -76,7 +76,7 @@ it('exports the situation report as a Word document with the map',async()=>{
   URL.createObjectURL=(b:Blob)=>{blob=b;return 'blob:report';};URL.revokeObjectURL=()=>{};
   vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
   render(<><div className="leaflet-container"/><AnalyticsPanel/></>);
-  fireEvent.click(screen.getByRole('button',{name:'Export Report (Word)'}));
+  fireEvent.click(screen.getByRole('button',{name:'Export report (Word)'}));
   await waitFor(()=>expect(blob).toBeDefined());
   const zip=await JSZip.loadAsync(blob!);
   const xml=await zip.file('word/document.xml')!.async('string');
@@ -97,4 +97,22 @@ it('groups places case-insensitively and ranks critical before severe before vol
   expect(places.find(p=>p.name==='Unknown barangay')).toMatchObject({municipality:'',total:1});
   expect(rankPlaces(places).map(p=>p.name)).toEqual(['Mercedes','Bagasbas','Unknown barangay']);
   expect(shelterStatus({...places[0],centers:1,capacity:5,affected:0,unknown:2,total:2}).label).toBe('Affected count not reported');
+});
+
+it('uses red for a missing shelter only when people are known to be affected', () => {
+  const base={key:'x',name:'X',municipality:'X',counts:[1,0,0,0],total:1,affected:0,unknown:1,centers:0,capacity:0};
+  expect(shelterStatus(base).tone).toBe('#b77900');
+  expect(shelterStatus({...base,affected:40,unknown:0}).tone).toBe('#b91c1c');
+  expect(shelterStatus({...base,affected:40,unknown:0,centers:1,capacity:100}).tone).not.toMatch(/success/);
+});
+
+it('keeps the legacy-records switch in Analytics, not the map sidebar',()=>{
+  useStore.setState({activeFilters:['flood']});
+  useStore.getState().setHazards([h1,{...h2,type:'earthquake'}]);
+  render(<><AnalyticsPanel/><Sidebar/></>);
+  const toggle=screen.getByRole('checkbox',{name:/Include 1 older record with retired hazard types/});
+  expect(toggle).not.toBeChecked();
+  fireEvent.click(toggle);
+  expect(useStore.getState().activeFilters).toEqual(expect.arrayContaining(['landslide','earthquake','vehicular_accident']));
+  expect(screen.queryByText('Include legacy records')).not.toBeInTheDocument();
 });

@@ -267,7 +267,7 @@ export function PlanningSidebar() {
           </ol>
         </div>}
         <div className="space-y-2">{recentPlans.slice(1).map(item => <button key={item.id} onClick={() => openScenario(item)} className="w-full min-h-14 px-3 py-2 text-left rounded-xl border border-outline-variant/40 bg-surface-container-lowest">
-          <span className="block text-sm font-bold truncate">{item.name}</span><span className="text-[11px] text-on-surface/55">Draft version {item.draftVersion}</span>
+          <span className="block text-sm font-bold truncate">{item.name}</span><span className="text-xs text-on-surface/70">Draft version {item.draftVersion}</span>
         </button>)}</div>
       </div>
     </div>
@@ -315,7 +315,7 @@ export function PlanningSidebar() {
       <div className="p-5 pb-4 border-b border-outline-variant/35">
         <div className="flex items-start justify-between gap-4 mb-4 pr-12">
           <div className="min-w-0">
-            <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-planning mb-1">Operational plan</p>
+            <p className="text-xs font-semibold text-on-planning-container mb-1">Operational plan</p>
             <h2 className="text-xl font-display font-extrabold tracking-tight truncate max-w-56">{scenario.name || 'Untitled Plan'}</h2>
           </div>
           <div className="flex shrink-0 -mr-2">
@@ -354,8 +354,8 @@ export function PlanningSidebar() {
             <summary className="min-h-12 flex items-center justify-between text-sm font-bold cursor-pointer">Open another plan <ChevronRight size={17} /></summary>
             <div className="pt-2">
               <div className="relative mb-3"><Search size={17} className="absolute left-3 top-3.5 text-on-surface/40" /><input aria-label="Search scenarios" value={query} onChange={event => setQuery(event.target.value)} className="w-full h-12 pl-10 pr-3 rounded-xl border border-outline-variant/45 bg-surface-container-lowest text-sm" placeholder="Search plans" /></div>
-              <div className="grid grid-cols-3 gap-1.5 mb-3">{(['draft', 'published', 'archived'] as const).map(item => <button key={item} onClick={() => setStatus(item)} className={`h-11 rounded-lg text-[11px] capitalize font-bold ${status === item ? 'bg-on-surface text-surface-container-lowest' : 'bg-surface-container-lowest text-on-surface/65'}`}>{item}</button>)}</div>
-              <div className="max-h-52 overflow-y-auto space-y-2">{scenarios.length === 0 && <p className="py-5 text-center text-xs text-on-surface/50">No plans in this view</p>}{scenarios.map(item => <button key={item.id} onClick={() => openScenario(item)} className={`w-full min-h-14 text-left px-3 py-2 rounded-xl border text-sm ${item.id === scenario.id && !planning.temporary ? 'border-planning bg-planning-container text-on-planning-container font-bold' : 'border-outline-variant/35 bg-surface-container-lowest'}`}><span className="block truncate">{item.name}</span><span className="text-[11px] opacity-60">Draft {item.draftVersion}{item.publishedRevision ? `, published ${item.publishedRevision}` : ''}</span></button>)}</div>
+              <div className="grid grid-cols-3 gap-1.5 mb-3">{(['draft', 'published', 'archived'] as const).map(item => <button key={item} onClick={() => setStatus(item)} className={`h-11 rounded-lg text-xs capitalize font-bold ${status === item ? 'bg-on-surface text-surface-container-lowest' : 'bg-surface-container-lowest text-on-surface/65'}`}>{item}</button>)}</div>
+              <div className="max-h-52 overflow-y-auto space-y-2">{scenarios.length === 0 && <p className="py-5 text-center text-xs text-on-surface/50">No plans in this view</p>}{scenarios.map(item => <button key={item.id} onClick={() => openScenario(item)} className={`w-full min-h-14 text-left px-3 py-2 rounded-xl border text-sm ${item.id === scenario.id && !planning.temporary ? 'border-planning bg-planning-container text-on-planning-container font-bold' : 'border-outline-variant/35 bg-surface-container-lowest'}`}><span className="block truncate">{item.name}</span><span className="text-xs opacity-75">Draft {item.draftVersion}{item.publishedRevision ? `, published ${item.publishedRevision}` : ''}</span></button>)}</div>
             </div>
           </details>
         </div>}
@@ -489,7 +489,7 @@ export function PlanningOverlay() {
   return (
     <>
       {/* A quiet status label: it should be readable when looked for, not compete with the map. */}
-      <div role="status" className="planning-mode-status absolute top-4 left-4 z-[700] bg-surface-container-lowest/70 backdrop-blur-sm text-on-surface/70 rounded-full px-2.5 h-7 flex items-center gap-1.5 text-[11px] font-medium">
+      <div role="status" className="planning-mode-status absolute top-4 left-4 z-[700] bg-surface-container-lowest/70 backdrop-blur-sm text-on-surface/70 rounded-full px-2.5 h-7 flex items-center gap-1.5 text-xs font-medium">
         <span className={`w-1.5 h-1.5 rounded-full ${planning.dirty ? 'bg-planning' : planning.temporary ? 'bg-on-surface/40' : canEdit ? 'bg-success' : 'bg-tertiary'}`} />
         {planning.dirty ? 'Changes need saving' : planning.temporary ? 'New plan, not saved' : canEdit ? 'Saved plan' : 'Live view only'}
       </div>
@@ -524,8 +524,8 @@ export function PlanningOverlay() {
           }} aria-pressed={active} className={`min-w-[88px] h-[62px] px-3 rounded-xl flex items-center gap-3 shrink-0 text-left disabled:opacity-30 transition-colors ${active ? 'bg-planning text-on-planning' : 'hover:bg-surface-container text-on-surface/75'}`}><Icon size={21} className="shrink-0" /><span className="text-xs font-extrabold">{label}</span></button>;
         })}
         <span className="w-px bg-outline-variant/50 mx-1 shrink-0" />
-        <button title="Undo (Ctrl/Cmd+Z)" disabled={!canEdit || !canUndo} onClick={planning.undo} className="w-[52px] h-[62px] rounded-xl flex flex-col gap-1 items-center justify-center shrink-0 disabled:opacity-30 hover:bg-surface-container"><Undo2 size={20} /><span className="text-[10px] font-bold">Undo</span></button>
-        <button title="Redo (Ctrl/Cmd+Shift+Z)" disabled={!canEdit || !canRedo} onClick={planning.redo} className="w-[52px] h-[62px] rounded-xl flex flex-col gap-1 items-center justify-center shrink-0 disabled:opacity-30 hover:bg-surface-container"><Redo2 size={20} /><span className="text-[10px] font-bold">Redo</span></button>
+        <button title="Undo (Ctrl/Cmd+Z)" disabled={!canEdit || !canUndo} onClick={planning.undo} className="w-[52px] h-[62px] rounded-xl flex flex-col gap-1 items-center justify-center shrink-0 disabled:opacity-30 hover:bg-surface-container"><Undo2 size={20} /><span className="text-xs font-semibold">Undo</span></button>
+        <button title="Redo (Ctrl/Cmd+Shift+Z)" disabled={!canEdit || !canRedo} onClick={planning.redo} className="w-[52px] h-[62px] rounded-xl flex flex-col gap-1 items-center justify-center shrink-0 disabled:opacity-30 hover:bg-surface-container"><Redo2 size={20} /><span className="text-xs font-semibold">Redo</span></button>
       </div>
       <PlanningProperties canEdit={canEdit} />
     </>
@@ -542,7 +542,7 @@ function PlanningProperties({ canEdit }: { canEdit: boolean }) {
   canEdit = canToggleLock && !object?.locked;
   return (
     <div className="planning-properties absolute right-4 top-4 z-[650] w-[300px] bg-surface-container-lowest border border-outline-variant/45 rounded-2xl shadow-panel p-5 max-h-[calc(100%-7rem)] overflow-y-auto">
-      <div className="flex justify-between items-center mb-4"><div><p className="text-[10px] font-bold uppercase tracking-[0.1em] text-tertiary mb-1">Plan contents</p><h3 className="text-base font-bold">{object ? 'Object properties' : 'Object inventory'}</h3></div>{object && <button className="w-11 h-11 grid place-items-center rounded-xl hover:bg-surface-container" aria-label="Close object properties" onClick={() => planning.select([])}><X size={18} /></button>}</div>
+      <div className="flex justify-between items-center mb-4"><div><p className="text-xs font-semibold text-on-surface/70 mb-1">Plan contents</p><h3 className="text-base font-bold">{object ? 'Object properties' : 'Object inventory'}</h3></div>{object && <button className="w-11 h-11 grid place-items-center rounded-xl hover:bg-surface-container" aria-label="Close object properties" onClick={() => planning.select([])}><X size={18} /></button>}</div>
       <>
         {object.kind === 'symbol' && <label className="block text-xs font-semibold mb-3">Symbol type<select aria-label="Object symbol" disabled={!canEdit} value={object.symbolKey} onChange={event => planning.updateObject(object.id, { symbolKey: event.target.value })} className="block w-full min-h-12 mt-1 bg-surface-container border border-outline-variant/45 px-3 rounded-xl text-sm disabled:opacity-40"><SymbolOptions /></select></label>}
         <label className="text-[9px] uppercase">Label</label><input aria-label="Object label" disabled={!canEdit} value={object.label ?? ''} onChange={event => planning.updateObject(object.id, { label: event.target.value })} className="w-full p-2 bg-surface-container-lowest rounded text-xs mb-2" />
@@ -554,8 +554,8 @@ function PlanningProperties({ canEdit }: { canEdit: boolean }) {
         {object.kind === 'line' && <select disabled={!canEdit} value={object.arrows ?? 'end'} onChange={event => planning.updateObject(object.id, { arrows: event.target.value as PlanningObject['arrows'] })} className="w-full p-2 bg-surface-container-lowest rounded text-xs mb-2"><option value="none">No arrows</option><option value="end">End arrow</option><option value="both">Both ends</option></select>}
         {['line', 'freehand', 'polygon', 'rectangle', 'circle'].includes(object.kind) && <label className="flex items-center gap-2 text-xs mb-2"><input disabled={!canEdit} type="checkbox" checked={Boolean(object.measurementPinned)} onChange={event => planning.updateObject(object.id, { measurementPinned: event.target.checked })} />Pin measurement</label>}
         <label className="flex items-center gap-2 text-xs mb-2"><input disabled={!canToggleLock} type="checkbox" checked={object.locked} onChange={event => planning.updateObject(object.id, { locked: event.target.checked })} />{object.locked ? <Lock size={12} /> : <Unlock size={12} />} Locked</label>
-        <div className="grid grid-cols-2 gap-2 mb-2"><button disabled={!canEdit} onClick={() => planning.updateObject(object.id, { order: Math.max(...scenario.objects.map(item => item.order)) + 1 })} className="p-2 bg-surface-container-lowest rounded text-[10px] disabled:opacity-30">Bring forward</button><button disabled={!canEdit} onClick={() => planning.updateObject(object.id, { order: Math.min(...scenario.objects.map(item => item.order)) - 1 })} className="p-2 bg-surface-container-lowest rounded text-[10px] disabled:opacity-30">Send backward</button></div>
-        <div className="grid grid-cols-2 gap-2"><button disabled={!canEdit} onClick={() => planning.addObject({ ...structuredClone(object), id: crypto.randomUUID(), order: scenario.objects.length })} className="p-2 bg-surface-container-lowest rounded text-[10px] disabled:opacity-30">Duplicate</button><button disabled={!canEdit || object.locked} onClick={() => planning.removeObjects([object.id])} className="p-2 bg-error-container rounded text-[10px] disabled:opacity-30">Delete</button></div>
+        <div className="grid grid-cols-2 gap-2 mb-2"><button disabled={!canEdit} onClick={() => planning.updateObject(object.id, { order: Math.max(...scenario.objects.map(item => item.order)) + 1 })} className="min-h-11 px-2 bg-surface-container-lowest rounded-lg text-sm font-medium disabled:opacity-30">Bring forward</button><button disabled={!canEdit} onClick={() => planning.updateObject(object.id, { order: Math.min(...scenario.objects.map(item => item.order)) - 1 })} className="min-h-11 px-2 bg-surface-container-lowest rounded-lg text-sm font-medium disabled:opacity-30">Send backward</button></div>
+        <div className="grid grid-cols-2 gap-2"><button disabled={!canEdit} onClick={() => planning.addObject({ ...structuredClone(object), id: crypto.randomUUID(), order: scenario.objects.length })} className="min-h-11 px-2 bg-surface-container-lowest rounded-lg text-sm font-medium disabled:opacity-30">Duplicate</button><button disabled={!canEdit || object.locked} onClick={() => planning.removeObjects([object.id])} className="min-h-11 px-2 bg-error-container text-on-error-container rounded-lg text-sm font-medium disabled:opacity-30">Delete</button></div>
       </>
     </div>
   );

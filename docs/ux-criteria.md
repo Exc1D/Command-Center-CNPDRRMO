@@ -92,3 +92,17 @@ This pass covered the screens the first review skipped: the detail cards, the PI
 | In the report form, the Save button sat below the fold on laptop screens, and severity was a dropdown. | C7, C8 | The body scrolls and Save stays pinned at the bottom. Severity is four labelled buttons that carry the same shapes as the map markers (C3). |
 | The add-center dialog used title-case labels and a "Save" button that stayed silent about what was missing. | C4, C8 | Sentence-case labels, and the button says what is still needed ("Add a capacity to save"). |
 | The planning review listed each missing item twice: in the checklist and again in an orange box below. | C5 | The checklist shows progress ("2 of 5 done"). The box lists only what the checklist does not, such as the PIN, the editing lock or unsaved changes. |
+
+## Follow-up: Analytics, Planning and wording (December 2026)
+
+| Finding | Fails | Change |
+|---------|-------|--------|
+| A place whose only report was a minor drill showed a red "No evacuation center recorded". "Enough space" was green. | C2 | Red only when people are known to be affected and there is no center. A missing count with no center is amber. Normal states are grey with a check icon. |
+| "Incidents by hazard" drew each bar in its hazard colour, a rainbow with no alarm meaning. | C2 | Grey bars. The small hazard symbol beside each name still identifies the type. |
+| The Analytics panel cut the status strip off mid-word ("2/3 cent"). | C5 | The strip is hidden while Analytics is open, since the panel repeats its counts. A loading or failed strip stays visible. |
+| Planning's system orange (#ff9500) was 2.2:1 with white text and as text on white. | C8 | The planning colour is #bf5700 (4.6:1 with white). Active mode text in the header uses a darker ink. |
+| Off switches were a pale fill at 1.2:1 against white. | C8 | Off switches have a 3:1 edge (WCAG 1.4.11). |
+| Plan object actions, Undo/Redo and several planning labels were 10–11 px; the object buttons were about 26 px tall. | C8 | 12 px minimum text; the object buttons are 44 px tall. |
+| On phones, Planning opened to a bare map: the plan list starts closed and nothing said where to begin. | C1 | An "Open plans" button, matching "Unlock to add reports" on the map. |
+| "Include legacy records" sat among the everyday incident controls for a rare, archival need. | C5 | Moved to Analytics, shown only when such records exist, with a count and the retired type names. |
+| The household dataset was labelled "Population". | Clarity (client request) | Called "Households" throughout: the map layer, the records card, "Households in hazard zones", and the incident estimate. Person counts derived from it read "household members". The barangay card's census figure keeps "Population", because it counts people. The incident field reads "People affected", matching the card. |

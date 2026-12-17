@@ -13,13 +13,13 @@ it('gates private analysis, respects map filters, and clears results when locked
   useStore.setState({isMapAuthorized:false});
   render(<PopulationExposure/>);
   expect(fetcher).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button',{name:'Unlock population analysis'}));
+  fireEvent.click(screen.getByRole('button',{name:'Unlock household analysis'}));
   expect(useStore.getState().isPinModalOpen).toBe(true);
   useStore.setState({isMapAuthorized:true});
   await waitFor(()=>expect(screen.getByText('Compare selected hazards')).toBeInTheDocument());
   expect(screen.getAllByText('Unknown').length).toBeGreaterThan(0);
   expect(screen.getByText('Provisional estimates, not confirmed affected-person counts.')).toBeInTheDocument();
-  expect(screen.getByText(/Paracale records lack population values/)).toBeInTheDocument();
+  expect(screen.getByText(/Paracale records lack household member counts/)).toBeInTheDocument();
   expect(screen.queryByText('Source files and fingerprints')).not.toBeInTheDocument();
   expect(screen.queryByText(/Unknown \(0\.0%\)/)).not.toBeInTheDocument();
   fireEvent.click(screen.getByLabelText('High',{exact:true}));

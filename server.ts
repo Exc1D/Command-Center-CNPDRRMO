@@ -146,7 +146,7 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
       const contents = await fs.promises.readFile(path.join(privateDir, 'population', municipality + '.geojson'), 'utf8');
       response.type('json').send(contents);
     } catch {
-      response.status(404).json({error:'Population data unavailable for this municipality'});
+      response.status(404).json({error:'Household data unavailable for this municipality'});
     }
   });
 
@@ -187,7 +187,7 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
     if(!parsed.success || (parsed.data.barangay && !canonicalLocation(parsed.data.municipality,parsed.data.barangay))) return response.status(400).json({error:'Choose valid hazard layers and a municipality/barangay from the location list.'});
     if(parsed.data.barangay) parsed.data.barangay=canonicalLocation(parsed.data.municipality,parsed.data.barangay)!.barangay;
     try {response.json(await analyzeLayerExposure(parsed.data));}
-    catch {response.status(503).json({error:'Hazard–population analysis is unavailable. Prepare the private population exposure dataset on the server, then retry.'});}
+    catch {response.status(503).json({error:'Hazard–household analysis is unavailable. Prepare the private household exposure dataset on the server, then retry.'});}
   });
 
   app.post('/api/reference/population-exposure', async (request,response) => {
@@ -199,10 +199,10 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
     if(parsed.data.geometry.type==='Polygon' && parsed.data.geometry.coordinates.some(ring => {
       const first=ring[0], last=ring.at(-1)!;
       return first[0]!==last[0] || first[1]!==last[1] || new Set(ring.map(point=>point.join(','))).size<3;
-    })) return response.status(400).json({error:'Population analysis requires closed polygon rings with at least three distinct vertices'});
+    })) return response.status(400).json({error:'Household analysis requires closed polygon rings with at least three distinct vertices'});
     if(parsed.data.geometry.type==='Polygon' && parsed.data.geometry.coordinates.flat().length>2000) return response.status(400).json({error:'Use an incident area with at most 2,000 vertices for population analysis'});
     try {response.json(await estimateExposure(parsed.data.geometry as Parameters<typeof estimateExposure>[0],parsed.data.radiusMetres));}
-    catch {response.status(503).json({error:'Population analysis unavailable. Source files may be missing or invalid.'});}
+    catch {response.status(503).json({error:'Household analysis unavailable. Source files may be missing or invalid.'});}
   });
 
   app.use('/api/planning', createPlanningRouter(db, hasOperationsSession, provinceBoundary));
