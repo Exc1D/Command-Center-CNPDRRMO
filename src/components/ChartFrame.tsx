@@ -22,7 +22,14 @@ export function formatDegrees(value: number, axis: 'lat' | 'lng', decimals = 0) 
   let minutes = Number(((abs - degrees) * 60).toFixed(decimals));
   if (minutes >= 60) { degrees += 1; minutes = 0; }
   const minuteText = decimals ? minutes.toFixed(decimals).padStart(decimals + 3, '0') : String(Math.round(minutes)).padStart(2, '0');
-  return `${degrees}°${minuteText}′${hemisphere}`;
+  // ASCII apostrophe for minutes: the prime (′) is in none of the bundled faces and fell back to a system font,
+  // while Atkinson Mono's straight apostrophe already reads as a prime.
+  return `${degrees}°${minuteText}'${hemisphere}`;
+}
+
+// Mono gives ° and ' a full cell; tuck them in so "14°07'N" reads as one figure, as a chart engraver sets it.
+function Degrees({ text }: { text: string }) {
+  return <>{text.split(/([°'])/).map((part, i) => part === '°' || part === "'" ? <span key={i} className="chart-sym">{part}</span> : part)}</>;
 }
 
 /** The smallest step whose band is at least `minPx` wide on screen. */
@@ -119,8 +126,8 @@ export function ChartFrame() {
       <rect x={0.5} y={0.5} width={size.x - 1} height={size.y - 1} className="chart-frame-neatline" />
       <rect x={BAND + 0.5} y={BAND + 0.5} width={size.x - 2 * BAND - 1} height={size.y - 2 * BAND - 1} className="chart-frame-neatline" />
     </svg>
-    {lngTicks.filter(t => isLabel(t.value) && t.at > 60 && t.at < size.x - 60).map(t => <span key={`lx${t.index}`} className="chart-label chart-label--lng" style={{ left: t.at }}>{formatDegrees(t.value, 'lng')}</span>)}
-    {latTicks.filter(t => isLabel(t.value) && t.at > 60 && t.at < size.y - 60).map(t => <span key={`ly${t.index}`} className="chart-label chart-label--lat" style={{ top: t.at }}>{formatDegrees(t.value, 'lat')}</span>)}
-    {pointer && <span className="chart-pointer">{formatDegrees(pointer.lat, 'lat', 2)}&ensp;{formatDegrees(pointer.lng, 'lng', 2)}</span>}
+    {lngTicks.filter(t => isLabel(t.value) && t.at > 60 && t.at < size.x - 60).map(t => <span key={`lx${t.index}`} className="chart-label chart-label--lng" style={{ left: t.at }} aria-label={formatDegrees(t.value, 'lng')}><Degrees text={formatDegrees(t.value, 'lng')} /></span>)}
+    {latTicks.filter(t => isLabel(t.value) && t.at > 60 && t.at < size.y - 60).map(t => <span key={`ly${t.index}`} className="chart-label chart-label--lat" style={{ top: t.at }} aria-label={formatDegrees(t.value, 'lat')}><Degrees text={formatDegrees(t.value, 'lat')} /></span>)}
+    {pointer && <span className="chart-pointer"><Degrees text={formatDegrees(pointer.lat, 'lat', 2)} />&ensp;<Degrees text={formatDegrees(pointer.lng, 'lng', 2)} /></span>}
   </div>, container);
 }

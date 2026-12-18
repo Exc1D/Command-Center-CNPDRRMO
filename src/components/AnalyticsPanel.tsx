@@ -6,12 +6,14 @@ import { useStore } from '../lib/store';
 import { hazardDefinition, municipalities, canonicalLocation, REFERENCE_LAYERS, HAZARD_TYPES, LEGACY_TYPES } from '../lib/reference';
 import { MAP_CONFIG } from '../lib/constants';
 import { PopulationExposure } from './PopulationExposure';
+import { CSS_INK } from '../lib/palette';
+import { hazardIcon } from '../lib/hazardIcons';
 import type { Hazard, EvacuationCenter } from '../lib/db';
 
 const severities=['Minor','Moderate','Severe','Critical'];
-const colors=['#6b7280','#b77900','#c2410c','#b91c1c'];
+const colors=[CSS_INK.minor,CSS_INK.caution,CSS_INK.warn,CSS_INK.danger];
 // Normal states stay grey; the icon and words carry the meaning (C2, C3).
-const NEUTRAL='#4b5563';
+const NEUTRAL=CSS_INK.neutral;
 const same=(a='',b='')=>a.trim().toLowerCase()===b.trim().toLowerCase();
 
 export type Place={name:string;municipality:string;barangay:string;counts:number[];total:number;affected:number;unknown:number;centers:number;capacity:number};
@@ -39,16 +41,18 @@ export function summarizePlaces(rows:Hazard[],centers:EvacuationCenter[],byBaran
 export function rankPlaces(places:Place[]) {
   return places.filter(p=>p.total>0).sort((a,b)=>b.counts[3]-a.counts[3]||b.counts[2]-a.counts[2]||b.total-a.total||a.name.localeCompare(b.name));
 }
+// Triage order (critic finding 2): a confirmed shortfall outranks a missing record, which outranks a
+// missing count. Within each group the biggest gap comes first. Orange, not red: red is kept for critical incidents (C2).
 export function shelterStatus(p:Place) {
-  if(!p.unknown && !p.affected) return {label:'No one reported affected',rank:4,tone:NEUTRAL,Icon:CheckCircle2};
-  // Red only when people are known to be affected; a missing count with no center is a gap to fill, not an emergency (C2).
-  if(!p.centers) return {label:'No evacuation center recorded',rank:0,tone:p.affected?colors[3]:colors[1],Icon:AlertTriangle};
-  if(p.unknown===p.total) return {label:'Affected count not reported',rank:2,tone:colors[0],Icon:HelpCircle};
-  if(p.affected>p.capacity) return {label:`Short by ${(p.affected-p.capacity).toLocaleString()} spaces`,rank:1,tone:colors[2],Icon:AlertTriangle};
-  return {label:'Enough space',rank:3,tone:NEUTRAL,Icon:CheckCircle2};
+  if(!p.unknown && !p.affected) return {label:'No one reported affected',rank:4,gap:0,tone:NEUTRAL,Icon:CheckCircle2};
+  const gap=p.affected-p.capacity;
+  if(gap>0) return {label:p.centers?`Short by ${gap.toLocaleString()} spaces`:`No evacuation center · ${gap.toLocaleString()} need space`,rank:0,gap,tone:CSS_INK.warn,Icon:AlertTriangle};
+  if(!p.centers) return {label:'No evacuation center recorded',rank:1,gap:0,tone:CSS_INK.caution,Icon:HelpCircle};
+  if(p.unknown===p.total) return {label:'Affected count not reported',rank:2,gap:0,tone:NEUTRAL,Icon:HelpCircle};
+  return {label:'Enough space',rank:3,gap:0,tone:NEUTRAL,Icon:CheckCircle2};
 }
 export function shelterReadiness(places:Place[]) {
-  return places.filter(p=>p.total>0).map(p=>({...p,status:shelterStatus(p)})).sort((a,b)=>a.status.rank-b.status.rank||(b.affected-b.capacity)-(a.affected-a.capacity)||a.name.localeCompare(b.name));
+  return places.filter(p=>p.total>0).map(p=>({...p,status:shelterStatus(p)})).sort((a,b)=>a.status.rank-b.status.rank||b.status.gap-a.status.gap||a.name.localeCompare(b.name));
 }
 export const severityText=(counts:number[])=>[3,2,1,0].filter(i=>counts[i]).map(i=>`${counts[i]} ${severities[i].toLowerCase()}`).join(' · ');
 function firstPoint(geometry:any):[number,number]|null {
@@ -160,11 +164,12 @@ export function AnalyticsPanel() {
     }catch (error) {console.warn('Report export failed',error);setError('Report export failed. Please try again.');}
     finally {setExporting(false);}
   }
-  const maxTotal=Math.max(1,...ranked.map(p=>p.total));
-  const maxType=Math.max(1,...hazardMix.map(t=>t.count));
+  // A floor on the scale keeps one report from drawing a full-width bar: length should mean volume (critic finding 12).
+  const maxTotal=Math.max(5,...ranked.map(p=>p.total));
+  const maxType=Math.max(5,...hazardMix.map(t=>t.count));
   return <aside aria-label="Situation overview" className="analytics-panel absolute inset-3 sm:left-auto sm:w-[min(760px,95%)] z-[800] bg-surface-container-lowest shadow-ambient rounded-2xl border border-outline-variant flex flex-col overflow-hidden">
     <header className="p-4 flex items-center justify-between border-b border-outline-variant gap-3">
-      <div className="min-w-0"><h2 className="text-2xl font-display font-semibold">Situation overview</h2><p className="place-name text-base text-on-surface/75">{scope}</p></div>
+      <div className="min-w-0"><h2 className="text-2xl font-bold tracking-tight">Situation overview</h2><p className="place-name text-base text-on-surface/75">{scope}</p></div>
       <div className="flex gap-2 shrink-0"><button className="min-h-11 px-3 border rounded-xl text-sm flex items-center gap-2 whitespace-nowrap" onClick={exportReport} disabled={exporting}><Share size={16} aria-hidden="true"/>{exporting?'Exporting…':'Export report (Word)'}</button><button aria-label="Close analytics" className="min-w-11 min-h-11 grid place-items-center" onClick={()=>s.setAnalyticsOpen(false)}><X/></button></div>
     </header>
     <div className="overflow-y-auto p-4 space-y-6">
@@ -194,7 +199,7 @@ export function AnalyticsPanel() {
         <section aria-labelledby="mix-heading" className="space-y-3">
           <h3 id="mix-heading" className="font-bold text-lg">Incidents by hazard</h3>
           <ul className="space-y-2">{hazardMix.map(({type,count})=>{const d=hazardDefinition(type);return <li key={type} className="space-y-1">
-            <div className="flex justify-between text-sm"><span><span aria-hidden="true" style={{color:d?.color}}>{d?.symbol} </span>{d?.label || type}</span><strong>{count}</strong></div>
+            <div className="flex justify-between text-sm"><span className="flex items-center gap-1.5">{(()=>{const Icon=hazardIcon(type);return <Icon size={16} aria-hidden="true" className="text-on-surface/70"/>;})()}{d?.label || type}</span><strong>{count}</strong></div>
             <div aria-hidden="true" className="h-2 rounded-full bg-surface-container-high overflow-hidden"><div className="h-full bg-on-surface/45" style={{width:`${100*count/maxType}%`}}/></div>
           </li>;})}</ul>
         </section>

@@ -4,6 +4,7 @@ import L from 'leaflet';
 import { X } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { MAP_CONFIG } from '../lib/constants';
+import { MAP_INK } from '../lib/palette';
 import { barangaysFor, municipalityFromBoundary, nearestBarangay, pointInShape, REFERENCE_LAYERS, SUSCEPTIBILITY_KEY } from '../lib/reference';
 import profiles from '../lib/barangayProfiles.json';
 
@@ -54,14 +55,16 @@ export function LocationPicker({ interactive = true }: { interactive?: boolean }
     return () => { group.remove(); };
   }, [map, shapes, barangayShapes]);
 
+  const theme = useStore(s => s.theme);
   useEffect(() => {
+    const ink = MAP_INK[theme];
     drawn.forEach(({ layer, municipality: m, name, kind }) => {
       const picked = m === municipality, exact = picked && name === barangay;
-      if (kind === 'barangay') layer.setStyle({ color: picked ? '#0f5a8a' : '#5b636c', weight: exact ? 3 : picked ? 1.2 : 0.6, opacity: picked ? 0.9 : 0.6 });
-      else if (kind === 'municipality') layer.setStyle({ color: picked ? '#0f5a8a' : '#16202a', weight: picked ? 3 : 1.5, opacity: 0.85 });
-      else { (layer as L.CircleMarker).setRadius(exact ? 7 : picked ? 4 : 2.5); layer.setStyle({ weight: picked ? 1.5 : 1, fillColor: picked ? '#0f5a8a' : '#16202a', fillOpacity: picked ? 1 : 0.7 }); }
+      if (kind === 'barangay') layer.setStyle({ color: picked ? ink.picked : ink.outlineSoft, weight: exact ? 3 : picked ? 1.2 : 0.6, opacity: picked ? 0.9 : 0.6 });
+      else if (kind === 'municipality') layer.setStyle({ color: picked ? ink.picked : ink.outline, weight: picked ? 3 : 1.5, opacity: 0.85 });
+      else { (layer as L.CircleMarker).setRadius(exact ? 7 : picked ? 4 : 2.5); layer.setStyle({ color: ink.dotRing, weight: picked ? 1.5 : 1, fillColor: picked ? ink.picked : ink.dot, fillOpacity: picked ? 1 : 0.7 }); }
     });
-  }, [drawn, municipality, barangay]);
+  }, [drawn, municipality, barangay, theme]);
 
   useEffect(() => {
     if (!shapes.length || !interactive) return;
@@ -78,7 +81,9 @@ export function LocationPicker({ interactive = true }: { interactive?: boolean }
       return { shape: s, barangay: point ?? nearestBarangay(s.name, latlng.lat, latlng.lng) };
     };
     const onMove = (e: L.LeafletMouseEvent) => {
-      const h = busy(e) ? null : hit(e.latlng);
+      // A pin under the pointer has its own label; two stacked labels read as one muddle.
+      const overPin = (e.originalEvent.target as Element | null)?.closest?.('.leaflet-marker-icon, .leaflet-interactive');
+      const h = busy(e) || overPin ? null : hit(e.latlng);
       if (!h) { tooltip.remove(); return; }
       tooltip.setLatLng(e.latlng).setContent(h.barangay ? `Barangay · ${h.barangay.name}` : `Municipality · ${h.shape.name}`);
       if (!map.hasLayer(tooltip)) tooltip.addTo(map);
@@ -138,7 +143,7 @@ export function LocationCard() {
       {!b && <><dt>Barangays</dt><dd>{rows.length}</dd></>}
       <dt>Area</dt><dd>{number(rows.reduce((n, r) => n + r.areaKm2, 0))} km²</dd>
       <dt>Population</dt><dd>{rows.reduce((n, r) => n + r.population, 0).toLocaleString()}</dd>
-      {p && <><dt>Kapitan</dt><dd>{p.captain || 'Not supplied'}{p.contact ? ` · ${p.contact}` : ''}</dd><dt>DRRM contact</dt><dd>Not supplied</dd></>}
+      {p && <><dt>Kapitan</dt><dd>{p.captain || 'Not supplied'}{p.contact && <> · <a className="phone-link" href={`tel:${p.contact.replace(/[^\d+]/g, '')}`}>{p.contact}</a></>}</dd><dt>DRRM contact</dt><dd>Not supplied</dd></>}
       {p && hazards.map(h => {
         // Storm surge and NOAH flood have no per-barangay table, so say so rather than drop the row.
         const key = SUSCEPTIBILITY_KEY[h.id];

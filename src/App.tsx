@@ -14,7 +14,7 @@ import { getCentroid, monitorSummary } from "./lib/utils";
 import { MAP_CONFIG } from "./lib/constants";
 import { PlanningAPI } from "./lib/planningApi";
 import { AlertOctagon, ChartColumn, ChevronDown, ChevronUp, CircleHelp, ClipboardList, Clock3, CloudUpload, Construction, Filter, House, LockKeyhole, LockOpen, Map as MapIcon, RotateCcw, TriangleAlert, UsersRound, WifiOff, X } from "lucide-react";
-import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { Moon, PanelLeftClose, PanelLeftOpen, Sun } from "lucide-react";
 import { format } from "date-fns";
 import { liveQuery } from "dexie";
 import { HAZARD_TYPES, hazardDefinition } from "./lib/reference";
@@ -32,6 +32,7 @@ export default function App() {
     syncState,
     clearSyncError,
   } = useStore();
+  const cardOpen = useStore(state => Boolean(state.selectedHazard || state.selectedEvacuationCenter));
   // Phones open on the map; the layers panel would otherwise cover most of it.
   const [sidebarOpen,setSidebarOpen] = useState(() => window.matchMedia?.('(min-width: 768px)').matches ?? true);
   const planning = usePlanningStore();
@@ -170,6 +171,7 @@ export default function App() {
           >
             <ChartColumn size={18} aria-hidden="true" /><span className="max-sm:hidden">Analytics</span>
           </button>}
+          <ThemeSwitch />
           {/* Help sits apart from the main navigation, in the top-right corner where people expect it. */}
           <button onClick={() => setGuideOpen(true)} aria-label="How to use this app" title="How to use this app" className="nav-text-button inline-flex items-center gap-1.5">
             <CircleHelp size={18} aria-hidden="true" /><span className="max-lg:hidden">Help</span>
@@ -208,7 +210,8 @@ export default function App() {
           <DangerMap />
           </ErrorBoundary>
           {!planning.isPlanningMode && <MonitorSummary loaded={loaded} />}
-          {!planning.isPlanningMode && !isMapAuthorized && (
+          {/* The header chip also unlocks, so the pill steps aside while a card is open rather than cover its buttons. */}
+          {!planning.isPlanningMode && !isMapAuthorized && !cardOpen && (
             <button onClick={() => useStore.getState().openPinModal('unlock')} className="unlock-cta absolute bottom-12 sm:bottom-6 left-1/2 -translate-x-1/2 z-[450] flex items-center gap-2 whitespace-nowrap">
               <LockKeyhole size={16} aria-hidden="true" /> Unlock to add reports
             </button>
@@ -302,6 +305,17 @@ function SystemStatus() {
   </div>;
 }
 
+// Day and night palettes, as a chart-room lamp: night keeps a dark-adapted room dark without losing the reds.
+function ThemeSwitch() {
+  const theme = useStore(state => state.theme);
+  const setTheme = useStore(state => state.setTheme);
+  useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
+  const night = theme === 'night';
+  return <button onClick={() => setTheme(night ? 'day' : 'night')} aria-pressed={night} aria-label="Night palette" title={night ? 'Switch to the day palette' : 'Switch to the night palette'} className="nav-text-button inline-flex items-center gap-1.5">
+    {night ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}<span className="max-lg:hidden">{night ? 'Day' : 'Night'}</span>
+  </button>;
+}
+
 async function toggleEditing() {
   const s = useStore.getState();
   if (!s.isMapAuthorized) { s.openPinModal('unlock'); return; }
@@ -328,6 +342,8 @@ function MonitorSummary({ loaded }: { loaded: boolean }) {
   const [mountedAt] = useState(() => Date.now());
   const now = useNow(5_000);
   const [roadIndex, setRoadIndex] = useState(0);
+  const [incidentIndex, setIncidentIndex] = useState(0);
+  const filtered = useStore(state => Boolean(state.selectedMunicipality));
   const summary = monitorSummary(hazards, centers);
   const toggle = () => setHidden(value => { writeFlag(SUMMARY_HIDDEN_KEY, !value); return !value; });
 
@@ -341,13 +357,26 @@ function MonitorSummary({ loaded }: { loaded: boolean }) {
     useStore.getState().setSelectedHazard(road);
     setRoadIndex(index => index + 1);
   };
+  // The tile says "1 critical", so a tap goes to that incident (worst first, then the next), not to a panel.
+  const nextUrgentIncident = () => {
+    const worst = summary.critical ? 'Critical' : 'Severe';
+    const urgent = hazards.filter(h => h.severity === worst && h.type !== 'road' && h.type !== 'resource' && getCentroid(h.geometry))
+      .sort((a, b) => b.dateAdded.localeCompare(a.dateAdded));
+    if (!urgent.length) { useStore.getState().setAnalyticsOpen(true); return; }
+    const hazard = urgent[incidentIndex % urgent.length];
+    const point = getCentroid(hazard.geometry)!;
+    useStore.getState().flyTo([point.lat, point.lng], MAP_CONFIG.BARANGAY_ZOOM);
+    useStore.getState().setSelectedHazard(hazard);
+    setIncidentIndex(index => index + 1);
+  };
+  const urgentCount = summary.critical || summary.severe;
   const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
   const incidentDetail = [summary.critical && `${summary.critical} critical`, summary.severe && `${summary.severe} severe`].filter(Boolean).join(' · ')
     || (summary.incidents ? 'None critical or severe' : 'None reported');
   // Tone only rises above normal for an abnormal state, so a red tile always means "look here".
   // Each tile reads as one line ("7 incidents"); the detail line appears only when the tile is abnormal.
   const items: { label: string; short: string; value: string; detail: string; hint: string; tone: Tone; Icon: typeof House; onClick: () => void }[] = [
-    { label: 'Incidents logged', short: summary.incidents === 1 ? 'incident' : 'incidents', value: summary.incidents.toLocaleString(), detail: incidentDetail, hint: 'Open analytics', tone: summary.critical ? 'alert' : summary.severe ? 'warn' : 'normal', Icon: summary.critical ? AlertOctagon : TriangleAlert, onClick: () => useStore.getState().setAnalyticsOpen(true) },
+    { label: 'Incidents logged', short: summary.incidents === 1 ? 'incident' : 'incidents', value: summary.incidents.toLocaleString(), detail: incidentDetail, hint: urgentCount ? `Show the ${urgentCount > 1 ? 'next ' : ''}${summary.critical ? 'critical' : 'severe'} incident on the map` : 'Open analytics', tone: summary.critical ? 'alert' : summary.severe ? 'warn' : 'normal', Icon: summary.critical ? AlertOctagon : TriangleAlert, onClick: urgentCount ? nextUrgentIncident : () => useStore.getState().setAnalyticsOpen(true) },
     { label: 'Roads not passable', short: summary.roadsClosed === 1 ? 'road closed' : 'roads closed', value: summary.roadsClosed.toLocaleString(), detail: summary.roadsLimited ? `${summary.roadsLimited} limited access` : summary.roadsClosed ? 'Tap to show the next one' : 'None reported', hint: summary.roadsClosed ? 'Show next closed road on the map' : 'No closed roads', tone: summary.roadsClosed ? 'alert' : summary.roadsLimited ? 'warn' : 'normal', Icon: Construction, onClick: nextClosedRoad },
     { label: 'Centers open', short: 'centers open', value: `${summary.openCenters}/${summary.totalCenters}`, detail: summary.fullCenters ? `${summary.fullCenters} full` : summary.openCenters ? 'Space available' : 'None open', hint: 'Show evacuation centers on the map', tone: summary.fullCenters ? 'warn' : 'normal', Icon: House, onClick: showCenters },
     { label: 'Evacuees inside now', short: summary.personsNow === 1 ? 'evacuee' : 'evacuees', value: summary.personsNow.toLocaleString(), detail: `${plural(summary.personsNow, 'person')}, ${summary.familiesNow.toLocaleString()} ${summary.familiesNow === 1 ? 'family' : 'families'}`, hint: 'Show evacuation centers on the map', tone: 'normal', Icon: UsersRound, onClick: showCenters },
@@ -376,7 +405,9 @@ function MonitorSummary({ loaded }: { loaded: boolean }) {
   );
   return (
     <div className="map-overlay-stack">
-      <section aria-label="Province summary" className="summary-strip">
+      <section aria-label="Province summary" className="summary-strip" onScroll={event => { const el = event.currentTarget; el.classList.toggle('scrolled-end', el.scrollLeft + el.clientWidth >= el.scrollWidth - 4); }}>
+        {/* A filtered map with unfiltered totals must say which is which (critic finding 9). */}
+        {filtered && <span className="summary-scope">Whole<br />province</span>}
         {items.map(({ label, short, value, detail, hint, tone, Icon, onClick }) => (
           <button key={label} onClick={onClick} title={`${label}: ${value}. ${detail}. ${hint}`} aria-label={`${label}: ${value}, ${detail}`} data-tone={tone} className="summary-card text-left">
             <span className="summary-icon" aria-hidden="true"><Icon size={16} /></span>
@@ -441,10 +472,10 @@ function QuickGuide({ onClose }: { onClose: () => void }) {
     <div className="backdrop-in fixed inset-0 z-[1500] flex items-center justify-center bg-on-surface/20 backdrop-blur-sm p-4">
       <div role="dialog" aria-modal="true" aria-labelledby="guide-title" className="sheet-in cartouche w-full max-w-sm p-6 pt-8 bg-surface-container-lowest text-on-surface space-y-4">
         <div className="flex items-center justify-between">
-          <p className="text-xs font-mono text-on-surface/75">Quick guide · {step + 1} of {GUIDE_STEPS.length}</p>
+          <p className="text-xs font-semibold text-on-surface/75">Quick guide · {step + 1} of {GUIDE_STEPS.length}</p>
           <div className="flex gap-1.5" aria-hidden="true">{GUIDE_STEPS.map((_, i) => <span key={i} className={`h-1.5 transition-all duration-300 ${i === step ? 'w-5 bg-on-surface' : 'w-1.5 bg-on-surface/25'}`} />)}</div>
         </div>
-        <h2 id="guide-title" className="text-2xl font-display font-semibold leading-tight">{title}</h2>
+        <h2 id="guide-title" className="text-2xl font-bold tracking-tight leading-tight">{title}</h2>
         <p className="text-sm leading-relaxed">{body}</p>
         <div className="flex items-center justify-between gap-2 pt-2">
           <button onClick={onClose} className="nav-text-button">Skip</button>

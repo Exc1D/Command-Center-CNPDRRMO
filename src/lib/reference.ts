@@ -1,43 +1,48 @@
 import locations from './barangays.json';
 import type { Hazard } from './db';
+import { INK, CSS_INK } from './palette';
 
 export const HAZARD_TYPES = [
-  { id: 'flood', label: 'Flood', color: '#1d4ed8', symbol: '≋' },
-  { id: 'storm_surge', label: 'Storm Surge', color: '#0369a1', symbol: '↟' },
-  { id: 'rain_induced_landslide', label: 'Rain-Induced Landslide', color: '#902400', symbol: '◩' },
-  { id: 'tsunami', label: 'Tsunami', color: '#0891b2', symbol: '≈' },
-  { id: 'liquefaction', label: 'Liquefaction', color: '#b36b00', symbol: '▥' },
-  { id: 'erosion', label: 'Erosion', color: '#92400e', symbol: '⋰' },
-  { id: 'groundshaking', label: 'Groundshaking', color: '#7c3aed', symbol: '⌁' },
-  { id: 'earthquake_event', label: 'Earthquake', color: '#991b1b', symbol: 'ϟ' },
+  // Incident-area colours (drawn areas and the report legend), in the same chart families as the hazard tints.
+  { id: 'flood', label: 'Flood', color: '#21618f', symbol: '≋' },
+  { id: 'storm_surge', label: 'Storm Surge', color: '#2a6f68', symbol: '↟' },
+  { id: 'rain_induced_landslide', label: 'Rain-Induced Landslide', color: '#8f4c1a', symbol: '◩' },
+  { id: 'tsunami', label: 'Tsunami', color: '#2f8c96', symbol: '≈' },
+  { id: 'liquefaction', label: 'Liquefaction', color: '#6f7330', symbol: '▥' },
+  { id: 'erosion', label: 'Erosion', color: '#7a5230', symbol: '⋰' },
+  { id: 'groundshaking', label: 'Groundshaking', color: '#55506e', symbol: '⌁' },
+  { id: 'earthquake_event', label: 'Earthquake', color: '#4a3f5c', symbol: 'ϟ' },
 ];
 export const LEGACY_TYPES = [
-  {id:'landslide',label:'Landslide (legacy)',color:'#f59e0b',symbol:'◩'},
-  {id:'earthquake',label:'Earthquake Fault (legacy)',color:'#991b1b',symbol:'ϟ'},
-  {id:'vehicular_accident',label:'Vehicular Accident (legacy)',color:'#dc2626',symbol:'!'},
+  {id:'landslide',label:'Landslide (legacy)',color:'#8f4c1a',symbol:'◩'},
+  {id:'earthquake',label:'Earthquake Fault (legacy)',color:'#4a3f5c',symbol:'ϟ'},
+  {id:'vehicular_accident',label:'Vehicular Accident (legacy)',color:'#5b636c',symbol:'!'},
 ];
 // Road and bridge status reuses incident storage; its status lives in the severity field.
-export const ROAD_TYPE = {id:'road',label:'Road / Bridge Status',color:'#475569',symbol:'═'};
-// Severity reads three ways at once (ISA-101 / WCAG 1.4.1): ring color, marker size and a shaped badge.
-export const SEVERITY_STYLE: Record<string,{color:string;size:number;badge:string;rank:number}> = {
-  // Only critical and severe carry a badge: fewer marks on the map, and the two that need action still read without color.
-  Critical:{color:'#d70015',size:40,badge:'◆',rank:4},
-  Severe:{color:'#e8590c',size:36,badge:'▲',rank:3},
-  Moderate:{color:'#b58100',size:32,badge:'',rank:2},
-  Minor:{color:'#8e8e93',size:30,badge:'',rank:1},
+export const ROAD_TYPE = {id:'road',label:'Road / Bridge Status',color:'#5b636c',symbol:'═'};
+// Severity reads three ways at once (ISA-101 / WCAG 1.4.1): ring colour, marker size and a drawn badge shape
+// (diamond, triangle, square; minor has none). Shapes live in severityShape.ts.
+export const SEVERITY_STYLE: Record<string,{color:string;size:number;rank:number}> = {
+  Critical:{color:CSS_INK.danger,size:40,rank:4},
+  Severe:{color:CSS_INK.warn,size:38,rank:3},
+  Moderate:{color:CSS_INK.caution,size:34,rank:2},
+  Minor:{color:CSS_INK.minor,size:32,rank:1},
 };
-export const ROAD_STATUS: Record<string,string> = {Passable:'#15803d','Limited access':'#d97706','Not passable':'#dc2626'};
+export const ROAD_STATUS: Record<string,string> = {Passable:INK.ok,'Limited access':INK.caution,'Not passable':INK.danger};
 export const hazardDefinition = (id: string) => [...HAZARD_TYPES, ...LEGACY_TYPES, ROAD_TYPE].find(t => t.id === id);
-export const FLOOD_COLORS: Record<string,string> = {'Very High':'#12003c',High:'#3e0683',Moderate:'#a61fec',Low:'#d5beee'};
-export const RIL_COLORS: Record<string,string> = {'Very High Susceptibility':'#902400','High Susceptibility':'#FF0000','Moderate Susceptibility':'#008000','Low Susceptibility':'#FFFF00','Debris Flow/Possible Accumulation Zone':'#000000'};
+// Hazard zones are printed as chart tints: one hue per hazard, darker means more susceptible, so the order reads
+// without a legend and the only saturated marks left on the map are incidents (C2, critic finding 6).
+// Water hazards are sea blues and teals; ground hazards are earth browns. None is red, and none is near the planning magenta.
+export const FLOOD_COLORS: Record<string,string> = {'Very High':'#0b3c5d',High:'#21618f',Moderate:'#5d97bf',Low:'#b6d2e6'};
+export const RIL_COLORS: Record<string,string> = {'Very High Susceptibility':'#5b2a0e','High Susceptibility':'#8f4c1a','Moderate Susceptibility':'#c48c45','Low Susceptibility':'#ead7a8','Debris Flow/Possible Accumulation Zone':'#000000'};
 export const REFERENCE_LAYERS = [
   {id:'flood',label:'Flood Susceptibility',field:'Suscep',colors:FLOOD_COLORS},
-  {id:'storm_surge',label:'Storm Surge (SSA1)',field:'hazardClass',colors:{'Class 1':'#bae6fd','Class 2':'#0284c7','Class 3':'#075985'} as Record<string,string>},
+  {id:'storm_surge',label:'Storm Surge (SSA1)',field:'hazardClass',colors:{'Class 1':'#cfe6e2','Class 2':'#6fb0a8','Class 3':'#2a6f68'} as Record<string,string>},
   {id:'landslide',label:'Rain-Induced Landslide Susceptibility',field:'lndslidesu',colors:RIL_COLORS},
-  {id:'liquefaction',label:'Liquefaction Susceptibility',field:'Liq_Class',colors:{'Generally Susceptible':'#ffaa00'} as Record<string,string>},
-  {id:'tsunami',label:'Tsunami Inundation',field:'Inun_desc',colors:{'General inundation':'#c7cf5d','Inundation depth':'#25cfde'} as Record<string,string>},
+  {id:'liquefaction',label:'Liquefaction Susceptibility',field:'Liq_Class',colors:{'Generally Susceptible':'#8a8f3a'} as Record<string,string>},
+  {id:'tsunami',label:'Tsunami Inundation',field:'Inun_desc',colors:{'General inundation':'#9cc9c6','Inundation depth':'#2f8c96'} as Record<string,string>},
   // ponytail: display only; add to the private exposure index when it is next rebuilt.
-  {id:'noah_flood_5yr',label:'Flood Hazard (Project NOAH, 5-year)',field:'hazardClass',colors:{Low:'#facc15',Medium:'#f97316',High:'#dc2626'} as Record<string,string>,exposure:false},
+  {id:'noah_flood_5yr',label:'Flood Hazard (Project NOAH, 5-year)',field:'hazardClass',colors:{Low:'#c7dbea',Medium:'#6f9fc6',High:'#244f7a'} as Record<string,string>,exposure:false},
 ];
 export const EXPOSURE_LAYERS = REFERENCE_LAYERS.filter(layer => layer.exposure !== false);
 export const ELEMENT_LAYERS = [

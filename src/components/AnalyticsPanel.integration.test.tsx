@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
-import { AnalyticsPanel, summarizePlaces, rankPlaces, shelterStatus } from './AnalyticsPanel';
+import { AnalyticsPanel, summarizePlaces, rankPlaces, shelterStatus, shelterReadiness } from './AnalyticsPanel';
+import { CSS_INK } from '../lib/palette';
 import { useStore } from '../lib/store';
 import Sidebar from './Sidebar';
 import { h1, h2, h3 } from '../test/fixtures/hazards';
@@ -39,8 +40,9 @@ it('flags shelter shortfalls, missing centers and enough space',()=>{
   useStore.getState().setEvacuationCenters([ec1,ec2]);
   render(<AnalyticsPanel/>);
   const items=within(screen.getByRole('region',{name:'Shelter readiness'})).getAllByRole('listitem').map(li=>li.textContent);
-  expect(items[0]).toMatch(/Basud.*No evacuation center recorded/);
-  expect(items[1]).toMatch(/Daet.*Short by 50 spaces/);
+  // A confirmed shortfall outranks a missing center record; the bigger gap comes first.
+  expect(items[0]).toMatch(/Daet.*Short by 50 spaces/);
+  expect(items[1]).toMatch(/Basud.*No evacuation center · 5 need space/);
   expect(items[2]).toMatch(/Mercedes.*Enough space/);
 });
 it('lists latest reports newest first and shows the selected one on the map',()=>{
@@ -99,10 +101,12 @@ it('groups places case-insensitively and ranks critical before severe before vol
   expect(shelterStatus({...places[0],centers:1,capacity:5,affected:0,unknown:2,total:2}).label).toBe('Affected count not reported');
 });
 
-it('uses red for a missing shelter only when people are known to be affected', () => {
+it('ranks known shortfalls above unknowns and keeps red for critical incidents', () => {
   const base={key:'x',name:'X',municipality:'X',counts:[1,0,0,0],total:1,affected:0,unknown:1,centers:0,capacity:0};
-  expect(shelterStatus(base).tone).toBe('#b77900');
-  expect(shelterStatus({...base,affected:40,unknown:0}).tone).toBe('#b91c1c');
+  expect(shelterStatus(base)).toMatchObject({label:'No evacuation center recorded',tone:CSS_INK.caution,rank:1});
+  expect(shelterStatus({...base,affected:40,unknown:0})).toMatchObject({tone:CSS_INK.warn,rank:0,gap:40});
+  const ranked=shelterReadiness([{...base,name:'Unknown place'},{...base,name:'Daet',affected:1200,unknown:0,centers:2,capacity:400},{...base,name:'Small gap',affected:30,unknown:0,centers:1,capacity:10}]);
+  expect(ranked.map(p=>p.name)).toEqual(['Daet','Small gap','Unknown place']);
   expect(shelterStatus({...base,affected:40,unknown:0,centers:1,capacity:100}).tone).not.toMatch(/success/);
 });
 

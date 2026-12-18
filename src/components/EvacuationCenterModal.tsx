@@ -106,7 +106,7 @@ export function EvacuationCenterModal() {
             <p className="text-xs font-semibold text-on-surface/70 mb-1 flex items-center gap-1.5">
               <MapPin className="w-3.5 h-3.5" aria-hidden="true" /> New evacuation center
             </p>
-            <h2 id="center-modal-title" className="text-xl font-display font-bold text-on-surface">Add evacuation center</h2>
+            <h2 id="center-modal-title" className="text-xl font-bold text-on-surface">Add evacuation center</h2>
           </div>
           <button onClick={closeEvacuationCenterModal} aria-label="Close" className="location-card-close w-10! h-10!">
             <X className="w-5 h-5" />

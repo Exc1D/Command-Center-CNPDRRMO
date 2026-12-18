@@ -5,21 +5,25 @@ import { useStore } from '../lib/store';
 import { usePlanningStore } from '../lib/planningStore';
 import { HazardLegend } from './HazardLegend';
 import { getPlanningSymbolIcon } from '../lib/planningIcons';
-import { REFERENCE_LAYERS, ELEMENT_LAYERS, hazardDefinition, SUSCEPTIBILITY_KEY, SEVERITY_STYLE } from '../lib/reference';
+import { REFERENCE_LAYERS, ELEMENT_LAYERS, SUSCEPTIBILITY_KEY, SEVERITY_STYLE } from '../lib/reference';
 export { SEVERITY_STYLE } from '../lib/reference';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { School, Landmark, Cross, Church, Flame, Shield, Building2, Plane, Anchor, Bus, Flag, Tent, ShoppingBasket, Briefcase, Waves, Mountain, Activity, Zap, Droplets, TrafficCone } from 'lucide-react';
+import { School, Landmark, Cross, Church, Flame, Shield, Building2, Plane, Anchor, Bus, Flag, Tent, ShoppingBasket, Briefcase } from 'lucide-react';
+import { hazardIcon } from '../lib/hazardIcons';
+import { severityShapeSvg, roadBadgeSvg } from '../lib/severityShape';
 
 const icons: Record<string, typeof School> = {School, 'Municipal Hall':Landmark, 'Barangay Hall':Landmark, 'Fire Station':Flame, 'Health Center/Station':Cross, Hospital:Cross, 'Pharmacy/ Drug Store':Cross, Church, Chapel:Church, 'Police Station':Shield, 'Transportation: Port, Airport':Plane, 'Transportation: Port, Fishlanding/Dock/Pier':Anchor, 'Transportation: Terminal, PUV/Bus':Bus, 'Red Cross':Cross, Plaza:Flag, 'Military/Armed Forces':Tent, Market:ShoppingBasket, 'Multipurpose Hall':Building2, 'National Government Agency':Briefcase};
-const hazardIcons: Record<string,typeof Waves> = {flood:Droplets,storm_surge:Waves,rain_induced_landslide:Mountain,landslide:Mountain,tsunami:Waves,liquefaction:Activity,erosion:Mountain,groundshaking:Activity,earthquake_event:Zap,earthquake:Zap,road:TrafficCone};
-export function incidentIcon(type: string, symbolKey?: string | null, color?: string, severity?: string) {
-  const def=hazardDefinition(type); const Icon=symbolKey ? getPlanningSymbolIcon(symbolKey) : hazardIcons[type] || Flag;
+// Glyphs are ink: the ring and badge carry severity, so each marker has one colour code, not two (critic finding 11).
+export function incidentIcon(type: string, symbolKey?: string | null, roadStatus?: string, severity?: string) {
+  const Icon=symbolKey ? getPlanningSymbolIcon(symbolKey) : hazardIcon(type);
   const level=severity ? SEVERITY_STYLE[severity] : undefined;
   const size=level?.size ?? 36;
-  const glyph=renderToStaticMarkup(<Icon color={color ?? def?.color ?? '#555'} size={Math.round(size*0.6)}/>);
-  const badge=level?.badge ? `<span class="incident-badge" aria-hidden="true" style="background:${level.color}">${level.badge}</span>` : '';
+  const glyph=renderToStaticMarkup(<Icon color="currentColor" size={Math.round(size*0.55)} strokeWidth={2.25}/>);
+  const shape=level && severity!=='Minor' ? severityShapeSvg(severity!,16,true) : type==='road' && roadStatus ? roadBadgeSvg(roadStatus) : '';
+  const badge=shape ? `<span class="incident-badge" aria-hidden="true">${shape}</span>` : '';
+  const road=type==='road' && roadStatus ? ` incident-icon--road-${roadStatus.toLowerCase().replace(/\s+/g,'-')}` : '';
   return L.divIcon({
-    className:`incident-icon${level?` incident-icon--${severity!.toLowerCase()}`:''}`,
+    className:`incident-icon${level?` incident-icon--${severity!.toLowerCase()}`:''}${road}`,
     html:`${glyph}${badge}`,
     iconSize:[size,size],iconAnchor:[size/2,size/2],
   });
@@ -67,14 +71,15 @@ function ReferenceLayer({id}:{id:string}) {
         style:f=>{
           const p=f?.properties ?? {};
           const color=def?.colors[p[def.field]] || (id==='roads'?'#806449':id==='rivers'?'#0369a1':'#232323');
-          return {pmIgnore:true,renderer,color,weight:id==='boundaries'?2:1,fillColor:color,fillOpacity:def?0.4:0};
+          // Tints, not paint: a lighter fill and a half-strength edge keep incident rings readable on top.
+          return {pmIgnore:true,renderer,color,weight:id==='boundaries'?2:1,opacity:def?0.55:1,fillColor:color,fillOpacity:def?0.32:0};
         },
         pointToLayer:(f,latlng)=>{
           if(id==='facilities' && map.getZoom()>=14) {
             const Icon=icons[f.properties.SubCategor] || Building2;
             return L.marker(latlng,{pmIgnore:true,icon:L.divIcon({className:'incident-icon',html:renderToStaticMarkup(<Icon size={18} color="#155e75"/>),iconSize:[26,26],iconAnchor:[13,13]})});
           }
-          return L.circleMarker(latlng,{pmIgnore:true,renderer,interactive:!passClicks,radius:id==='population'?3:4,color:id==='population'?'#7c3aed':'#155e75',fillOpacity:0.8,weight:1});
+          return L.circleMarker(latlng,{pmIgnore:true,renderer,interactive:!passClicks,radius:id==='population'?3:4,color:id==='population'?'#6b4f2a':'#155e75',fillOpacity:0.8,weight:1});
         },
         onEachFeature:(f,l)=>{
           const p=f.properties;
