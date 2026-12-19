@@ -125,7 +125,7 @@ export function EvacuationCenterCard() {
         <div className="flex justify-between items-start gap-3">
           <div className="min-w-0">
             <p className="text-xs font-semibold text-on-surface/70">Evacuation center · {CENTER_TYPE_LABELS[center.type] ?? 'Other'}</p>
-            <h3 id="center-card-title" className="text-xl font-display font-bold text-on-surface leading-tight mt-0.5">{center.name}</h3>
+            <h3 id="center-card-title" className="place-name text-xl text-on-surface leading-tight mt-0.5">{center.name}</h3>
             <p className="text-sm text-on-surface/75 mt-1">{[center.barangay, center.municipality].filter(Boolean).join(', ') || 'Location unknown'}</p>
           </div>
           <button onClick={() => setSelectedEvacuationCenter(null)} aria-label="Close center details" className="location-card-close w-10! h-10!">
@@ -153,7 +153,7 @@ export function EvacuationCenterCard() {
         {isMapAuthorized && center.syncStatus !== 'conflict' && <OccupancyEditor key={`${center.id}:${center.version}`} center={center} />}
 
         {center.syncStatus && !['synced', 'conflict'].includes(center.syncStatus) && (
-          <p className="flex items-center gap-2 rounded-xl bg-[#fff4d6] text-[#7a4f00] px-3 py-2 text-sm font-semibold">
+          <p className="flex items-center gap-2 rounded-xl bg-caution-container text-on-caution-container px-3 py-2 text-sm font-semibold">
             <CloudUpload size={16} aria-hidden="true" /> Saved on this device, not yet sent to the server
           </p>
         )}

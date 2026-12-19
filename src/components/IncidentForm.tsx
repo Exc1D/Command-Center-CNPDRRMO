@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import type { Hazard } from '../lib/db';
 import { HAZARD_TYPES, ROAD_STATUS, SEVERITY_STYLE, hazardDefinition, canonicalLocation } from '../lib/reference';
+import { SeverityShape } from './SeverityShape';
 import { LocationFields } from './ReferenceControls';
 import { SymbolOptions } from './SymbolOptions';
 import { PLANNING_SYMBOLS } from '../lib/planning';
@@ -83,7 +84,7 @@ export function IncidentForm({record,geometry,onClose}:{record?:Hazard;geometry:
         {/* Same shapes and colors as the map key, so the choice reads the way it will look on the map. */}
         <div className="severity-options">{['Minor','Moderate','Severe','Critical'].map(level=>{const style=SEVERITY_STYLE[level];return <label key={level} style={{['--sev' as string]:style.color}}>
           <input type="radio" name="severity" value={level} checked={severity===level} onChange={()=>setSeverity(level)}/>
-          <span aria-hidden="true" className="severity-shape">{style.badge || '○'}</span>{level}
+          <SeverityShape level={level} size={16} className="severity-shape" />{level}
         </label>;})}</div>
       </fieldset>
       <label className="block text-sm font-semibold">People affected<input type="number" min={0} max={100000000} step={1} className="reference-select mt-1" value={affected} onChange={e=>{setAffected(e.target.value);setBasis('reported');}} placeholder="Unknown"/></label>

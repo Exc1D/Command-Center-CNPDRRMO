@@ -2,6 +2,7 @@ import { useId } from 'react';
 import { HazardLegend } from './HazardLegend';
 import { useStore } from '../lib/store';
 import { barangaysFor, municipalities, HAZARD_TYPES, REFERENCE_LAYERS, ELEMENT_LAYERS, SEVERITY_STYLE } from '../lib/reference';
+import { SeverityShape } from './SeverityShape';
 import population from '../lib/populationSummary.json';
 import { MAP_CONFIG } from '../lib/constants';
 import { Map as MapIcon, Mountain, Satellite } from 'lucide-react';
@@ -85,10 +86,10 @@ export function ReferenceControls() {
         <select className="reference-select" aria-label="Incident type" disabled={!s.incidentsVisible} value={incidentType} onChange={e=>s.setFilters([...s.activeFilters.filter(id=>!allTypes.includes(id)),...(e.target.value?[e.target.value]:allTypes)])}>
           <option value="">All incident types</option>
           {incidentType==='mixed' && <option value="mixed" disabled>Several types</option>}
-          {HAZARD_TYPES.map(t=><option key={t.id} value={t.id}>{t.symbol} {t.label}</option>)}
+          {HAZARD_TYPES.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}
         </select>
         {s.incidentsVisible && <div className="severity-key" aria-label="Incident marker key">
-          {SEVERITY_KEY.map(([label,style])=><span key={label}><i aria-hidden="true" style={{borderColor:style.color}}/>{style.badge && <b aria-hidden="true" style={{color:style.color}}>{style.badge}</b>}{label}</span>)}
+          {SEVERITY_KEY.map(([label,style])=><span key={label}><i aria-hidden="true" style={{borderColor:style.color}}/>{label!=='Minor' && <SeverityShape level={label} />}{label}</span>)}
         </div>}
       </div>
     </section>

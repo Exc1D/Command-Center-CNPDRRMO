@@ -1,5 +1,6 @@
 import { IncidentForm } from './IncidentForm';
 import { hazardDefinition, ROAD_STATUS, SEVERITY_STYLE } from '../lib/reference';
+import { SeverityShape } from './SeverityShape';
 import { PLANNING_SYMBOLS } from '../lib/planning';
 import { useState, useEffect } from 'react';
 import { useStore, DISASTER_TYPES } from '../lib/store';
@@ -58,7 +59,7 @@ export function PopUpCard() {
         <div className="flex justify-between items-start gap-3">
           <div className="min-w-0">
             <p className="text-xs font-semibold text-on-surface/70">{kind}{age && <> · <time dateTime={selectedHazard.dateAdded}>{age}</time></>}</p>
-            <h3 id="incident-card-title" className="text-xl font-display font-bold text-on-surface leading-tight mt-0.5">
+            <h3 id="incident-card-title" className="text-xl font-bold text-on-surface leading-tight mt-0.5">
               {selectedHazard.title || typeDef?.label}
             </h3>
             <p className="text-sm text-on-surface/75 mt-1">{[typeDef?.label, symbolLabel].filter(Boolean).join(' · ')}</p>
@@ -70,7 +71,7 @@ export function PopUpCard() {
 
         {(isRoad || severityStyle || (!isResource && selectedHazard.severity)) && (
           <span className="severity-pill" style={{ ['--pill' as string]: accent }}>
-            {severityStyle?.badge && <span aria-hidden="true">{severityStyle.badge}</span>}
+            {severityStyle && <SeverityShape level={selectedHazard.severity} />}
             {selectedHazard.severity}{!isRoad && ' severity'}
           </span>
         )}
@@ -89,7 +90,7 @@ export function PopUpCard() {
         </div>
 
         {selectedHazard.syncStatus && selectedHazard.syncStatus !== 'synced' && selectedHazard.syncStatus !== 'conflict' && (
-          <p className="flex items-center gap-2 rounded-xl bg-[#fff4d6] text-[#7a4f00] px-3 py-2 text-sm font-semibold">
+          <p className="flex items-center gap-2 rounded-xl bg-caution-container text-on-caution-container px-3 py-2 text-sm font-semibold">
             <CloudUpload size={16} aria-hidden="true" /> Saved on this device, not yet sent to the server
           </p>
         )}
@@ -264,11 +265,11 @@ export function PinModal() {
         <div className="flex flex-col items-center text-center mb-6">
           <motion.div
             animate={success ? { scale: [1, 1.15, 1] } : { scale: 1 }}
-            className={`w-14 h-14 rounded-full flex items-center justify-center font-bold text-3xl mx-auto mb-4 transition-colors duration-300 ${success ? 'bg-success text-white' : pinActionType === 'delete' ? 'bg-error-container text-on-error-container' : 'bg-[rgb(0_122_255/0.12)] text-tertiary'}`}
+            className={`w-14 h-14 rounded-full flex items-center justify-center font-bold text-3xl mx-auto mb-4 transition-colors duration-300 ${success ? 'bg-success text-surface-container-lowest' : pinActionType === 'delete' ? 'bg-error-container text-on-error-container' : 'bg-[rgb(0_122_255/0.12)] text-tertiary'}`}
           >
             {success ? <Check className="w-7 h-7" strokeWidth={3} /> : pinActionType === 'unlock' ? <LockKeyhole className="w-6 h-6" aria-hidden="true" /> : <Trash2 className="w-6 h-6" aria-hidden="true" />}
           </motion.div>
-          <h2 className="text-xl font-display font-bold tracking-tight text-on-surface">Enter PIN</h2>
+          <h2 className="text-xl font-bold tracking-tight text-on-surface">Enter PIN</h2>
           <p className="text-sm text-on-surface/75 mt-1.5">
             {pinActionType === 'unlock' 
               ? 'Unlocks adding and editing reports on the map.' 
@@ -296,7 +297,7 @@ export function PinModal() {
             );
           })}
         </div>
-        <p aria-live="polite" className={`mb-6 text-center text-xs font-medium ${success ? 'text-[#0b6b2c]' : 'text-on-surface/70'}`}>
+        <p aria-live="polite" className={`mb-6 text-center text-xs font-medium ${success ? 'text-success' : 'text-on-surface/70'}`}>
           {success ? 'PIN accepted' : isVerifying ? 'Checking…' : 'Opens by itself after the 4th digit'}
         </p>
 
@@ -306,7 +307,7 @@ export function PinModal() {
             <button
               key={num}
               onClick={() => handleKeyPress(num.toString())}
-              className="h-14 bg-surface-container-low hover:bg-surface-container shadow-sm flex items-center justify-center font-display font-bold text-xl text-on-surface rounded-md transition-[transform,background-color] active:scale-95 active:bg-surface-container-high disabled:opacity-60"
+              className="h-14 bg-surface-container-low hover:bg-surface-container shadow-sm flex items-center justify-center font-semibold tabular-nums text-xl text-on-surface rounded-md transition-[transform,background-color] active:scale-95 active:bg-surface-container-high disabled:opacity-60"
               disabled={busy}
             >
               {num}
@@ -314,7 +315,7 @@ export function PinModal() {
           ))}
           <button
             onClick={() => handleKeyPress('0')}
-            className="h-14 bg-surface-container-low hover:bg-surface-container shadow-sm flex items-center justify-center font-display font-bold text-xl text-on-surface rounded-md transition-[transform,background-color] active:scale-95 active:bg-surface-container-high disabled:opacity-60 col-start-2"
+            className="h-14 bg-surface-container-low hover:bg-surface-container shadow-sm flex items-center justify-center font-semibold tabular-nums text-xl text-on-surface rounded-md transition-[transform,background-color] active:scale-95 active:bg-surface-container-high disabled:opacity-60 col-start-2"
             disabled={busy}
           >
             0

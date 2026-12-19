@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MAP_CONFIG } from './constants';
+import { INK } from './palette';
 
 export type PlanningLayer = 'drawings' | 'symbols' | 'labels';
 export type PlanningObjectKind = 'freehand' | 'line' | 'polygon' | 'rectangle' | 'circle' | 'text' | 'symbol';
@@ -120,8 +121,9 @@ export interface History<T> {
   future: T[];
 }
 
+// Proposed work is drawn in overprint magenta, the chart convention for "added, not surveyed" (C9).
 export const DEFAULT_PLANNING_STYLE: PlanningStyle = {
-  color: '#dc2626',
+  color: INK.overprint,
   width: 3,
   fillOpacity: 0.2,
   lineStyle: 'solid',

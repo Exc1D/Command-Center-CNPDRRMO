@@ -19,6 +19,7 @@ import {
 import { getPlanningSymbolIcon } from '../lib/planningIcons';
 import { usePlanningStore } from '../lib/planningStore';
 import { useStore } from '../lib/store';
+import { INK } from '../lib/palette';
 
 const ERASER_PIXELS = { small: 12, medium: 24, large: 40 } as const;
 const SYMBOL_PIXELS = { small: 28, medium: 36, large: 46 } as const;
@@ -428,7 +429,7 @@ export function PlanningMapLayer() {
         visualRadii.clear();
         radiusMeters = eraserRadiusMeters(map, points[0], ERASER_PIXELS[planning.eraserSize]);
       }
-      temporaryRef.current = L.polyline(latLngs(points), { color: planning.tool === 'eraser' ? '#111827' : planning.style.color, weight: planning.tool === 'eraser' ? 1 : planning.style.width, dashArray: planning.tool === 'eraser' ? '3 3' : dashArray({ style: planning.style } as PlanningObject) }).addTo(map);
+      temporaryRef.current = L.polyline(latLngs(points), { color: planning.tool === 'eraser' ? INK.ink : planning.style.color, weight: planning.tool === 'eraser' ? 1 : planning.style.width, dashArray: planning.tool === 'eraser' ? '3 3' : dashArray({ style: planning.style } as PlanningObject) }).addTo(map);
       if (planning.tool === 'eraser') highlightTargets(points);
     };
     const pointerMove = (event: PointerEvent) => {
@@ -436,7 +437,7 @@ export function PlanningMapLayer() {
       const point = toCoordinate(event);
       if (planning.tool === 'eraser') {
         eraserCursorRef.current?.remove();
-        eraserCursorRef.current = L.circleMarker(latLngs([point])[0], { radius: ERASER_PIXELS[planning.eraserSize], color: '#111827', weight: 1, fillOpacity: 0.08, interactive: false }).addTo(map);
+        eraserCursorRef.current = L.circleMarker(latLngs([point])[0], { radius: ERASER_PIXELS[planning.eraserSize], color: INK.ink, weight: 1, fillOpacity: 0.08, interactive: false }).addTo(map);
       }
       if (drawingPointer !== event.pointerId) return;
       points.push(point);

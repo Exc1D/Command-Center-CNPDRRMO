@@ -77,10 +77,20 @@ it('encodes incident severity in ring, size and badge shape, not color alone', (
   const critical = incidentIcon('flood', null, undefined, 'Critical').options;
   const minor = incidentIcon('flood', null, undefined, 'Minor').options;
   expect(critical.className?.split(/\s+/)).toContain('incident-icon--critical');
-  expect(critical.html).toContain('◆');
+  expect(critical.html).toContain('M8 1.2 14.8 8'); // diamond
   expect((critical.iconSize as [number, number])[0]).toBeGreaterThan((minor.iconSize as [number, number])[0]);
   expect(minor.html).not.toContain('incident-badge');
-  // Moderate stays unbadged so only the incidents that need action carry an extra mark.
-  expect(incidentIcon('flood', null, undefined, 'Moderate').options.html).not.toContain('incident-badge');
-  expect(incidentIcon('flood', null, undefined, 'Severe').options.html).toContain('▲');
+  // Moderate has its own shape (a square), so it never relies on ring colour alone.
+  expect(incidentIcon('flood', null, undefined, 'Moderate').options.html).toContain('<rect');
+  expect(incidentIcon('flood', null, undefined, 'Severe').options.html).toContain('M8 1.6 15 14H1Z'); // triangle
+  // Glyphs are ink, so the ring and badge are the marker's only colour code.
+  expect(critical.html).toContain('stroke="currentColor"');
+});
+
+it('marks closed and limited roads with a sign, not cone colour alone', () => {
+  const closed = incidentIcon('road', null, 'Not passable').options;
+  expect(closed.className).toContain('incident-icon--road-not-passable');
+  expect(closed.html).toContain('incident-badge');
+  expect(incidentIcon('road', null, 'Limited access').options.html).toContain('incident-badge');
+  expect(incidentIcon('road', null, 'Passable').options.html).not.toContain('incident-badge');
 });

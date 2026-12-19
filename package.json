@@ -16,6 +16,9 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@fontsource-variable/atkinson-hyperlegible-mono": "^5.3.1",
+    "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.1",
+    "@fontsource-variable/newsreader": "^5.3.1",
     "@geoman-io/leaflet-geoman-free": "^2.19.3",
     "@libsql/client": "^0.17.4",
     "@tailwindcss/vite": "^4.1.14",

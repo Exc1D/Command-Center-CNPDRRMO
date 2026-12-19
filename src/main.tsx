@@ -3,6 +3,10 @@ import {createRoot} from 'react-dom/client';
 import {MotionConfig} from 'framer-motion';
 import App from './App.tsx';
 import './index.css';
+import {useStore} from './lib/store';
+
+// Paint in the right palette from the first frame, before React mounts (no day flash in a dark room).
+document.documentElement.dataset.theme = useStore.getState().theme;
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

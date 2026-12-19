@@ -1,10 +1,12 @@
 import { useEffect, useRef } from 'react';
 import { MapContainer, TileLayer, useMap, GeoJSON, FeatureGroup } from 'react-leaflet';
+import { ChartFrame } from './ChartFrame';
 import L from 'leaflet';
 import '@geoman-io/leaflet-geoman-free';
 import { useStore } from '../lib/store';
 import { EvacuationCenterAPI } from '../lib/api';
 import { MAP_CONFIG } from '../lib/constants';
+import { MAP_INK } from '../lib/palette';
 import { usePlanningStore } from '../lib/planningStore';
 import { MapScaleControl, PlanningMapLayer, PublishedPlanningLayers } from './PlanningMapLayer';
 import { ReferenceMapLayers, incidentIcon, SEVERITY_STYLE } from './ReferenceMapLayers';
@@ -58,8 +60,8 @@ const evacuationCenterIcon = (color: string) => L.divIcon({
     height: 32px;
     border-radius: 50% 50% 50% 0;
     transform: rotate(-45deg);
-    border: 2px solid white;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+    border: 2px solid var(--card);
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.3);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -108,9 +110,17 @@ export function MonitoringPins() {
       rotateMode: false,
     });
 
+    // Icon-only tools broke C7 (show choices): each gets a short visible word as well as its full name.
+    const SHORT: Record<string, string> = {
+      [GEOMAN_TRANSLATIONS.buttonTitles.drawMarkerButton]: 'Report',
+      [GEOMAN_TRANSLATIONS.buttonTitles.drawCircleMarkerButton]: 'Center',
+      [GEOMAN_TRANSLATIONS.buttonTitles.drawLineButton]: 'Road',
+    };
     map.getContainer().querySelectorAll('.leaflet-pm-toolbar a[role="button"]').forEach(button => {
       const label=button.closest('[title]')?.getAttribute('title');
-      if(label) button.setAttribute('aria-label',label);
+      if(!label) return;
+      button.setAttribute('aria-label',label);
+      if(SHORT[label] && !button.querySelector('.pm-word')) button.insertAdjacentHTML('beforeend',`<span class="pm-word" aria-hidden="true">${SHORT[label]}</span>`);
     });
     const beginDrawing=()=>map.getContainer().classList.add('incident-drawing');
     const endDrawing=()=>map.getContainer().classList.remove('incident-drawing');
@@ -181,6 +191,7 @@ function FlyToHandler() {
 // Dims everything outside Camarines Norte so the province reads as the working area.
 function ProvinceMask() {
   const map = useMap();
+  const theme = useStore(state => state.theme);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -193,12 +204,100 @@ function ProvinceMask() {
       const holes = data.features[0].geometry.coordinates.map((polygon: number[][][]) => polygon[0].map(([lng, lat]) => [lat, lng]));
       mask = L.polygon([[[85, -180], [85, 180], [-85, 180], [-85, -180]], ...holes], {
         pane: 'provinceMask', interactive: false, pmIgnore: true,
-        color: '#334155', weight: 1.5, opacity: 0.7, fillColor: '#0f172a', fillOpacity: 0.3,
+        color: MAP_INK[theme].outline, weight: 1.5, opacity: 0.75, fillColor: MAP_INK[theme].mask, fillOpacity: MAP_INK[theme].maskOpacity,
       } as L.PolylineOptions).addTo(map);
     }).catch(() => {}); // ponytail: cosmetic layer, the map works without it
     return () => { controller.abort(); mask?.remove(); };
-  }, [map]);
+  }, [map, theme]);
 
+  return null;
+}
+
+// Pins closer than a pin's width fan out in a ring around their shared spot, worst first at the top,
+// each with a hairline and dot back to its true position (critic finding 4). Nothing moves on the
+// map's coordinates; only the drawn icon is nudged, so clicks and the fan both follow the icon.
+const FAN_GAP = 46; // px between pin centres in a fan; pins are 32–40 px wide, plus a gap
+export function fanOffsets(points: { x: number; y: number }[], minDistance = 38) {
+  // Single-linkage groups, then any two fans that would still touch merge into one bigger ring.
+  const groupOf = points.map((_, i) => i);
+  const root = (i: number): number => (groupOf[i] === i ? i : (groupOf[i] = root(groupOf[i])));
+  const join = (a: number, b: number) => { groupOf[root(a)] = root(b); };
+  points.forEach((p, i) => points.forEach((q, j) => { if (j > i && Math.hypot(p.x - q.x, p.y - q.y) < minDistance) join(i, j); }));
+  let placed = points;
+  // Every pass that merges leaves fewer groups, so this ends within points.length passes.
+  for (let pass = 0; pass <= points.length; pass++) {
+    const groups = new Map<number, number[]>();
+    points.forEach((_, i) => groups.set(root(i), [...(groups.get(root(i)) ?? []), i]));
+    placed = points.map(p => ({ ...p }));
+    for (const group of groups.values()) {
+      if (group.length < 2) continue;
+      const cx = group.reduce((n, i) => n + points[i].x, 0) / group.length;
+      const cy = group.reduce((n, i) => n + points[i].y, 0) / group.length;
+      const radius = Math.max(32, (FAN_GAP * group.length) / (2 * Math.PI));
+      group.forEach((i, k) => {
+        const angle = -Math.PI / 2 + (k * 2 * Math.PI) / group.length;
+        placed[i] = { x: cx + radius * Math.cos(angle), y: cy + radius * Math.sin(angle) };
+      });
+    }
+    let merged = false;
+    placed.forEach((p, i) => placed.forEach((q, j) => {
+      if (j > i && root(i) !== root(j) && Math.hypot(p.x - q.x, p.y - q.y) < minDistance) { join(i, j); merged = true; }
+    }));
+    if (!merged) break;
+  }
+  return placed.map((p, i) => ({ x: p.x - points[i].x, y: p.y - points[i].y }));
+}
+
+function MarkerDeclutter() {
+  const map = useMap();
+  useEffect(() => {
+    const pane = map.getPane('pinLeaders') ?? map.createPane('pinLeaders');
+    pane.style.zIndex = '590'; // above paths, below the pins themselves
+    pane.style.pointerEvents = 'none';
+    const leaders = L.layerGroup();
+    leaders.addTo(map);
+    let frame = 0;
+    const run = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        leaders.clearLayers();
+        const pins: { marker: L.Marker; icon: HTMLElement; rank: number }[] = [];
+        map.eachLayer(layer => {
+          const rank = (layer as any).options?.declutter;
+          const icon = (layer as any)._icon as HTMLElement | undefined;
+          if (layer instanceof L.Marker && rank && icon) pins.push({ marker: layer, icon, rank });
+        });
+        // Worst first, so the critical pin takes the top of every fan.
+        pins.sort((a, b) => b.rank - a.rank);
+        // Measure from each icon's drawn centre: a teardrop's body sits above its point, a ring is centred on it.
+        const points = pins.map(({ marker }) => {
+          const { iconSize, iconAnchor } = (marker.options.icon?.options ?? {}) as L.DivIconOptions;
+          const size = L.point((iconSize as L.PointExpression) ?? [0, 0]);
+          const anchor = iconAnchor ? L.point(iconAnchor as L.PointExpression) : size.divideBy(2);
+          return map.latLngToLayerPoint(marker.getLatLng()).add(size.divideBy(2)).subtract(anchor);
+        });
+        const offsets = fanOffsets(points);
+        pins.forEach(({ marker, icon }, i) => {
+          const { x, y } = offsets[i];
+          icon.style.translate = x || y ? `${x}px ${y}px` : '';
+          const tooltip = marker.getTooltip();
+          if (tooltip) {
+            const base = ((marker as any)._baseTooltipOffset ??= L.point(tooltip.options.offset ?? [0, 0]));
+            tooltip.options.offset = L.point(base.x + x, base.y + y);
+          }
+          if (!x && !y) return;
+          const tip = map.layerPointToLatLng(map.latLngToLayerPoint(marker.getLatLng()).add([x, y]));
+          // Colours come from CSS (.pin-leader) so they follow the day/night palette without a redraw.
+          L.polyline([marker.getLatLng(), tip], { pane: 'pinLeaders', className: 'pin-leader', weight: 1.25, opacity: 0.7, interactive: false, pmIgnore: true } as L.PolylineOptions).addTo(leaders);
+          L.circleMarker(marker.getLatLng(), { pane: 'pinLeaders', className: 'pin-leader-dot', radius: 3, weight: 1.5, fillOpacity: 1, interactive: false, pmIgnore: true } as L.CircleMarkerOptions).addTo(leaders);
+        });
+      });
+    };
+    const onAdd = (event: L.LayerEvent) => { if ((event.layer as any).options?.declutter) run(); };
+    map.on('zoomend viewreset', run).on('layeradd layerremove', onAdd);
+    run();
+    return () => { cancelAnimationFrame(frame); map.off('zoomend viewreset', run).off('layeradd layerremove', onAdd); leaders.remove(); };
+  }, [map]);
   return null;
 }
 
@@ -226,8 +325,8 @@ function EvacuationCenterMarkersHandler() {
     evacuationCenters.forEach((center) => {
       if (!Array.isArray(center.coordinates) || center.coordinates.length < 2 || !center.coordinates.every(Number.isFinite)) return;
       const marker = L.marker([center.coordinates[1], center.coordinates[0]], {
-        icon: evacuationCenterIcon(centerOccupancyTone(center).color), pmIgnore: true
-      }) as any;
+        icon: evacuationCenterIcon(centerOccupancyTone(center).color), pmIgnore: true, declutter: 1.5,
+      } as L.MarkerOptions) as any;
       marker._evacuationCenterMarker = true;
 
       // The card shows the details; the marker only needs a name on hover so centers can be told apart.
@@ -328,9 +427,13 @@ export default function DangerMap() {
         zoom={MAP_CONFIG.DEFAULT_ZOOM} 
         style={{ height: "100%", width: "100%", background: 'transparent' }}
         zoomControl={false}
+        // Quarter steps let the province fill the screen instead of jumping between half-empty whole zooms.
+        zoomSnap={0.25}
+        zoomDelta={0.5}
       >
         <TileLayer
           key={baseMap}
+          className={`basemap-${baseMap}`}
           url={mapUrls[baseMap]}
           attribution={baseMap === "satellite" ? "Tiles © Esri and contributors" : baseMap === "topo" ? "© OpenStreetMap contributors, SRTM | © OpenTopoMap (CC-BY-SA)" : "© OpenStreetMap contributors"}
         />
@@ -339,8 +442,10 @@ export default function DangerMap() {
         {isPlanningMode && <PublishedPlanningLayers />}
         <ProvinceMask />
         <MapScaleControl /><MapResizeHandler />
+        <ChartFrame />
         <FlyToHandler />
         <EvacuationCenterMarkersHandler />
+        <MarkerDeclutter />
 
         <ReferenceMapLayers />
         <LocationPicker interactive={!isPlanningMode} />
@@ -362,11 +467,12 @@ export default function DangerMap() {
                   return L.marker(latlng,{
                     title:isIncident?`${label} · ${hazard.severity}`:label,
                     alt:hazard.title || (hazard.type==='resource'?'Resource pin':'Incident'),
-                    icon:incidentIcon(hazard.type,hazard.symbolKey,hazard.type==='road'?ROAD_STATUS[hazard.severity]:undefined,isIncident?hazard.severity:undefined),
+                    icon:incidentIcon(hazard.type,hazard.symbolKey,hazard.type==='road'?hazard.severity:undefined,isIncident?hazard.severity:undefined),
                     // Worse incidents draw on top so a cluster never hides the critical one.
                     zIndexOffset:isIncident?(SEVERITY_STYLE[hazard.severity]?.rank ?? 0)*1000:0,
                     pmIgnore:true,
-                  });
+                    declutter:isIncident?1 + (SEVERITY_STYLE[hazard.severity]?.rank ?? 0):1,
+                  } as L.MarkerOptions);
                 }}
                 data={geojson as any}
                 style={() => getStyle(hazard)}

@@ -106,3 +106,41 @@ This pass covered the screens the first review skipped: the detail cards, the PI
 | On phones, Planning opened to a bare map: the plan list starts closed and nothing said where to begin. | C1 | An "Open plans" button, matching "Unlock to add reports" on the map. |
 | "Include legacy records" sat among the everyday incident controls for a rare, archival need. | C5 | Moved to Analytics, shown only when such records exist, with a count and the retired type names. |
 | The household dataset was labelled "Population". | Clarity (client request) | Called "Households" throughout: the map layer, the records card, "Households in hazard zones", and the incident estimate. Person counts derived from it read "household members". The barangay card's census figure keeps "Population", because it counts people. The incident field reads "People affected", matching the card. |
+
+## Design identity: the chart room (December 2026)
+
+Review feedback: the interface "looks awesome but screams generic, soulless app". It was: the palette was the iOS system palette, the type was Inter, and the corners were phone bubbles. Nothing about it said *Camarines Norte* or *disaster operations*.
+
+The identity now comes from the work itself. A provincial operations room plans on charts: NAMRIA topographic sheets, nautical charts of a coastline that faces the Pacific, PAGASA warning maps. Every visual decision below is borrowed from that world, and each one also has to earn its place under C1–C10. Nothing is decoration.
+
+| Element | Where it comes from | What it does for the operator |
+|---------|---------------------|-------------------------------|
+| **Chart paper and printer's ink** (`#f1efe8`, `#16202a`) in place of iOS grey and black. | Printed charts. | A calm, warm base (C2) that keeps ink at 14:1 and secondary text at 5.3:1 or better (C8). |
+| **Deep sea blue** (`#0f5a8a`) for actions. | Chart water tints. | The one colour that means "you can press this"; 7.4:1 with white text. |
+| **Chart-overprint magenta** (`#9b1c66`) for Planning. | On nautical charts, magenta marks what is printed over the base chart. A plan is exactly that. | A mode colour (C9) that cannot be mistaken for the orange of a severe incident, which the old planning orange could. |
+| **Graduated border** around the map, alternating ink and paper by interval of arc, aligned to real latitude and longitude, with degree labels on the margin. | The border of every chart. | Orientation at a glance, and a shared frame of reference when operators talk about positions. Labels hide where a panel covers them; the layer never takes a click. |
+| **Pointer readout** in degrees and decimal minutes (`14°06.80'N 122°57.31'E`). | How positions are passed by radio. | An operator can read a position to a field team without another tool (C1). |
+| **Muted street map** (desaturated, slightly warm). | Printed charts keep the base quiet. | The saturated marks on screen are the ones that mean danger (C2). Satellite keeps true colour. |
+| **Atkinson Hyperlegible Next** for interface text. | Drawn by the Braille Institute for low vision. | Keeps 1/l/I and 0/O apart under stress and fatigue (C8). |
+| **Atkinson Hyperlegible Mono** for coordinates and the clock only. | Instrument read-outs. | Strings read aloud over the radio keep a fixed rhythm. Counts stay in Next with tabular, slashed-zero figures: the mono gave commas a full cell ("1 , 280"). |
+| **Newsreader** for the masthead and real place names only, never below 17 px. | Cartographers letter towns and barangays in a serif. | Places read as places, apart from the interface around them (C5). Titles of events, dialogs and panels are sans. |
+| **Cartouche** for the first-run guide: ruled frame with the graduated band along the top. | A chart's title block. | The first screen a new operator sees says what kind of tool this is. |
+| **Crisper corners** (14 px cards, 9 px buttons) and edge-first shadows. | Paper on a table, not floating bubbles. | Panels read as layers over the map, with less visual noise. |
+
+All three typefaces are bundled with the app, so they render the same offline in the field. They are no longer fetched from a font service at run time.
+
+### Second critique: finishing the interior (December 2026)
+
+An independent design review found the identity stopped at the frame. It made these changes:
+
+- **One set of status inks** (`src/lib/palette.ts`, mirrored as `--status-*` in CSS): critical `#a8121a`, severe `#b5540a`, moderate `#8f6200`, minor `#5b636c`, ok `#2f7d4f`. They replace eight reds and the leftover Tailwind and iOS colours. Red now means danger to life and nothing else: a full evacuation centre is orange, and a shelter shortfall in Analytics is orange.
+- **Severity badges are drawn as SVG shapes**: a diamond for critical, a triangle for severe, a square for moderate, and no badge for minor. They are 18 px on the map. The old ◆ and ▲ were in none of the bundled fonts. Closed and limited roads carry a road-sign badge, so they are not told apart by cone colour alone.
+- **Marker glyphs are ink.** The ring and badge are the only colour code on a marker.
+- **Hazard layers are chart tints**: one hue per hazard, and darker means more susceptible. Water hazards are blues and teals; ground hazards are browns. Fills are lighter, so incident rings stay readable on top. These replace the raw red, yellow and green of the source legends. The legend and the Word export show the new colours.
+- **Planning drawings default to overprint magenta.**
+- **The night palette** is behind the Night/Day switch in the header, and follows the device setting until someone chooses. It uses dark paper and warm light ink. Every status ink is at least 4.5:1 on the night card. The street map is printed in negative and dimmed.
+- **Pins that overlap fan out** into a ring around their shared spot, worst first. A hairline and a dot lead back to each true position.
+- **The map opens with the whole province filling the screen** (quarter-step zoom).
+- **Evacuation centres show by default.**
+- **Shelter readiness ranks confirmed shortfalls first**, largest first, ahead of missing records and missing counts.
+- **The summary strip says "Whole province"** when the map is filtered. Its critical tile flies to the critical incident.

@@ -67,6 +67,8 @@ interface AppState {
   pinActionType: 'delete' | 'unlock' | null;
   pinActionData: any;
   isAnalyticsOpen: boolean;
+  theme: Theme;
+  setTheme: (theme: Theme) => void;
 
   // Edit hazard modal
   isEditModalOpen: boolean;
@@ -97,6 +99,13 @@ interface AppState {
 export const DISASTER_TYPES = HAZARD_TYPES;
 export const SUSCEPTIBILITY_LEVELS = Object.entries(FLOOD_COLORS).map(([id,color]) => ({id,label:id,color}));
 
+export type Theme = 'day' | 'night';
+// Night is for the operations room after dark. A saved choice wins; otherwise follow the device.
+function initialTheme(): Theme {
+  try { const saved = localStorage.getItem('theme'); if (saved === 'day' || saved === 'night') return saved; } catch { /* ignore */ }
+  return typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'day';
+}
+
 export const useStore = create<AppState>((set) => ({
   referenceLayers: [],
   elementLayers: [],
@@ -117,7 +126,7 @@ export const useStore = create<AppState>((set) => ({
   mapCenter: [14.1167, 122.9500] as [number, number], // Camarines Norte center approx
   mapZoom: 10,
   evacuationCenters: [],
-  evacuationCentersVisible: false,
+  evacuationCentersVisible: true, // Shelters are half of the monitoring picture, so they show from the start.
   toggleEvacuationCenters: () => set((state) => ({ evacuationCentersVisible: !state.evacuationCentersVisible })),
 
   isEvacuationCenterModalOpen: false,
@@ -197,6 +206,8 @@ export const useStore = create<AppState>((set) => ({
   closePinModal: () => set({ isPinModalOpen: false, pinActionType: null, pinActionData: null }),
 
   setAnalyticsOpen: (val) => set({ isAnalyticsOpen: val }),
+  theme: initialTheme(),
+  setTheme: (theme) => { try { localStorage.setItem('theme', theme); } catch { /* private mode: lasts this visit */ } set({ theme }); },
 
   // Sync state
   syncState: { isSyncing: false, lastSyncError: null },
