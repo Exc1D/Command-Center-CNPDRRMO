@@ -490,7 +490,14 @@ export default function DangerMap() {
 function MapResizeHandler() {
   const map=useMap();
   useEffect(()=>{
-    const observer=new ResizeObserver(()=>map.invalidateSize({pan:true,animate:false}));
+    // A docked panel (Analytics on wide screens) narrows the map: at home, refit so the whole province stays in view.
+    const observer=new ResizeObserver(()=>{
+      // Only while the view is still the home fit (centred on the province); a map the operator has moved stays put.
+      const bounds=L.latLngBounds(MAP_CONFIG.PROVINCE_BOUNDS);
+      const home=map.getSize().x>0 && map.getCenter().distanceTo(bounds.getCenter())<50;
+      map.invalidateSize({pan:true,animate:false});
+      if(home && map.getSize().x) map.setView(bounds.getCenter(),Math.max(map.getBoundsZoom(bounds),MAP_CONFIG.DEFAULT_ZOOM-1),{animate:false});
+    });
     observer.observe(map.getContainer());
     return ()=>observer.disconnect();
   },[map]);

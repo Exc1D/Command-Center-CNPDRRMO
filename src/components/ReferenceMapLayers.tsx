@@ -71,8 +71,8 @@ function ReferenceLayer({id}:{id:string}) {
         style:f=>{
           const p=f?.properties ?? {};
           const color=def?.colors[p[def.field]] || (id==='roads'?'#806449':id==='rivers'?'#0369a1':'#232323');
-          // Tints, not paint: a lighter fill and a half-strength edge keep incident rings readable on top.
-          return {pmIgnore:true,renderer,color,weight:id==='boundaries'?2:1,opacity:def?0.55:1,fillColor:color,fillOpacity:def?0.32:0};
+          // Official legend colours at the source maps' strength; a half-strength edge keeps incident rings readable on top.
+          return {pmIgnore:true,renderer,color,weight:id==='boundaries'?2:1,opacity:def?0.55:1,fillColor:color,fillOpacity:def?0.4:0};
         },
         pointToLayer:(f,latlng)=>{
           if(id==='facilities' && map.getZoom()>=14) {

@@ -199,6 +199,7 @@ export default function App() {
             {sidebarOpen ? <PanelLeftClose size={20} aria-hidden="true" /> : <PanelLeftOpen size={20} aria-hidden="true" />}
           </button>
         </div>
+        <div className="flex-1 min-w-0 flex relative">
         <section className="flex-1 min-w-0 relative bg-surface flex items-center justify-center overflow-hidden">
           <ErrorBoundary
             fallback={
@@ -223,17 +224,19 @@ export default function App() {
             </button>
           )}
           <PopUpCard />
-          <ErrorBoundary
-            fallback={
-              <div className="absolute inset-0 flex items-center justify-center bg-surface text-tertiary">
-                Analytics failed
-              </div>
-            }
-          >
-          {isAnalyticsOpen && <Suspense fallback={null}><AnalyticsPanel /></Suspense>}
-          </ErrorBoundary>
           {planning.isPlanningMode && <PlanningOverlay />}
         </section>
+        {/* Wide screens (1360 px and up) dock the panel beside the map, so the map narrows instead of being half covered; smaller screens float it over the map. */}
+        <ErrorBoundary
+          fallback={
+            <div className="absolute inset-0 flex items-center justify-center bg-surface text-tertiary">
+              Analytics failed
+            </div>
+          }
+        >
+        {isAnalyticsOpen && <Suspense fallback={null}><AnalyticsPanel /></Suspense>}
+        </ErrorBoundary>
+        </div>
       </main>
 
       {guideOpen && <QuickGuide onClose={() => { writeFlag(GUIDE_SEEN_KEY, true); setGuideOpen(false); }} />}

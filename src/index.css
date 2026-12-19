@@ -285,6 +285,11 @@ summary:active,
 .reference-check input[type="checkbox"]:disabled { opacity: 0.4; }
 @media (forced-colors: active) { .reference-check input[type="checkbox"] { appearance: auto; width: 20px !important; height: 20px !important; } }
 .analytics-panel { animation: panel-arrive 520ms var(--ease-spring); }
+/* Wide screens: the panel docks beside the map, so the map narrows and stays whole instead of half covered.
+   Below 1360 px a docked panel would leave too little map, so it floats over the map as before. */
+@media (min-width: 1360px) {
+  .analytics-panel { position: static; inset: auto; flex-shrink: 0; width: clamp(420px, 34vw, 540px); margin: 12px 12px 12px 0; }
+}
 .planning-tool-dock { animation: panel-arrive 480ms var(--ease-spring); }
 .planning-sidebar details > summary > svg { transition: transform 450ms var(--ease-bounce); }
 .planning-sidebar details[open] > summary > svg { transform: rotate(90deg); }
@@ -721,6 +726,11 @@ textarea:disabled {
 /* Critical markers ripple once on arrival, then hold still so the room isn't distracted. */
 .incident-icon--critical::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 3px solid var(--status-critical); animation: critical-ripple 1.6s ease-out 1; pointer-events: none; }
 @keyframes critical-ripple { from { opacity: 0.9; scale: 1; } to { opacity: 0; scale: 1.9; } }
+/* Touch screens: pins keep their drawn size (32-40 px, so dense clusters still fan apart), but each one answers a
+   44 px tap (WCAG 2.5.8, Apple HIG). The invisible disc is part of the marker, so a near-miss still opens it. */
+@media (pointer: coarse) {
+  .incident-icon::before, .evacuation-center-marker::before { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; translate: -50% -50%; border-radius: 50%; }
+}
 .severity-key { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 8px 0 4px; font-size: 12px; color: rgb(var(--ink-rgb) / 0.85); }
 .severity-key span { display: inline-flex; align-items: center; gap: 6px; }
 .severity-key i { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--card); border: 3px solid; font-style: normal; }
