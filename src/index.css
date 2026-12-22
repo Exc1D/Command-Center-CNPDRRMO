@@ -172,10 +172,11 @@ summary:active,
 .system-status-text small { font-size: 12px; font-weight: 500; color: var(--warn-ink); }
 /* Mid widths keep the offline detail (it carries the last update time) and drop the longer sync hints. */
 @media (min-width: 681px) and (max-width: 1279px) { .system-status:not([data-kind="offline"]) .system-status-text small { display: none; } }
-.edit-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid rgb(var(--ink-rgb) / 0.18); border-radius: 999px; background: transparent; color: rgb(var(--ink-rgb) / 0.9); font-size: 13px; font-weight: 600; cursor: pointer; }
+.edit-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid rgb(var(--ink-rgb) / 0.18); border-radius: 999px; background: transparent; color: rgb(var(--ink-rgb) / 0.9); font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .edit-chip:hover { background: rgb(var(--ink-rgb) / 0.1); }
 .edit-chip[data-on="true"] { background: var(--ok-bg); border-color: var(--ok-border); color: var(--ok-ink); }
 .edit-chip[data-on="true"]:hover { background: var(--ok-bg-hover); }
+.edit-chip[data-held] { background: var(--warn-bg); color: var(--warn-ink); }
 
 /* Sidebar basemap picker: three visible choices, one tap each. */
 .operational-sidebar fieldset.basemap-picker { padding: 0; background: transparent; }
@@ -219,8 +220,8 @@ summary:active,
 .sidebar-toggle svg { transition: transform 450ms var(--ease-bounce); }
 .sidebar-toggle:hover svg { transform: translateX(-2px); }
 .sidebar-toggle[aria-expanded="false"]:hover svg { transform: translateX(2px); }
-.sidebar-rail[data-open="false"] + section .leaflet-top.leaflet-left { top: 56px; }
-.sidebar-rail[data-open="false"] + section .planning-mode-status { left: 68px; }
+.sidebar-rail[data-open="false"] + .map-area .leaflet-top.leaflet-left { top: 56px; }
+.sidebar-rail[data-open="false"] + .map-area .planning-mode-status { left: 68px; }
 
 /* Inset-grouped sidebar, quieter: a modest title, sentence-case section names, one card style (C5). */
 .operational-sidebar, .planning-sidebar { background: var(--color-surface) !important; border-right: 0 !important; }
@@ -296,6 +297,13 @@ summary:active,
 @keyframes panel-reveal { from { opacity: 0; } to { opacity: 1; } }
 @keyframes panel-arrive { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: translateX(0); } }
 @media (max-width: 1100px) { .app-header .brand-text p { display: none; } }
+/* Laptops and tablets: the short workspace name, so the switch never breaks onto two lines. */
+@media (max-width: 1200px) { .label-long { display: none; } .label-short { display: inline; } }
+/* Tablets: the logo stands for the title and the clock keeps only the time, so every control stays on screen. */
+@media (max-width: 1060px) { .app-header .brand-text, .header-clock-date { display: none; } }
+@media (max-width: 860px) { .header-actions .nav-text-button span { display: none; } }
+/* In Planning the tool dock owns the bottom edge: a detail card stops above it, or its buttons are covered. */
+.app-shell:has(.planning-tool-dock) .incident-card { bottom: 112px; max-height: calc(100% - 136px); }
 @media (max-width: 680px) {
   /* Phones: one 56 px header row (logo, workspace switch, tools) so the map keeps the screen (C5, C8). */
   .app-header { height: auto; min-height: 56px; padding: 6px 8px 6px 10px; flex-wrap: wrap; gap: 6px; }
@@ -318,9 +326,10 @@ summary:active,
   .sidebar-panel[aria-hidden="true"] { box-shadow: none; }
   .sidebar-rail[data-open="true"] .sidebar-scrim { display: block; position: absolute; width: 100vw; inset: 0; z-index: 1; border: 0; background: rgb(var(--ink-rgb) / 0.28); animation: panel-reveal 200ms ease-out; }
   .sidebar-rail[data-open="true"] .sidebar-toggle { z-index: 3; right: auto; left: calc(var(--sidebar-width) - 52px); }
-  .sidebar-rail[data-open="false"] + section .leaflet-top.leaflet-left { top: 56px; }
+  .sidebar-rail[data-open="false"] + .map-area .leaflet-top.leaflet-left { top: 56px; }
   /* Narrow phones drop the logo so the header stays one row. */
-  @media (max-width: 399px) { .app-header > div:first-child { display: none; } }
+  @media (max-width: 439px) { .app-header > div:first-child { display: none; } }
+  @media (max-width: 379px) { .mode-switch a { padding: 0 10px; } .mode-switch a svg { display: none; } }
   .leaflet-control-attribution { max-width: calc(100vw - 110px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* Phones: one swipeable row instead of four stacked cards over the map. */
   .map-overlay-stack { right: 0; }

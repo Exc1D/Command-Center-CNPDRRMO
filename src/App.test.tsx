@@ -7,6 +7,7 @@ import { HazardAPI } from './lib/api';
 import { useStore } from './lib/store';
 import { usePlanningStore } from './lib/planningStore';
 import { PlanningAPI } from './lib/planningApi';
+import { createPlanningScenario } from './lib/planning';
 
 // Hoisted mock functions - must be declared before vi.mock()
 const mockGetAllHazards = vi.hoisted(() => vi.fn());
@@ -16,6 +17,7 @@ const mockUpdateHazard = vi.hoisted(() => vi.fn());
 const mockDeleteHazard = vi.hoisted(() => vi.fn());
 const mockGetAllCenters = vi.hoisted(() => vi.fn());
 const mockSyncCenters = vi.hoisted(() => vi.fn());
+const mockSavePlan = vi.hoisted(() => vi.fn());
 
 // Mock the api module
 vi.mock('./lib/api', () => ({
@@ -68,6 +70,7 @@ vi.mock('./components/Sidebar', () => ({
 vi.mock('./components/PlanningUI', () => ({
   PlanningSidebar: () => <div data-testid="planning-sidebar">PlanningSidebar</div>,
   PlanningOverlay: () => <div>PlanningOverlay</div>,
+  saveCurrentPlanningScenario: () => mockSavePlan(),
 }));
 
 // Mock ErrorBoundary
@@ -189,12 +192,64 @@ describe('App', () => {
     vi.stubGlobal('confirm', vi.fn().mockReturnValue(false));
     render(<App />);
     expect(screen.getByTestId('planning-sidebar')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'View Analytics' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('sidebar')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'View Analytics' })).toBeInTheDocument();
     const back = screen.getByRole('link', { name: 'Interactive map' });
     expect(back).toHaveAttribute('href', '/');
     await userEvent.click(back);
     expect(confirm).toHaveBeenCalledWith('Discard unsaved planning changes?');
     expect(usePlanningStore.getState().history?.present.notes).toBe('Keep this draft');
+  });
+
+  describe('editing chip on the planning page', () => {
+    const openPlan = (state: Partial<ReturnType<typeof usePlanningStore.getState>>) => {
+      usePlanningStore.getState().enter();
+      usePlanningStore.getState().load(createPlanningScenario('Typhoon Ada'));
+      usePlanningStore.setState(state);
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ valid: true }) }));
+      useStore.setState({ isMapAuthorized: true });
+    };
+    afterEach(() => { useStore.setState({ isMapAuthorized: false }); vi.restoreAllMocks(); });
+
+    it('says view only before the PIN', () => {
+      usePlanningStore.getState().enter();
+      useStore.setState({ isMapAuthorized: false });
+      render(<App />);
+      expect(screen.getByRole('button', { name: 'View only. Unlock editing' })).toBeInTheDocument();
+    });
+
+    it('does not claim editing is on while another planner holds the plan, and offers to take over', async () => {
+      const acquire = vi.spyOn(PlanningAPI, 'acquireLock').mockResolvedValue({ sessionId: 's', expiresAt: 0 });
+      openPlan({ lockAcquired: false });
+      render(<App />);
+      await userEvent.click(screen.getByRole('button', { name: 'Plan read-only. Take over editing' }));
+      expect(acquire).toHaveBeenCalled();
+      expect(await screen.findByRole('button', { name: 'Editing on. Lock editing' })).toBeInTheDocument();
+    });
+
+    it('keeps unsaved work: locking stops when the save is declined or fails', async () => {
+      const release = vi.spyOn(PlanningAPI, 'releaseLock').mockResolvedValue(undefined);
+      openPlan({ lockAcquired: true, dirty: true });
+      vi.stubGlobal('confirm', vi.fn().mockReturnValueOnce(false).mockReturnValue(true));
+      render(<App />);
+      const chip = screen.getByRole('button', { name: 'Editing on. Lock editing' });
+      await userEvent.click(chip);
+      expect(mockSavePlan).not.toHaveBeenCalled();
+      await userEvent.click(chip); // agreed, but the save leaves the plan dirty
+      expect(mockSavePlan).toHaveBeenCalledOnce();
+      expect(release).not.toHaveBeenCalled();
+      expect(useStore.getState().isMapAuthorized).toBe(true);
+    });
+
+    it('releases the plan for other planners when locking', async () => {
+      const release = vi.spyOn(PlanningAPI, 'releaseLock').mockResolvedValue(undefined);
+      openPlan({ lockAcquired: true, dirty: false });
+      render(<App />);
+      await userEvent.click(screen.getByRole('button', { name: 'Editing on. Lock editing' }));
+      await waitFor(() => expect(useStore.getState().isMapAuthorized).toBe(false));
+      expect(release).toHaveBeenCalledOnce();
+      expect(usePlanningStore.getState().lockAcquired).toBe(false);
+    });
   });
 
   it('collapses and keeps the sidebar mounted for reopening', async () => {
