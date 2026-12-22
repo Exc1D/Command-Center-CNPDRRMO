@@ -136,7 +136,7 @@ An independent design review found the identity stopped at the frame. It made th
 - **One set of status inks** (`src/lib/palette.ts`, mirrored as `--status-*` in CSS): critical `#a8121a`, severe `#b5540a`, moderate `#8f6200`, minor `#5b636c`, ok `#2f7d4f`. They replace eight reds and the leftover Tailwind and iOS colours. Red now means danger to life and nothing else: a full evacuation centre is orange, and a shelter shortfall in Analytics is orange.
 - **Severity badges are drawn as SVG shapes**: a diamond for critical, a triangle for severe, a square for moderate, and no badge for minor. They are 18 px on the map. The old ◆ and ▲ were in none of the bundled fonts. Closed and limited roads carry a road-sign badge, so they are not told apart by cone colour alone.
 - **Marker glyphs are ink.** The ring and badge are the only colour code on a marker.
-- **Hazard layers are chart tints**: one hue per hazard, and darker means more susceptible. Water hazards are blues and teals; ground hazards are browns. Fills are lighter, so incident rings stay readable on top. These replace the raw red, yellow and green of the source legends. The legend and the Word export show the new colours.
+- **Hazard layers keep the official legends.** The chart-tint re-ink (one hue per hazard) was reverted at the client's request: staff compare the map against printed MGB, PHIVOLCS and Project NOAH maps, so flood is purple, landslide is red, green and yellow, as in the source legends. Fills are 40% with half-strength edges, so incident rings stay readable on top.
 - **Planning drawings default to overprint magenta.**
 - **The night palette** is behind the Night/Day switch in the header, and follows the device setting until someone chooses. It uses dark paper and warm light ink. Every status ink is at least 4.5:1 on the night card. The street map is printed in negative and dimmed.
 - **Pins that overlap fan out** into a ring around their shared spot, worst first. A hairline and a dot lead back to each true position.
@@ -144,3 +144,11 @@ An independent design review found the identity stopped at the frame. It made th
 - **Evacuation centres show by default.**
 - **Shelter readiness ranks confirmed shortfalls first**, largest first, ahead of missing records and missing counts.
 - **The summary strip says "Whole province"** when the map is filtered. Its critical tile flies to the critical incident.
+
+### Follow-up (December 2026)
+
+| Problem | Criterion | Change |
+|---|---|---|
+| Hazard tints no longer matched the printed MGB, PHIVOLCS and Project NOAH maps staff check against. | Client request | The official legend colours are back (see above). |
+| On desktop the Analytics panel covered the east half of the map, where most incidents are. | C1, C5 | From 1360 px wide the panel docks beside the map: the map narrows, and if it was showing the whole province it refits to keep all of it in view. Narrower screens float the panel over the map as before. |
+| Pins on phones are drawn 32–40 px, under the 44 px target. | C8 | On touch screens each pin answers a 44 px tap through an invisible disc. The drawn size stays, so dense clusters still fan apart cleanly. |

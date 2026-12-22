@@ -30,19 +30,18 @@ export const SEVERITY_STYLE: Record<string,{color:string;size:number;rank:number
 };
 export const ROAD_STATUS: Record<string,string> = {Passable:INK.ok,'Limited access':INK.caution,'Not passable':INK.danger};
 export const hazardDefinition = (id: string) => [...HAZARD_TYPES, ...LEGACY_TYPES, ROAD_TYPE].find(t => t.id === id);
-// Hazard zones are printed as chart tints: one hue per hazard, darker means more susceptible, so the order reads
-// without a legend and the only saturated marks left on the map are incidents (C2, critic finding 6).
-// Water hazards are sea blues and teals; ground hazards are earth browns. None is red, and none is near the planning magenta.
-export const FLOOD_COLORS: Record<string,string> = {'Very High':'#0b3c5d',High:'#21618f',Moderate:'#5d97bf',Low:'#b6d2e6'};
-export const RIL_COLORS: Record<string,string> = {'Very High Susceptibility':'#5b2a0e','High Susceptibility':'#8f4c1a','Moderate Susceptibility':'#c48c45','Low Susceptibility':'#ead7a8','Debris Flow/Possible Accumulation Zone':'#000000'};
+// Hazard zones keep the colours of the official source legends (MGB, PHIVOLCS, Project NOAH), so the map matches
+// the printed hazard maps staff compare it against. Do not re-ink these.
+export const FLOOD_COLORS: Record<string,string> = {'Very High':'#12003c',High:'#3e0683',Moderate:'#a61fec',Low:'#d5beee'};
+export const RIL_COLORS: Record<string,string> = {'Very High Susceptibility':'#902400','High Susceptibility':'#FF0000','Moderate Susceptibility':'#008000','Low Susceptibility':'#FFFF00','Debris Flow/Possible Accumulation Zone':'#000000'};
 export const REFERENCE_LAYERS = [
   {id:'flood',label:'Flood Susceptibility',field:'Suscep',colors:FLOOD_COLORS},
-  {id:'storm_surge',label:'Storm Surge (SSA1)',field:'hazardClass',colors:{'Class 1':'#cfe6e2','Class 2':'#6fb0a8','Class 3':'#2a6f68'} as Record<string,string>},
+  {id:'storm_surge',label:'Storm Surge (SSA1)',field:'hazardClass',colors:{'Class 1':'#bae6fd','Class 2':'#0284c7','Class 3':'#075985'} as Record<string,string>},
   {id:'landslide',label:'Rain-Induced Landslide Susceptibility',field:'lndslidesu',colors:RIL_COLORS},
-  {id:'liquefaction',label:'Liquefaction Susceptibility',field:'Liq_Class',colors:{'Generally Susceptible':'#8a8f3a'} as Record<string,string>},
-  {id:'tsunami',label:'Tsunami Inundation',field:'Inun_desc',colors:{'General inundation':'#9cc9c6','Inundation depth':'#2f8c96'} as Record<string,string>},
+  {id:'liquefaction',label:'Liquefaction Susceptibility',field:'Liq_Class',colors:{'Generally Susceptible':'#ffaa00'} as Record<string,string>},
+  {id:'tsunami',label:'Tsunami Inundation',field:'Inun_desc',colors:{'General inundation':'#c7cf5d','Inundation depth':'#25cfde'} as Record<string,string>},
   // ponytail: display only; add to the private exposure index when it is next rebuilt.
-  {id:'noah_flood_5yr',label:'Flood Hazard (Project NOAH, 5-year)',field:'hazardClass',colors:{Low:'#c7dbea',Medium:'#6f9fc6',High:'#244f7a'} as Record<string,string>,exposure:false},
+  {id:'noah_flood_5yr',label:'Flood Hazard (Project NOAH, 5-year)',field:'hazardClass',colors:{Low:'#facc15',Medium:'#f97316',High:'#dc2626'} as Record<string,string>,exposure:false},
 ];
 export const EXPOSURE_LAYERS = REFERENCE_LAYERS.filter(layer => layer.exposure !== false);
 export const ELEMENT_LAYERS = [
