@@ -49,6 +49,7 @@ import {
   type ProvinceGeoJSON,
 } from '../lib/planning';
 import { canApplyPlanningHistory, usePlanningStore, type PlanningTool } from '../lib/planningStore';
+import { canEditPlan, claimPlanLock } from '../lib/planningLock';
 import { DISASTER_TYPES, SUSCEPTIBILITY_LEVELS, useStore } from '../lib/store';
 import { MAP_CONFIG } from '../lib/constants';
 import { getPlanningSymbolIcon } from '../lib/planningIcons';
@@ -221,22 +222,11 @@ export function PlanningSidebar() {
     planning.load(next);
     setSidebarTab('brief');
     operational.applyPlanningMapState(next.mapState);
-    if (operational.isMapAuthorized && navigator.onLine) {
-      try {
-        await PlanningAPI.acquireLock(next.id, planning.sessionId);
-        planning.setLockAcquired(true);
-      } catch (error) {
-        const locked = (error as { response?: { status?: number } }).response?.status === 409;
-        if (locked && confirm('Another planner holds this edit lock. Force unlock it?')) {
-          try { await PlanningAPI.acquireLock(next.id, planning.sessionId, true); planning.setLockAcquired(true); }
-          catch { planning.setMessage('Could not take over the edit lock'); }
-        } else planning.setMessage(locked ? 'Opened read-only with the live preview' : 'Opened offline without an edit lock');
-      }
-    }
+    if (operational.isMapAuthorized) await claimPlanLock();
   };
 
   const updateMetadata = (change: Partial<PlanningScenario>) => planning.edit(current => ({ ...current, ...change }));
-  const canEdit = operational.isMapAuthorized && (planning.temporary || planning.lockAcquired || !navigator.onLine);
+  const canEdit = canEditPlan(operational.isMapAuthorized, planning);
 
   if (!scenario) return <aside className="planning-sidebar w-[420px] h-full bg-surface-container-low flex flex-col z-[55] border-r border-outline-variant/40">
     {/* The header switch already says "Planning" (C9), so the panel title stays as quiet as "Map layers" (C5). */}
@@ -433,7 +423,7 @@ export function PlanningOverlay() {
   const authorized = useStore(state => state.isMapAuthorized);
   const [drawMenuOpen, setDrawMenuOpen] = useState(false);
   const scenario = planning.history?.present;
-  const canEdit = authorized && (planning.temporary || planning.lockAcquired || !navigator.onLine);
+  const canEdit = canEditPlan(authorized, planning);
   const canUndo = Boolean(scenario && canApplyPlanningHistory(scenario, planning.history?.past.at(-1)));
   const canRedo = Boolean(scenario && canApplyPlanningHistory(scenario, planning.history?.future[0]));
 
@@ -460,6 +450,9 @@ export function PlanningOverlay() {
     window.addEventListener('keydown', keydown);
     return () => window.removeEventListener('keydown', keydown);
   }, [planning]);
+
+  // Entering the PIN with a saved plan already open must also take its lock, or the plan stays read-only after unlocking.
+  useEffect(() => { if (authorized && !usePlanningStore.getState().lockAcquired) claimPlanLock(); }, [authorized]);
 
   useEffect(() => {
     if (!scenario || planning.temporary || planning.lockAcquired) return;

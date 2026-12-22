@@ -8,8 +8,9 @@ import { DropTagModal, PopUpCard, PinModal } from "./components/Modals";
 import { EditHazardModal } from "./components/EditHazardModal";
 import { EvacuationCenterModal } from "./components/EvacuationCenterModal";
 import { EvacuationCenterCard } from "./components/EvacuationCenterCard";
-import { PlanningOverlay, PlanningSidebar } from "./components/PlanningUI";
+import { PlanningOverlay, PlanningSidebar, saveCurrentPlanningScenario } from "./components/PlanningUI";
 import { usePlanningStore } from "./lib/planningStore";
+import { canEditPlan, claimPlanLock } from "./lib/planningLock";
 import { getCentroid, monitorSummary } from "./lib/utils";
 import { MAP_CONFIG } from "./lib/constants";
 import { PlanningAPI } from "./lib/planningApi";
@@ -161,8 +162,8 @@ export default function App() {
           <SystemStatus />
           <HeaderClock />
           <span className="header-divider max-md:hidden" aria-hidden="true" />
-          {!planning.isPlanningMode && <EditingChip />}
-          {!planning.isPlanningMode && <button
+          <EditingChip />
+          <button
             onClick={() => setAnalyticsOpen(!isAnalyticsOpen)}
             aria-label="View Analytics"
             aria-pressed={isAnalyticsOpen}
@@ -170,7 +171,7 @@ export default function App() {
             className="nav-text-button inline-flex items-center gap-1.5"
           >
             <ChartColumn size={18} aria-hidden="true" /><span className="max-sm:hidden">Analytics</span>
-          </button>}
+          </button>
           <ThemeSwitch />
           {/* Help sits apart from the main navigation, in the top-right corner where people expect it. */}
           <button onClick={() => setGuideOpen(true)} aria-label="How to use this app" title="How to use this app" className="nav-text-button inline-flex items-center gap-1.5">
@@ -199,7 +200,7 @@ export default function App() {
             {sidebarOpen ? <PanelLeftClose size={20} aria-hidden="true" /> : <PanelLeftOpen size={20} aria-hidden="true" />}
           </button>
         </div>
-        <div className="flex-1 min-w-0 flex relative">
+        <div className="map-area flex-1 min-w-0 flex relative">
         <section className="flex-1 min-w-0 relative bg-surface flex items-center justify-center overflow-hidden">
           <ErrorBoundary
             fallback={
@@ -224,6 +225,7 @@ export default function App() {
             </button>
           )}
           <PopUpCard />
+          <EvacuationCenterCard />
           {planning.isPlanningMode && <PlanningOverlay />}
         </section>
         {/* Wide screens (1360 px and up) dock the panel beside the map, so the map narrows instead of being half covered; smaller screens float it over the map. */}
@@ -244,7 +246,6 @@ export default function App() {
       <PinModal />
       <EditHazardModal />
       <EvacuationCenterModal />
-      <EvacuationCenterCard />
     </div>
   );
 }
@@ -274,7 +275,7 @@ function useOnline() {
 // Wall displays need the time beside the picture (Endsley: comprehension depends on when).
 function HeaderClock() {
   const now = useNow(15_000);
-  return <time dateTime={new Date(now).toISOString()} className="header-clock max-md:hidden">{format(now, "EEE d MMM")}<strong>{format(now, 'HH:mm')}</strong></time>;
+  return <time dateTime={new Date(now).toISOString()} className="header-clock max-md:hidden"><span className="header-clock-date">{format(now, "EEE d MMM")}</span><strong>{format(now, 'HH:mm')}</strong></time>;
 }
 
 const STALE_AFTER_MS = 2 * 60_000;
@@ -322,16 +323,40 @@ function ThemeSwitch() {
 async function toggleEditing() {
   const s = useStore.getState();
   if (!s.isMapAuthorized) { s.openPinModal('unlock'); return; }
+  const plan = usePlanningStore.getState();
+  if (plan.isPlanningMode) {
+    if (!canEditPlan(true, plan)) { await claimPlanLock(); return; }
+    // Once locked, the plan follows the live copy, which would replace unsaved work: save it first or stay unlocked.
+    if (plan.dirty) {
+      if (!confirm('This plan has unsaved changes. Save them and lock editing?')) return;
+      await saveCurrentPlanningScenario();
+      if (usePlanningStore.getState().dirty) return;
+    }
+    const { history, lockAcquired, sessionId } = usePlanningStore.getState();
+    if (history && lockAcquired) {
+      await PlanningAPI.releaseLock(history.present.id, sessionId).catch(() => {}); // an unreleased lock expires on its own
+      usePlanningStore.getState().setLockAcquired(false);
+    }
+  }
   try { const r = await fetch('/api/logout', { method: 'POST' }); if (!r.ok) throw new Error('Could not lock operations'); s.setMapAuthorized(false); }
   catch { s.setSyncError('Could not end the session. Try again.'); }
 }
 
 // Edit state is always visible in the header (clear mode boundaries), whether or not the sidebar is open.
 function EditingChip() {
-  const on = useStore(state => state.isMapAuthorized);
-  return <button onClick={toggleEditing} data-on={on} className="edit-chip" title={on ? 'Lock editing' : 'Unlock editing with the PIN'} aria-label={on ? 'Editing on. Lock editing' : 'View only. Unlock editing'}>
+  const authorized = useStore(state => state.isMapAuthorized);
+  const planning = usePlanningStore();
+  const online = useOnline();
+  // The PIN is accepted, but this screen does not hold the plan's edit lock: "Editing on" would be a false promise (C4).
+  const held = authorized && planning.isPlanningMode && !canEditPlan(true, planning, online);
+  const on = authorized && !held;
+  const [text, title, label] = held
+    ? ['Plan read-only', 'Take over editing this plan', 'Plan read-only. Take over editing']
+    : on ? ['Editing on', 'Lock editing', 'Editing on. Lock editing']
+    : ['View only', 'Unlock editing with the PIN', 'View only. Unlock editing'];
+  return <button onClick={toggleEditing} data-on={on} data-held={held || undefined} className="edit-chip" title={title} aria-label={label}>
     {on ? <LockOpen size={16} aria-hidden="true" /> : <LockKeyhole size={16} aria-hidden="true" />}
-    <span className="max-sm:hidden">{on ? 'Editing on' : 'View only'}</span>
+    <span className="max-sm:hidden">{text}</span>
   </button>;
 }
 

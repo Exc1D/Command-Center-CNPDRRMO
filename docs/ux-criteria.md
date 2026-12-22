@@ -152,3 +152,7 @@ An independent design review found the identity stopped at the frame. It made th
 | Hazard tints no longer matched the printed MGB, PHIVOLCS and Project NOAH maps staff check against. | Client request | The official legend colours are back (see above). |
 | On desktop the Analytics panel covered the east half of the map, where most incidents are. | C1, C5 | From 1360 px wide the panel docks beside the map: the map narrows, and if it was showing the whole province it refits to keep all of it in view. Narrower screens float the panel over the map as before. |
 | Pins on phones are drawn 32–40 px, under the 44 px target. | C8 | On touch screens each pin answers a 44 px tap through an invisible disc. The drawn size stays, so dense clusters still fan apart cleanly. |
+| The Planning header showed no edit state and had no Analytics. | C4, C9 | Planning has the same editing chip and Analytics button as the map. The chip also says "Plan read-only" when another planner holds the plan; pressing it offers to take over. |
+| Entering the PIN with a saved plan open left that plan read-only. | C4 | Unlocking now takes the plan's edit lock. Locking saves unsaved changes first (after asking) and frees the plan for other planners. |
+| The header ran off screen on tablets and took two rows on some phones. | C5, C8 | One row at every width from 360 px: the title, the date and the button labels give way in turn. |
+| The Planning tool dock covered the buttons of an open incident card. | C5 | Detail cards stop above the dock. |
