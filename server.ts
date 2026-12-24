@@ -244,6 +244,8 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
       if (!uuidRegex.test(id)) return res.status(400).json({ error: `Invalid ${noun} ID format` });
       const result = await execute(db, `DELETE FROM ${table} WHERE id = ?`, id);
       if (result.rowsAffected === 0) return res.status(404).json({ error: `${label} not found` });
+      // Deleting a report removes its earlier wording too.
+      if (table === 'hazards') await execute(db, 'DELETE FROM hazard_history WHERE hazard_id = ?', id).catch(error => console.error('Failed to delete hazard history:', error));
       res.json({ success: true });
     }));
   }

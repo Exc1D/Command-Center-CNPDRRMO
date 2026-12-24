@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { createApp, createDatabase } from '../../server';
@@ -66,6 +69,8 @@ describe('production API', () => {
     ]);
     expect(JSON.stringify(history)).not.toContain('Private detail');
     expect((await request(createApp(db, '1234')).get(url + '/history')).status).toBe(401);
+    expect((await client.delete(url)).status).toBe(200);
+    expect((await client.get(url + '/history')).body).toEqual([]);
   });
 
   it('refuses to resolve a road or a resource pin', async () => {
@@ -188,4 +193,17 @@ it('invalidates stored population estimates when an API client changes the incid
     expect((await client.put('/api/hazards/'+hazard.id).send({version:1,geometry:{type:'Point',coordinates:[123,14]}})).status).toBe(200);
     expect((await client.get('/api/hazards')).body[0]).toMatchObject({affectedPopulation:null,affectedPopulationBasis:'reported'});
   }finally{db.close();}
+});
+
+it('upgrades an older database even when two servers start on it at once',async()=>{
+  const folder=mkdtempSync(path.join(tmpdir(),'cnpdrrmo-')),url='file:'+path.join(folder,'old.db');
+  try{
+    const old=await createDatabase(url);
+    await old.execute('ALTER TABLE hazards DROP COLUMN resolvedAt');
+    old.close();
+    const servers=await Promise.all([createDatabase(url),createDatabase(url)]);
+    const columns=(await servers[0].execute('PRAGMA table_info(hazards)')).rows.map(row=>row.name);
+    expect(columns).toContain('resolvedAt');
+    servers.forEach(server=>server.close());
+  }finally{rmSync(folder,{recursive:true,force:true});}
 });

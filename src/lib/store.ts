@@ -230,7 +230,7 @@ export const useStore = create<AppState>((set) => ({
   }),
   setBaseMap: (baseMap) => set({ baseMap }),
   setSelectedHazard: (selectedHazard) => set(selectedHazard ? { selectedHazard, selectedEvacuationCenter: null, mapPoint: null } : { selectedHazard: null }),
-  flyTo: (mapCenter, mapZoom, mapBounds = null) => set({ mapCenter, mapZoom, mapBounds }),
+  flyTo: (mapCenter, mapZoom, mapBounds = null) => set({ mapCenter: [...mapCenter], mapZoom, mapBounds }), // a new array each time, so asking for the same view again after panning by hand still moves the map
   mapBounds: null,
   mapLink: null,
   setMapLink: (mapLink) => set({ mapLink }),

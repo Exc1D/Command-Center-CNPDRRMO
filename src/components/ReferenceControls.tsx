@@ -44,13 +44,15 @@ export function ReferenceControls() {
   const shownTypes=s.activeFilters.filter(id=>allTypes.includes(id));
   const incidentType=shownTypes.length===allTypes.length?'':shownTypes.length===1?shownTypes[0]:'mixed';
   const check=(id:string)=><label key={id} className="reference-check"><input type="checkbox" checked={s.elementLayers.includes(id)} onChange={()=>s.toggleElementLayer(id)}/>{ELEMENT_LAYERS.find(t=>t.id===id)!.label}</label>;
+  // Here the lists are the filter, in Planning too, where it is saved with the plan.
+  const chooseLocation=(m:string,b:string)=>{s.setLocationFilter(m,b);pickLocation(m,b);};
   const resolvedCount=s.hazards.filter(h=>h.resolvedAt && h.syncStatus!=='pending_delete').length;
   const incidentsNarrowed=!s.incidentsVisible || shownTypes.length<allTypes.length;
   // One quiet panel (C5): sentence-case section names, one card style, and a "Filtered" tag wherever a section hides part of the province (C6).
   return <div className="layer-panel">
     <section className="layer-section" aria-labelledby="layers-location">
-      <div className="section-head"><h3 id="layers-location">Location</h3>{s.selectedMunicipality && <><span className="filtered-tag">Filtered</span><button type="button" className="section-action" onClick={()=>pickLocation('','')}>Clear</button></>}</div>
-      <div className="layer-card"><LocationFields municipality={s.selectedMunicipality} barangay={s.selectedBarangay} onChange={pickLocation}/></div>
+      <div className="section-head"><h3 id="layers-location">Location</h3>{s.selectedMunicipality && <><span className="filtered-tag">Filtered</span><button type="button" className="section-action" onClick={()=>chooseLocation('','')}>Clear</button></>}</div>
+      <div className="layer-card"><LocationFields municipality={s.selectedMunicipality} barangay={s.selectedBarangay} onChange={chooseLocation}/></div>
       <p className="section-hint">Or click a municipality on the map, then a barangay.</p>
     </section>
     {/* Roth & Harrower: show the choices instead of hiding them in a dropdown. */}

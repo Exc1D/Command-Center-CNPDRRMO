@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { EvacuationCenter, Hazard } from './db';
 import { coveredInsets, flightSeconds } from './liveMap';
 import { placeFacts } from './placeFacts';
-import { pickLocation, reviewOrder, stepOut } from './mapActions';
+import { pickLocation, reviewOrder, showHazard, stepOut } from './mapActions';
 import { phoneNumbers, telHref } from './nearby';
 import { useStore } from './store';
 import { MAP_CONFIG } from './constants';
@@ -48,6 +48,11 @@ describe('working through reports', () => {
       [hazard({ id: 'minor', severity: 'Minor' }), hazard({ id: 'old' }), hazard({ id: 'new', dateAdded: '2026-12-03T00:00:00Z' }), hazard({ id: 'done', resolvedAt: '2026-12-02T00:00:00Z' })],
       [hazard({ id: 'closed', type: 'road', severity: 'Not passable' }), hazard({ id: 'clear', type: 'road', severity: 'Passable' })]);
     expect(order.map(item => item.id)).toEqual(['new', 'old', 'closed', 'minor']);
+  });
+  it('opens the current version of a report, not the older one an alert was holding', () => {
+    useStore.getState().setHazards([hazard({ version: 5 })]);
+    showHazard(hazard({ version: 2 }));
+    expect(useStore.getState().selectedHazard?.version).toBe(5);
   });
   it('steps out one level at a time', () => {
     pickLocation('Daet', 'Bagasbas');

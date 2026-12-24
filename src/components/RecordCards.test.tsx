@@ -142,6 +142,14 @@ describe('report form', () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it('still saves an edit when the reporting device had a fast clock', async () => {
+    const ahead = { ...flood, dateAdded: new Date(Date.now() + 10 * 60_000).toISOString() };
+    render(<IncidentForm record={ahead} geometry={ahead.geometry} onClose={() => {}} />);
+    await userEvent.type(screen.getByLabelText(/^Incident title/), '!');
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
+    await waitFor(() => expect(api.updateHazard).toHaveBeenCalledWith(expect.objectContaining({ dateAdded: ahead.dateAdded })));
+  });
+
   it('keeps an earlier report time and refuses a future one', async () => {
     render(<IncidentForm geometry={point} onClose={() => {}} />);
     await userEvent.selectOptions(screen.getByLabelText('Municipality'), 'Daet');

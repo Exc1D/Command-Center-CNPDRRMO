@@ -76,7 +76,8 @@ export function IncidentForm({record,geometry,onClose}:{record?:Hazard;geometry:
     if(affectedPopulation!==null && (!Number.isSafeInteger(affectedPopulation) || affectedPopulation<0 || affectedPopulation>100_000_000)) {setError('People affected must be a whole number from 0 to 100,000,000.');return;}
     const when=reportedAt===openedAt?(record?.dateAdded ?? new Date().toISOString()):reportedAt?new Date(reportedAt).toISOString():'';
     if(!when) {setError('Enter the date and time of the report.');return;}
-    if(new Date(when).getTime()>Date.now()+60_000) {setError('The report time is in the future. Check the date and time.');return;}
+    // Only a time someone typed is checked: a report from a device with a fast clock must stay editable.
+    if(reportedAt!==openedAt && new Date(when).getTime()>Date.now()+60_000) {setError('The report time is in the future. Check the date and time.');return;}
     setBusy(true);setError('');
     const place=barangay?` – ${barangay}`:'';
     const defaultTitle=isResource?PLANNING_SYMBOLS.find(symbol=>symbol.key===symbolKey)?.label:isRoad?`Road or bridge${place}`:`${hazardDefinition(type)?.label || 'Incident'}${place}`;

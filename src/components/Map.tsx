@@ -336,6 +336,7 @@ function EvacuationCenterMarkersHandler() {
       // The card shows the details; the marker only needs a name on hover so centers can be told apart.
       marker.bindTooltip(`<div class="map-label"><strong>${escapeHtml(String(center.name || 'Unnamed center'))}</strong><span>${escapeHtml(centerOccupancyTone(center).label)} · ${(center.personsNow ?? 0).toLocaleString()} of ${Number(center.capacity).toLocaleString()} persons</span></div>`, { direction: 'top', offset: [0, -30], className: 'location-tooltip' });
 
+      marker.on('add', () => marker.getElement()?.setAttribute('aria-label', `${center.name || 'Unnamed center'} · ${centerOccupancyTone(center).label}`));
       marker.on('keydown', openOnEnter);
       marker.on('click', () => {
         setSelectedEvacuationCenter(center);

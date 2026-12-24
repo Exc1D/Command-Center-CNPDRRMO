@@ -40,8 +40,10 @@ export function reviewOrder(incidents: Hazard[], roads: Hazard[]) {
 const samePlace = (a = '', b = '') => !b || a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** Opens a report's card and moves to it, lifting any filter that would leave the card without its pin. */
-export function showHazard(hazard: Hazard) {
+export function showHazard(found: Hazard) {
   const s = useStore.getState();
+  // An alert or a search result can be older than the last refresh; editing from it would raise a false conflict.
+  const hazard = s.hazards.find(item => item.id === found.id) ?? found;
   if (!planning()) {
     if (!s.incidentsVisible) s.toggleIncidents();
     if (!samePlace(hazard.municipality, s.selectedMunicipality) || !samePlace(hazard.barangay, s.selectedBarangay)) s.setLocationFilter('', '');
@@ -53,8 +55,9 @@ export function showHazard(hazard: Hazard) {
   if (point) s.flyTo([point.lat, point.lng], MAP_CONFIG.BARANGAY_ZOOM);
 }
 
-export function showCenter(center: EvacuationCenter) {
+export function showCenter(found: EvacuationCenter) {
   const s = useStore.getState();
+  const center = s.evacuationCenters.find(item => item.id === found.id) ?? found;
   if (!s.evacuationCentersVisible) s.toggleEvacuationCenters();
   s.setSelectedEvacuationCenter(center);
   if (center.coordinates?.every(Number.isFinite)) s.flyTo([center.coordinates[1], center.coordinates[0]], MAP_CONFIG.BARANGAY_ZOOM);
