@@ -45,6 +45,7 @@ export function ChartFrame() {
   const [, setVersion] = useState(0);
   const [pointer, setPointer] = useState<{ lat: number; lng: number } | null>(null);
   const frameRef = useRef<HTMLDivElement>(null);
+  const moving = useRef(false);
   // Panels that float over the map change what a label would sit under, so they trigger a fresh check.
   const overlays = useStore(s => `${Boolean(s.selectedHazard)}${Boolean(s.selectedEvacuationCenter)}${Boolean(s.mapPoint)}${s.isAnalyticsOpen}${s.filteredHazards.length}`);
 
@@ -61,7 +62,8 @@ export function ChartFrame() {
       });
       label.style.visibility = clear ? 'visible' : 'hidden';
     });
-    check();
+    // Each check forces layout, so while the map is moving the labels keep the state they had: that is what keeps a zoom smooth.
+    if (!moving.current) check();
     const later = window.setTimeout(check, 450); // after panels finish arriving
     return () => window.clearTimeout(later);
   });
@@ -71,10 +73,13 @@ export function ChartFrame() {
     const redraw = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => setVersion(v => v + 1)); };
     const move = (event: { latlng: { lat: number; lng: number } }) => setPointer({ lat: event.latlng.lat, lng: event.latlng.lng });
     const leave = () => setPointer(null);
+    const start = () => { moving.current = true; };
+    const stop = () => { moving.current = false; redraw(); };
+    map.on('movestart zoomstart', start).on('moveend', stop);
     map.on('move zoom resize viewreset', redraw);
     map.on('mousemove', move);
     map.on('mouseout', leave);
-    return () => { cancelAnimationFrame(frame); map.off('move zoom resize viewreset', redraw); map.off('mousemove', move); map.off('mouseout', leave); };
+    return () => { cancelAnimationFrame(frame); map.off('movestart zoomstart', start).off('moveend', stop); map.off('move zoom resize viewreset', redraw); map.off('mousemove', move); map.off('mouseout', leave); };
   }, [map]);
   void overlays;
 

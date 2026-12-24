@@ -6,7 +6,8 @@ import { AlertTriangle, CloudUpload, Crosshair, Edit3, Move, Share2, Trash2, X }
 import { CENTER_STATUS, centerOccupancyTone, formatDate } from '../lib/utils';
 import { EvacuationCenterAPI } from '../lib/api';
 import { announceSave, saveCenterChange } from '../lib/mapActions';
-import { barangayContact, telHref } from '../lib/nearby';
+import { barangayContact } from '../lib/nearby';
+import { PhoneLinks } from './PhoneLinks';
 import { centerText, shareText } from '../lib/share';
 import { MAP_CONFIG } from '../lib/constants';
 import type { EvacuationCenter } from '../lib/db';
@@ -146,7 +147,7 @@ export function EvacuationCenterCard() {
 
         <dl className="incident-facts">
           <dt>Served so far</dt><dd>{(center.personsCumulative ?? 0).toLocaleString()} persons · {(center.familiesCumulative ?? 0).toLocaleString()} families</dd>
-          {contact?.captain && <><dt>Kapitan</dt><dd>{contact.captain}{contact.contact && <><br /><a className="phone-link" href={telHref(contact.contact)}>{contact.contact}</a></>}</dd></>}
+          {contact?.captain && <><dt>Kapitan</dt><dd>{contact.captain}{contact.contact && <PhoneLinks contact={contact.contact} />}</dd></>}
           <dt>Added</dt><dd>{formatDate(center.dateAdded, 'MMM d, yyyy · HH:mm')}</dd>
         </dl>
 

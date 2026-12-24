@@ -12,8 +12,11 @@ import { MapScaleControl, PlanningMapLayer, PublishedPlanningLayers } from './Pl
 import { ReferenceMapLayers, incidentIcon, SEVERITY_STYLE } from './ReferenceMapLayers';
 import { LocationPicker, LocationCard } from './LocationPicker';
 import { MapPointLayer, MovePinLayer } from './MapPoint';
+import { FlyToHandler, PinLinks, SmoothWheelZoom, WholeShapesWhileZooming } from './MapMotion';
 import { hazardDefinition, filterMapRecords, ROAD_STATUS } from '../lib/reference';
 import { centerOccupancyTone, getCentroid } from '../lib/utils';
+import type { Hazard } from '../lib/db';
+import { formatDistanceToNowStrict } from 'date-fns';
 
 // Fix Leaflet icon issue
 delete (L.Icon.Default.prototype as any)._getIconUrl;
@@ -27,6 +30,30 @@ export function escapeHtml(str: string): string {
   return str.replace(/[&<>"']/g, (c) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[c] || c);
+}
+
+// Leaflet lets a pin take focus but only opens popups from the keyboard; these pins open cards.
+const openOnEnter = (event: L.LeafletEvent) => {
+  const key = (event as L.LeafletKeyboardEvent).originalEvent;
+  if (key.key !== 'Enter' && key.key !== ' ') return;
+  key.preventDefault();
+  event.target.fire('click', { originalEvent: key });
+};
+const pinName = (hazard: Hazard) => {
+  const label = hazard.title || hazardDefinition(hazard.type)?.label || 'Resource pin';
+  return hazard.type === 'resource' ? label : `${label} · ${hazard.resolvedAt ? 'Resolved' : hazard.severity}`;
+};
+/** What a pin is before anyone opens it: name, state, place, age and head count. */
+function pinLabel(hazard: Hazard) {
+  const added = new Date(hazard.dateAdded);
+  const lines = [
+    [hazard.type !== 'resource' && (hazard.resolvedAt ? 'Resolved' : hazard.severity), hazard.barangay].filter(Boolean).join(' · '),
+    [!Number.isNaN(added.getTime()) && formatDistanceToNowStrict(added, { addSuffix: true }), hazard.affectedPopulation ? `${hazard.affectedPopulation.toLocaleString()} affected` : ''].filter(Boolean).join(' · '),
+  ].filter(Boolean);
+  const element = document.createElement('div');
+  element.className = 'map-label';
+  element.innerHTML = `<strong>${escapeHtml(hazard.title || hazardDefinition(hazard.type)?.label || 'Resource pin')}</strong>${lines.map(line => `<span>${escapeHtml(line)}</span>`).join('')}`;
+  return element;
 }
 
 export const CENTER_TYPE_LABELS: Record<string, string> = {
@@ -161,30 +188,6 @@ export function MonitoringPins() {
       map.off('pm:create', created);
     };
   }, [map, openDropTagModal, openEvacuationCenterModal, isMapAuthorized]);
-
-  return null;
-}
-
-function FlyToHandler() {
-  const mapCenter = useStore(state => state.mapCenter);
-  const mapZoom = useStore(state => state.mapZoom);
-  const map = useMap();
-  const firstRun = useRef(true);
-
-  useEffect(() => {
-    // The province default means "home": fit the province to whatever screen size this is.
-    const home = mapZoom === MAP_CONFIG.DEFAULT_ZOOM && mapCenter[0] === MAP_CONFIG.PROVINCE_CENTER[0] && mapCenter[1] === MAP_CONFIG.PROVINCE_CENTER[1];
-    const animate = !firstRun.current;
-    firstRun.current = false;
-    // The zoom floor keeps a map that loads mostly covered (phone sidebar) from opening on the whole country.
-    const [center, zoom] = home
-      ? [L.latLngBounds(MAP_CONFIG.PROVINCE_BOUNDS).getCenter(), Math.max(map.getBoundsZoom(MAP_CONFIG.PROVINCE_BOUNDS), MAP_CONFIG.DEFAULT_ZOOM - 1)]
-      : [L.latLng(mapCenter), mapZoom];
-    // Leaflet's flyTo divides by the container size, so a hidden (0×0) map would throw NaN LatLng.
-    if (!map.getSize().x) map.setView(mapCenter, mapZoom);
-    else if (animate) map.flyTo(center, zoom, { duration: 1.5 });
-    else map.setView(center, zoom);
-  }, [mapCenter, mapZoom, map]);
 
   return null;
 }
@@ -326,13 +329,14 @@ function EvacuationCenterMarkersHandler() {
     evacuationCenters.forEach((center) => {
       if (!Array.isArray(center.coordinates) || center.coordinates.length < 2 || !center.coordinates.every(Number.isFinite)) return;
       const marker = L.marker([center.coordinates[1], center.coordinates[0]], {
-        icon: evacuationCenterIcon(centerOccupancyTone(center).color), pmIgnore: true, declutter: 1.5,
+        icon: evacuationCenterIcon(centerOccupancyTone(center).color), pmIgnore: true, declutter: 1.5, recordId: center.id,
       } as L.MarkerOptions) as any;
       marker._evacuationCenterMarker = true;
 
       // The card shows the details; the marker only needs a name on hover so centers can be told apart.
-      marker.bindTooltip(`${escapeHtml(String(center.name || 'Unnamed center'))} · ${escapeHtml(centerOccupancyTone(center).label)}`, { direction: 'top', offset: [0, -30], className: 'location-tooltip' });
+      marker.bindTooltip(`<div class="map-label"><strong>${escapeHtml(String(center.name || 'Unnamed center'))}</strong><span>${escapeHtml(centerOccupancyTone(center).label)} · ${(center.personsNow ?? 0).toLocaleString()} of ${Number(center.capacity).toLocaleString()} persons</span></div>`, { direction: 'top', offset: [0, -30], className: 'location-tooltip' });
 
+      marker.on('keydown', openOnEnter);
       marker.on('click', () => {
         setSelectedEvacuationCenter(center);
       });
@@ -354,6 +358,7 @@ export default function DangerMap() {
   const barangay = useStore(state => state.selectedBarangay);
   const resourcePins = filterMapRecords(hazards, ['resource', 'road'], municipality, barangay);
   const setSelectedHazard = useStore(state => state.setSelectedHazard);
+  const selectedId = useStore(state => state.selectedHazard?.id);
   const incidentsVisible = useStore(state => state.incidentsVisible);
   const isPlanningMode = usePlanningStore(state => state.isPlanningMode);
   const moving = useStore(state => Boolean(state.movingRecord));
@@ -364,7 +369,7 @@ export default function DangerMap() {
   };
 
   const getStyle = (hazard: any) => {
-    if (hazard.type === 'road') return { color: ROAD_STATUS[hazard.severity] ?? '#475569', weight: 6, opacity: 0.95, dashArray: hazard.severity === 'Not passable' ? '10 6' : undefined };
+    if (hazard.type === 'road') return { color: ROAD_STATUS[hazard.severity] ?? '#475569', weight: hazard.id === selectedId ? 10 : 6, opacity: 0.95, dashArray: hazard.severity === 'Not passable' ? '10 6' : undefined };
     const typeDef = hazardDefinition(hazard.type);
     const baseColor = typeDef?.color || 'var(--color-primary)';
     
@@ -400,12 +405,18 @@ export default function DangerMap() {
   };
 
   const onEachFeature = (feature: any, layer: L.Layer) => {
+    const hazard = feature.properties.fullData as Hazard;
+    // Built when it opens, so "12 minutes ago" is right even on a map that has been up all night.
+    layer.bindTooltip(() => pinLabel(hazard), { direction: 'top', offset: layer instanceof L.Marker ? [0, -20] : [0, -6], sticky: !(layer instanceof L.Marker), className: 'location-tooltip' });
+    layer.on('keydown', openOnEnter);
+    layer.on('click', () => layer.closeTooltip()); // the card says all of it
+    if (layer instanceof L.Marker) layer.on('add', () => layer.getElement()?.setAttribute('aria-label', pinName(hazard)));
     layer.on({
       mouseover: (e) => {
         const target = e.target;
         if (target instanceof L.Path) target.setStyle({
           fillOpacity: 0.5,
-          weight: 4
+          weight: feature.properties.fullData.type === 'road' ? 10 : 4
         });
       },
       mouseout: (e) => {
@@ -446,6 +457,9 @@ export default function DangerMap() {
         <MapScaleControl /><MapResizeHandler />
         <ChartFrame />
         <FlyToHandler />
+        <SmoothWheelZoom />
+        <WholeShapesWhileZooming />
+        <PinLinks />
         <EvacuationCenterMarkersHandler />
         <MarkerDeclutter />
 
@@ -467,14 +481,13 @@ export default function DangerMap() {
                 pmIgnore={true}
                 pointToLayer={(_feature,latlng)=>{
                   const isIncident=hazard.type!=='road' && hazard.type!=='resource';
-                  const label=hazard.title || hazardDefinition(hazard.type)?.label || 'Resource pin';
                   return L.marker(latlng,{
-                    title:isIncident?`${label} · ${hazard.resolvedAt?'Resolved':hazard.severity}`:label,
                     alt:hazard.title || (hazard.type==='resource'?'Resource pin':'Incident'),
                     icon:incidentIcon(hazard.type,hazard.symbolKey,hazard.type==='road'?hazard.severity:undefined,isIncident?hazard.severity:undefined,Boolean(hazard.resolvedAt)),
                     // Worse incidents draw on top so a cluster never hides the critical one.
                     zIndexOffset:isIncident && !hazard.resolvedAt?(SEVERITY_STYLE[hazard.severity]?.rank ?? 0)*1000:0,
                     pmIgnore:true,
+                    recordId:hazard.id,
                     declutter:isIncident?1 + (SEVERITY_STYLE[hazard.severity]?.rank ?? 0):1,
                   } as L.MarkerOptions);
                 }}

@@ -175,3 +175,25 @@ The look stayed the same. This pass went after steps that took too long, answers
 | Going offline right after the first visit left a blank map. | C10 | The outlines and facilities are stored with the app on the first visit. |
 
 Deliberately left out: a filter that is remembered between visits. A new shift must never start on a map that hides reports (C4); only the basemap and layers are remembered.
+
+## Map pass: the map answers back (December 2026)
+
+The map showed the right things but felt inert. This pass makes it respond, without adding decoration: every motion below is a reply to something the operator did, is short, and never loops.
+
+| Problem | Criterion | Change |
+|---|---|---|
+| A click on a place did nothing for half a second, the wait for a possible double-click. | C1, C8 | The place lights up at once and is picked after 240 ms. A slower double-click still zooms, and undoes the pick. |
+| Pointing at a place gave only its name. | C1 | The place is lit, and its label adds active incidents, closed roads, spaces left in open centers, and population. |
+| A filtered map looked like an unfiltered one apart from the bar at the top. | C6 | Everything outside the picked place dims. Hazard zones and pins sit above the shade and keep their full colour. |
+| Every move took 1.5 s, near or far, and could end with the target under a card. | C5 | A hop takes under half a second and the longest flight 1.3 s. Places fit their real outline, in the part of the map no card covers. |
+| The wheel zoomed in steps after a pause. | C8 | Zoom follows the wheel or trackpad towards the pointer. Frame labels are re-checked only when the map rests, which keeps the glide smooth. |
+| There were no zoom buttons, though the shared screen is used with a stylus. | C8 | + / −, and one button for the whole province, all 44 px. Phones pinch, so they get only the last. |
+| Zooming out showed the province cut off by a hard edge until the motion stopped. | C1 | Outlines are drawn past the edge of the view and redrawn on the way, so they stay whole. |
+| With the NOAH flood layer on, the map froze for over 4 seconds after every zoom. | C1 | The zones are handed to the browser as one path. The same zones are drawn in about 0.2 s. |
+| Pins could be focused from the keyboard but not opened. | C8 | Enter or Space opens the focused pin. |
+| Nothing linked an open card to its pin. | C1 | The pin gets a blue ring (blue is selection, never severity) and the map slides only if the card would cover it. Pointing at a nearby center in the card draws a line to it with the distance. |
+| Checking all reports meant going back to the map between each. | C1 | The card steps to the previous or next report, most urgent first. |
+| Pins and labels slid in from up to 8% of the way across the map. | C2 | The arrival scale was on the element Leaflet positions, so it scaled the position too. It now applies to the drawing inside. |
+| Barangays with two phone numbers had one link that dialled both run together. | C4 | One link per number. |
+
+Escape steps back out: card, Analytics, barangay, municipality. With reduced motion set, the map jumps straight to its target and the wheel zooms in Leaflet's plain steps. Planning keeps the zoom buttons and flights but not the picking, because its filters belong to the plan.

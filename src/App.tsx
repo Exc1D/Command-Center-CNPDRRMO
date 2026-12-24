@@ -24,7 +24,8 @@ import { FindDialog } from "./components/FindDialog";
 import { MapTools, PointCard } from "./components/PointCard";
 import { ReportAlerts, ToastView } from "./components/Notices";
 import { reportAlerts, type ReportAlert } from "./lib/alerts";
-import { openSharedRecord, showHazard } from "./lib/mapActions";
+import { openSharedRecord, showHazard, stepOut } from "./lib/mapActions";
+import { liveMap } from "./lib/liveMap";
 import { rememberMapView, restoreMapView } from "./lib/mapView";
 
 const AnalyticsPanel = lazy(() => import('./components/AnalyticsPanel').then(module => ({ default: module.AnalyticsPanel })));
@@ -76,11 +77,15 @@ export default function App() {
         event.preventDefault();
         s.setSearchOpen(true);
       } else if (event.key === 'Escape' && !event.defaultPrevented && !dialogOpen && !typing) {
-        // One layer at a time: the open card first, then Analytics.
+        // One layer at a time: a drawing in progress, then the open card, then Analytics.
+        const drawing = liveMap()?.pm;
+        if (!usePlanningStore.getState().isPlanningMode && drawing?.globalDrawModeEnabled?.()) { drawing.disableDraw(); return; }
         if (s.selectedHazard) s.setSelectedHazard(null);
         else if (s.selectedEvacuationCenter) s.setSelectedEvacuationCenter(null);
         else if (s.mapPoint) s.setMapPoint(null);
         else if (s.isAnalyticsOpen) s.setAnalyticsOpen(false);
+        // Then back out of the place, one level at a time.
+        else if (!usePlanningStore.getState().isPlanningMode && !s.movingRecord) stepOut();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -535,7 +540,7 @@ function FilterBar() {
 }
 
 const GUIDE_STEPS = [
-  ['Monitor: see what is happening', 'The map shows incidents, closed roads and evacuation centers. A red ring with ◆ is critical, orange with ▲ is severe. The strip at the top stays grey until something needs attention, then names it in red or amber; tap a tile to jump to it.'],
+  ['Monitor: see what is happening', 'The map shows incidents, closed roads and evacuation centers. A red ring with ◆ is critical, orange with ▲ is severe. The strip at the top stays grey until something needs attention, then names it in red or amber; tap a tile to jump to it. Point at a place to see what is going on there, click to go in, and press Escape to come back out.'],
   ['Find: go straight to anything', 'Press / or tap Find to search every barangay, report, evacuation center and facility, or paste coordinates. Right-click the map (touch and hold on a phone) to see where a spot is and which shelters near it still have room.'],
   ['Report: add to the picture', 'Tap “View only” at the top right, or “Unlock to add reports” at the bottom of the map, and enter the PIN. Then use the pin buttons on the left edge of the map to add incidents, evacuation centers or road status. When an incident is over, open it and choose “Mark resolved”: it leaves the map and the counts, and the record is kept.'],
   ['Planning: build a response', 'Switch to Planning at the top of the screen to draft a response plan on its own page. Work through the three tabs in order: 1 Brief, 2 Map, 3 Review.'],

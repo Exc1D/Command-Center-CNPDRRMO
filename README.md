@@ -35,6 +35,8 @@ A real-time hazard tracking and management system for the Province of Camarines 
 - **Multi-Layer Topography** — Switch between street (OSM), topographic contour, and ESRI satellite layers
 - **Barangay-Level Targeting** — Navigate to any of the 287 barangays across 12 municipalities
 - **Find** (`/` or Ctrl+K) — One search box for barangays, reports, evacuation centers, hazard layers, 1,540 facilities and coordinates in decimal or degree form
+- **Point at the map** — A municipality or barangay lights up with its active incidents, closed roads, spaces left and population; click to pick it, Escape to step back out
+- **Step through reports** — Arrows on a report card go to the next one, most urgent first; pointing at a nearby center draws a line to it with the distance
 - **Right-click or long-press the map** — Names the barangay, shows the position and the nearest centers with space, and starts a report there
 - **Resolve and reopen** — A finished incident leaves the map and the counts but stays in the record, with a history of what changed
 - **Alerts between stations** — A new critical, severe or road-closed report from another station stays on screen until someone opens or dismisses it
@@ -139,6 +141,7 @@ Command-Center-CNPDRRMO/
 │   │   ├── EvacuationCenterModal.tsx
 │   │   ├── EvacuationCenterCard.tsx
 │   │   ├── FindDialog.tsx    # Search box (/ or Ctrl+K)
+│   │   ├── MapMotion.tsx     # Flights, smooth wheel zoom, selected pin and card links
 │   │   ├── MapPoint.tsx      # Right-click point, and moving a pin
 │   │   ├── PointCard.tsx     # Card for a point; Find and My location buttons
 │   │   ├── Notices.tsx       # Alerts from other stations, short confirmations

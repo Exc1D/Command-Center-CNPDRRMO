@@ -1,5 +1,6 @@
 import { IncidentForm } from './IncidentForm';
-import { hazardDefinition, ROAD_STATUS, SEVERITY_STYLE } from '../lib/reference';
+import { filterMapRecords, hazardDefinition, ROAD_STATUS, SEVERITY_STYLE } from '../lib/reference';
+import { usePlanningStore } from '../lib/planningStore';
 import { SeverityShape } from './SeverityShape';
 import { CSS_INK } from '../lib/palette';
 import { PLANNING_SYMBOLS } from '../lib/planning';
@@ -8,13 +9,14 @@ import { useStore, DISASTER_TYPES } from '../lib/store';
 import { HazardAPI } from '../lib/api';
 import { v4 as uuidv4 } from 'uuid';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Edit3, X, AlertTriangle, Check, CheckCheck, Delete, CloudUpload, Crosshair, Move, RotateCcw, Share2, Trash2, LockKeyhole } from 'lucide-react';
+import { Edit3, X, AlertTriangle, Check, CheckCheck, ChevronLeft, ChevronRight, Delete, CloudUpload, Crosshair, Move, RotateCcw, Share2, Trash2, LockKeyhole } from 'lucide-react';
 import { detectLocationFromGeometry, formatDate, getCentroid } from '../lib/utils';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { MAP_CONFIG } from '../lib/constants';
 import type { Hazard } from '../lib/db';
-import { announceSave, saveHazardChange } from '../lib/mapActions';
-import { barangayContact, telHref } from '../lib/nearby';
+import { announceSave, reviewOrder, saveHazardChange, showHazard } from '../lib/mapActions';
+import { barangayContact } from '../lib/nearby';
+import { PhoneLinks } from './PhoneLinks';
 import { hazardText, shareText } from '../lib/share';
 import { NearestCenters } from './NearestCenters';
 import { ReportHistory } from './ReportHistory';
@@ -85,6 +87,7 @@ export function PopUpCard() {
       className="incident-card absolute bottom-6 right-6 z-[400] w-[min(360px,calc(100%-32px))] overflow-y-auto bg-surface-container-lowest shadow-panel rounded-2xl"
     >
       <div className="h-1 w-full" style={{ backgroundColor: accent }} />
+      <ReportStepper current={selectedHazard} />
       <div className="p-5 space-y-4">
         <div className="flex justify-between items-start gap-3">
           <div className="min-w-0">
@@ -111,7 +114,7 @@ export function PopUpCard() {
           {!isResource && !isRoad && <><dt>People affected</dt><dd>{selectedHazard.affectedPopulation == null ? 'Not reported' : selectedHazard.affectedPopulation.toLocaleString()}{selectedHazard.affectedPopulationBasis === 'population_estimate' && <span className="block text-xs font-normal text-on-surface/70">Provisional household-data estimate</span>}</dd></>}
           <dt>Reported</dt><dd>{formatDate(selectedHazard.dateAdded, 'MMM d, yyyy · HH:mm')}</dd>
           {resolved && <><dt>Resolved</dt><dd>{formatDate(resolved, 'MMM d, yyyy · HH:mm')}</dd></>}
-          {contact?.captain && <><dt>Kapitan</dt><dd>{contact.captain}{contact.contact && <><br /><a className="phone-link" href={telHref(contact.contact)}>{contact.contact}</a></>}</dd></>}
+          {contact?.captain && <><dt>Kapitan</dt><dd>{contact.captain}{contact.contact && <PhoneLinks contact={contact.contact} />}</dd></>}
         </dl>
 
         <div>
@@ -165,6 +168,24 @@ export function PopUpCard() {
       </div>
     </motion.div>
   );
+}
+
+// Working through a list: the next report opens in the same place, worst first, without going back to the map.
+function ReportStepper({ current }: { current: Hazard }) {
+  const incidents = useStore(state => state.filteredHazards);
+  const hazards = useStore(state => state.hazards);
+  const municipality = useStore(state => state.selectedMunicipality);
+  const barangay = useStore(state => state.selectedBarangay);
+  const isPlanningMode = usePlanningStore(state => state.isPlanningMode);
+  const list = reviewOrder(incidents, filterMapRecords(hazards, ['road'], municipality, barangay));
+  const at = list.findIndex(item => item.id === current.id);
+  if (isPlanningMode || at < 0 || list.length < 2) return null;
+  const go = (by: number) => showHazard(list[(at + by + list.length) % list.length]);
+  return <div className="report-stepper">
+    <button type="button" aria-label="Previous report" onClick={() => go(-1)}><ChevronLeft size={20} aria-hidden="true" /></button>
+    <span aria-live="polite">Report {at + 1} of {list.length}<small> · most urgent first</small></span>
+    <button type="button" aria-label="Next report" onClick={() => go(1)}><ChevronRight size={20} aria-hidden="true" /></button>
+  </div>;
 }
 
 export function PinModal() {

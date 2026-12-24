@@ -12,6 +12,9 @@ export type MapPoint = { lat: number; lng: number; label?: string; detail?: stri
 export type MovingRecord = { kind: 'hazard' | 'center'; id: string };
 export type Toast = { id: number; text: string; action?: { label: string; run: () => void } };
 
+type MapBounds = [[number, number], [number, number]];
+type MapLink = { from: { lat: number; lng: number }; to: { lat: number; lng: number }; centerId: string; km: number };
+
 interface AppState {
   showResolved: boolean;
   toggleShowResolved: () => void;
@@ -101,7 +104,12 @@ interface AppState {
   toggleSusceptibilityFilter: (level: string) => void;
   setBaseMap: (map: BaseMapType) => void;
   setSelectedHazard: (h: Hazard | null) => void;
-  flyTo: (center: [number, number], zoom: number) => void;
+  /** `bounds` fits a whole place; without it the map centres on the point at that zoom. */
+  flyTo: (center: [number, number], zoom: number, bounds?: MapBounds | null) => void;
+  mapBounds: MapBounds | null;
+  /** A shelter pointed at in an open card, drawn on the map as a line from the spot. */
+  mapLink: MapLink | null;
+  setMapLink: (link: MapLink | null) => void;
   applyPlanningMapState: (mapState: PlanningScenario['mapState']) => void;
   setMapAuthorized: (val: boolean) => void;
   
@@ -222,10 +230,14 @@ export const useStore = create<AppState>((set) => ({
   }),
   setBaseMap: (baseMap) => set({ baseMap }),
   setSelectedHazard: (selectedHazard) => set(selectedHazard ? { selectedHazard, selectedEvacuationCenter: null, mapPoint: null } : { selectedHazard: null }),
-  flyTo: (mapCenter, mapZoom) => set({ mapCenter, mapZoom }),
+  flyTo: (mapCenter, mapZoom, mapBounds = null) => set({ mapCenter, mapZoom, mapBounds }),
+  mapBounds: null,
+  mapLink: null,
+  setMapLink: (mapLink) => set({ mapLink }),
   applyPlanningMapState: (mapState) => set(state => ({
     mapCenter: mapState.center,
     mapZoom: mapState.zoom,
+    mapBounds: null,
     baseMap: mapState.baseMap,
     activeSusceptibilityFilters: mapState.susceptibilityFilters,
     evacuationCentersVisible: mapState.evacuationCentersVisible,

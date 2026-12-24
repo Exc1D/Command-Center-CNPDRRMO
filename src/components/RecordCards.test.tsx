@@ -28,6 +28,17 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('incident card', () => {
+  it('steps through the open reports, worst first', async () => {
+    const minor = { ...flood, id: 'm', severity: 'Minor', title: 'Puddle' };
+    useStore.getState().setHazards([minor, flood]); useStore.setState({ selectedHazard: flood });
+    render(<PopUpCard />);
+    expect(screen.getByText(/Report 1 of 2/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Next report' }));
+    expect(useStore.getState().selectedHazard?.id).toBe('m');
+    await userEvent.click(screen.getByRole('button', { name: 'Next report' }));
+    expect(useStore.getState().selectedHazard?.id).toBe('f');
+  });
+
   it('resolves an incident in one tap: off the map, card still open, and reversible', async () => {
     open(flood);
     render(<PopUpCard />);

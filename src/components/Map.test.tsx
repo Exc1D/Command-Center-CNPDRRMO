@@ -60,16 +60,16 @@ it('keeps resource pins visible without hazard filters and opens their saved det
   useStore.setState({activeFilters:[],isMapAuthorized:true});
   useStore.getState().setHazards([resource]);
   const view=render(<DangerMap/>);
-  await waitFor(()=>expect(screen.getByTitle('Team Alpha')).toBeInTheDocument());
-  expect(screen.getByTitle('Team Alpha').querySelector('.lucide-ambulance')).toBeInTheDocument();
-  fireEvent.click(screen.getByTitle('Team Alpha'));
+  await waitFor(()=>expect(screen.getByLabelText('Team Alpha')).toBeInTheDocument());
+  expect(screen.getByLabelText('Team Alpha').querySelector('.lucide-ambulance')).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText('Team Alpha'));
   expect(useStore.getState().selectedHazard).toEqual(resource);
   act(()=>useStore.getState().setLocationFilter('Basud',''));
-  expect(screen.queryByTitle('Team Alpha')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Team Alpha')).not.toBeInTheDocument();
   act(()=>useStore.getState().setLocationFilter('Daet','Bagasbas'));
-  expect(screen.getByTitle('Team Alpha')).toBeInTheDocument();
+  expect(screen.getByLabelText('Team Alpha')).toBeInTheDocument();
   act(()=>useStore.getState().toggleIncidents());
-  expect(screen.queryByTitle('Team Alpha')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Team Alpha')).not.toBeInTheDocument();
   view.unmount();
 });
 

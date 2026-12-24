@@ -23,6 +23,7 @@ export function MapPointLayer({ interactive }: { interactive: boolean }) {
     if (!interactive) return;
     const onMenu = (event: L.LeafletMouseEvent) => {
       if (map.pm?.globalDrawModeEnabled?.() || useStore.getState().movingRecord) return;
+      if (window.matchMedia?.('(pointer: coarse)').matches) navigator.vibrate?.(12); // a long-press has no click to feel
       useStore.getState().setMapPoint({ lat: event.latlng.lat, lng: event.latlng.lng });
     };
     map.on('contextmenu', onMenu);

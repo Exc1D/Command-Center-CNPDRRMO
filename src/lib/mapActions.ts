@@ -2,7 +2,8 @@ import { HazardAPI, EvacuationCenterAPI } from './api';
 import { MAP_CONFIG } from './constants';
 import type { EvacuationCenter, Hazard } from './db';
 import { usePlanningStore } from './planningStore';
-import { barangaysFor, isIncident } from './reference';
+import { placeBounds } from './liveMap';
+import { barangaysFor, isIncident, SEVERITY_STYLE } from './reference';
 import { useStore } from './store';
 import { getCentroid } from './utils';
 
@@ -15,9 +16,25 @@ export function pickLocation(municipality: string, barangay: string) {
   if (!planning()) s.setLocationFilter(municipality, barangay);
   const points = barangaysFor(municipality);
   const point = points.find(p => p.name === barangay);
-  if (point) s.flyTo([point.lat, point.lng], MAP_CONFIG.BARANGAY_ZOOM);
-  else if (points.length) s.flyTo([points.reduce((n, p) => n + p.lat, 0) / points.length, points.reduce((n, p) => n + p.lng, 0) / points.length], MAP_CONFIG.MUNICIPALITY_ZOOM);
+  if (point) s.flyTo([point.lat, point.lng], MAP_CONFIG.BARANGAY_ZOOM, placeBounds(municipality, barangay));
+  else if (points.length) s.flyTo([points.reduce((n, p) => n + p.lat, 0) / points.length, points.reduce((n, p) => n + p.lng, 0) / points.length], MAP_CONFIG.MUNICIPALITY_ZOOM, placeBounds(municipality));
   else s.flyTo(MAP_CONFIG.PROVINCE_CENTER, MAP_CONFIG.DEFAULT_ZOOM);
+}
+
+/** One step back out: barangay to its town, town to the province. Returns false when already at the province. */
+export function stepOut() {
+  const { selectedMunicipality, selectedBarangay } = useStore.getState();
+  if (!selectedMunicipality) return false;
+  pickLocation(selectedBarangay ? selectedMunicipality : '', '');
+  return true;
+}
+
+const urgency = (hazard: Hazard) => hazard.type === 'road' ? ({ 'Not passable': 3.5, 'Limited access': 1.5 } as Record<string, number>)[hazard.severity] ?? 0 : SEVERITY_STYLE[hazard.severity]?.rank ?? 0;
+/** The reports on the map in the order to work through them: worst first, then newest. */
+export function reviewOrder(incidents: Hazard[], roads: Hazard[]) {
+  return [...incidents.filter(hazard => !hazard.resolvedAt), ...roads.filter(hazard => hazard.type === 'road' && hazard.severity !== 'Passable')]
+    .filter(hazard => hazard.syncStatus !== 'pending_delete' && getCentroid(hazard.geometry))
+    .sort((a, b) => urgency(b) - urgency(a) || b.dateAdded.localeCompare(a.dateAdded) || a.id.localeCompare(b.id));
 }
 
 const samePlace = (a = '', b = '') => !b || a.trim().toLowerCase() === b.trim().toLowerCase();

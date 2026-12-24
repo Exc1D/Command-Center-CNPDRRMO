@@ -38,4 +38,5 @@ const key = (municipality = '', barangay = '') => `${municipality.trim().toLower
 const contacts = new Map(profiles.map(profile => [key(profile.municipality, profile.barangay), { captain: profile.captain, contact: profile.contact }]));
 /** The barangay captain on file, so whoever reads a report can call the place it happened. */
 export const barangayContact = (municipality?: string, barangay?: string) => contacts.get(key(municipality, barangay)) ?? null;
+export const phoneNumbers = (contact: string) => contact.split('/').map(number => number.trim()).filter(Boolean);
 export const telHref = (contact: string) => `tel:${contact.replace(/[^\d+]/g, '')}`;

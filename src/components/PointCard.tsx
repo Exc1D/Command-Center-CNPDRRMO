@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Copy, House, LocateFixed, LockKeyhole, MapPinPlus, Search, X } from 'lucide-react';
+import { Copy, House, LocateFixed, LockKeyhole, MapPinPlus, Maximize, Minus, Plus, Search, X } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { usePlanningStore } from '../lib/planningStore';
 import { formatPosition } from '../lib/chartFormat';
 import { MAP_CONFIG } from '../lib/constants';
+import { liveMap } from '../lib/liveMap';
+import { pickLocation } from '../lib/mapActions';
 import { copyText } from '../lib/share';
 import { detectLocationFromGeometry } from '../lib/utils';
 import { NearestCenters } from './NearestCenters';
@@ -70,6 +72,11 @@ export function MapTools() {
   return (
     <div className="map-tools">
       <button type="button" className="map-tool map-tool--find" aria-label="Find on the map" title="Find" onClick={() => useStore.getState().setSearchOpen(true)}><Search size={20} aria-hidden="true" /></button>
+      <div className="map-tool-group">
+        <button type="button" className="map-tool" aria-label="Zoom in" title="Zoom in" onClick={() => liveMap()?.zoomIn(1)}><Plus size={20} aria-hidden="true" /></button>
+        <button type="button" className="map-tool" aria-label="Zoom out" title="Zoom out" onClick={() => liveMap()?.zoomOut(1)}><Minus size={20} aria-hidden="true" /></button>
+      </div>
+      <button type="button" className="map-tool" aria-label="Whole province" title="Whole province" onClick={() => pickLocation('', '')}><Maximize size={20} aria-hidden="true" /></button>
       {!isPlanningMode && <button type="button" className="map-tool" aria-label="Show my location" title="Show my location" aria-busy={locating} disabled={locating} onClick={locate}><LocateFixed size={20} aria-hidden="true" /></button>}
     </div>
   );
