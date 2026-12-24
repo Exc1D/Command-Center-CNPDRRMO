@@ -104,3 +104,18 @@ it('keeps outlines whole while zooming out', async () => {
   expect(reset).toHaveBeenCalledTimes(1);
   size.mockRestore();
 });
+
+it('brings a hidden shelter into view only when the pointer rests on it', async () => {
+  const size = vi.spyOn(L.Map.prototype, 'getSize').mockImplementation(() => L.point(600, 600));
+  await show();
+  const fly = vi.spyOn(map, 'flyTo').mockImplementation(() => map);
+  const link = (lng: number) => act(() => useStore.getState().setMapLink({ from: { lat: 14.05, lng: 122.95 }, to: { lat: 14.05, lng }, centerId: 'g', km: 1 }));
+  link(123.5); act(() => { vi.advanceTimersByTime(200); }); act(() => useStore.getState().setMapLink(null)); act(() => { vi.advanceTimersByTime(500); });
+  expect(fly).not.toHaveBeenCalled(); // swept past
+  link(122.96); act(() => { vi.advanceTimersByTime(500); });
+  expect(fly).not.toHaveBeenCalled(); // already visible
+  link(123.5); act(() => { vi.advanceTimersByTime(500); });
+  expect(fly).toHaveBeenCalledTimes(1);
+  expect(fly.mock.calls[0][1]).toBeLessThan(12);
+  size.mockRestore();
+});

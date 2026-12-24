@@ -191,7 +191,7 @@ The map showed the right things but felt inert. This pass makes it respond, with
 | Zooming out showed the province cut off by a hard edge until the motion stopped. | C1 | Outlines are drawn past the edge of the view and redrawn on the way, so they stay whole. |
 | With the NOAH flood layer on, the map froze for over 4 seconds after every zoom. | C1 | The zones are handed to the browser as one path. The same zones are drawn in about 0.2 s. |
 | Pins could be focused from the keyboard but not opened. | C8 | Enter or Space opens the focused pin. |
-| Nothing linked an open card to its pin. | C1 | The pin gets a blue ring (blue is selection, never severity) and the map slides only if the card would cover it. Pointing at a nearby center in the card draws a line to it with the distance. |
+| Nothing linked an open card to its pin. | C1 | The pin gets a blue ring (blue is selection, never severity) and the map slides only if the card would cover it. Pointing at a nearby center in the card draws a line to it with the distance; resting there brings both into view. |
 | Checking all reports meant going back to the map between each. | C1 | The card steps to the previous or next report, most urgent first. |
 | Pins and labels slid in from up to 8% of the way across the map. | C2 | The arrival scale was on the element Leaflet positions, so it scaled the position too. It now applies to the drawing inside. |
 | Barangays with two phone numbers had one link that dialled both run together. | C4 | One link per number. |

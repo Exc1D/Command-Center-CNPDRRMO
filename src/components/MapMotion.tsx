@@ -162,7 +162,18 @@ export function PinLinks() {
     if (!link) return;
     const line = L.polyline([[link.from.lat, link.from.lng], [link.to.lat, link.to.lng]], { className: 'map-link', weight: 3, interactive: false, pmIgnore: true } as L.PolylineOptions)
       .bindTooltip(distanceText(link.km), { permanent: true, direction: 'center', className: 'map-link-label' }).addTo(map);
-    return () => { line.remove(); };
+    // The shelter is often behind the card or off the map. Resting on its row brings both ends into view, never closer in;
+    // sweeping down the list moves nothing.
+    const rest = setTimeout(() => {
+      const size = map.getSize();
+      if (!size.x) return;
+      const insets = cardInsets(map), margin = 56, spot = map.latLngToContainerPoint([link.to.lat, link.to.lng]);
+      if (spot.x > insets.left + margin && spot.x < size.x - insets.right - margin && spot.y > insets.top + margin && spot.y < size.y - insets.bottom - margin) return;
+      const box = L.latLngBounds([link.from.lat, link.from.lng], [link.to.lat, link.to.lng]);
+      const zoom = Math.min(map.getZoom(), map.getBoundsZoom(box, false, L.point(insets.left + insets.right + margin * 2, insets.top + insets.bottom + margin * 2)));
+      glideTo(map, centerBeside(map, box.getCenter(), zoom, insets), zoom);
+    }, 300);
+    return () => { clearTimeout(rest); line.remove(); };
   }, [map, link]);
   return null;
 }
