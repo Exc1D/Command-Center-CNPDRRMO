@@ -5,6 +5,7 @@ import { X } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { MAP_CONFIG } from '../lib/constants';
 import { MAP_INK } from '../lib/palette';
+import { loadBarangayOutlines } from '../lib/utils';
 import { barangaysFor, municipalityFromBoundary, nearestBarangay, pointInShape, REFERENCE_LAYERS, SUSCEPTIBILITY_KEY } from '../lib/reference';
 import profiles from '../lib/barangayProfiles.json';
 
@@ -25,8 +26,8 @@ export function LocationPicker({ interactive = true }: { interactive?: boolean }
       name: municipalityFromBoundary(f.properties.ADM3_EN), bounds: L.geoJSON(f).getBounds(), geometry: f.geometry,
     })).filter((s: Shape) => s.name))).catch(() => {});
     // Barangay outlines: PSA/NAMRIA via OCHA HDX (CC BY-IGO, credit required). See scripts/extract-barangay-boundaries.py.
-    fetch('/reference/barangay_boundaries.geojson').then(r => r.json()).then(data => setBarangayShapes(data.features.map((f: any) => ({
-      ...f.properties, bounds: L.geoJSON(f).getBounds(), geometry: f.geometry,
+    loadBarangayOutlines().then(outlines => setBarangayShapes(outlines.map(outline => ({
+      ...outline, bounds: L.geoJSON(outline.geometry as any).getBounds(),
     })))).catch(() => {});
   }, []);
 
@@ -143,7 +144,7 @@ export function LocationCard() {
       {!b && <><dt>Barangays</dt><dd>{rows.length}</dd></>}
       <dt>Area</dt><dd>{number(rows.reduce((n, r) => n + r.areaKm2, 0))} km²</dd>
       <dt>Population</dt><dd>{rows.reduce((n, r) => n + r.population, 0).toLocaleString()}</dd>
-      {p && <><dt>Kapitan</dt><dd>{p.captain || 'Not supplied'}{p.contact && <> · <a className="phone-link" href={`tel:${p.contact.replace(/[^\d+]/g, '')}`}>{p.contact}</a></>}</dd><dt>DRRM contact</dt><dd>Not supplied</dd></>}
+      {p && <><dt>Kapitan</dt><dd>{p.captain || 'Not supplied'}{p.contact && <><br /><a className="phone-link" href={`tel:${p.contact.replace(/[^\d+]/g, '')}`}>{p.contact}</a></>}</dd><dt>DRRM contact</dt><dd>Not supplied</dd></>}
       {p && hazards.map(h => {
         // Storm surge and NOAH flood have no per-barangay table, so say so rather than drop the row.
         const key = SUSCEPTIBILITY_KEY[h.id];

@@ -298,9 +298,9 @@ summary:active,
 @keyframes panel-arrive { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: translateX(0); } }
 @media (max-width: 1100px) { .app-header .brand-text p { display: none; } }
 /* Laptops and tablets: the short workspace name, so the switch never breaks onto two lines. */
-@media (max-width: 1200px) { .label-long { display: none; } .label-short { display: inline; } }
+@media (max-width: 1360px) { .label-long { display: none; } .label-short { display: inline; } }
 /* Tablets: the logo stands for the title and the clock keeps only the time, so every control stays on screen. */
-@media (max-width: 1060px) { .app-header .brand-text, .header-clock-date { display: none; } }
+@media (max-width: 1100px) { .app-header .brand-text, .header-clock-date { display: none; } }
 @media (max-width: 860px) { .header-actions .nav-text-button span { display: none; } }
 /* In Planning the tool dock owns the bottom edge: a detail card stops above it, or its buttons are covered. */
 .app-shell:has(.planning-tool-dock) .incident-card { bottom: 112px; max-height: calc(100% - 136px); }
@@ -938,3 +938,116 @@ textarea:disabled {
 .pin-leader-dot { stroke: var(--card); fill: var(--ink-1); }
 /* With an object open, the draw options centre in the space left of the properties panel. */
 @media (min-width: 900px) { .app-shell:has(.planning-properties) .draw-subdock { left: calc(50% - 166px); max-width: min(calc(100% - 380px), 720px); } }
+
+/* Find: one box for places, reports, centers, facilities and coordinates. */
+.find-trigger { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 8px 0 12px; border: 1px solid rgb(var(--ink-rgb) / 0.18); border-radius: 9px; background: var(--card); color: var(--ink-3); font-size: 14px; white-space: nowrap; cursor: pointer; }
+.find-trigger:hover { border-color: rgb(var(--ink-rgb) / 0.4); color: var(--ink-1); }
+.find-trigger kbd { display: grid; place-items: center; min-width: 22px; height: 22px; margin-left: 12px; border-radius: 5px; background: rgb(var(--ink-rgb) / 0.08); font-family: var(--font-mono); font-size: 12px; color: var(--ink-2); }
+.find-backdrop { position: fixed; inset: 0; z-index: 1400; display: flex; justify-content: center; align-items: flex-start; padding: min(12vh, 96px) 16px 16px; background: rgb(10 20 30 / 0.32); }
+.find-panel { display: flex; flex-direction: column; width: min(600px, 100%); max-height: min(620px, 100%); border-radius: 14px; background: var(--card); color: var(--ink-1); box-shadow: var(--shadow-3); overflow: hidden; }
+.find-field { display: flex; align-items: center; gap: 12px; flex-shrink: 0; padding: 6px 8px 6px 18px; border-bottom: 1px solid var(--hairline); color: var(--ink-3); }
+.find-field input { flex: 1; min-width: 0; height: 48px; border: 0; outline: none; background: transparent; color: var(--ink-1); font-size: 18px; }
+.find-field input::placeholder { color: var(--ink-3); opacity: 1; }
+.find-close { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 9px; color: var(--ink-2); }
+.find-close:hover { background: rgb(var(--ink-rgb) / 0.1); }
+.find-results { overflow-y: auto; overscroll-behavior: contain; padding: 0 8px; }
+.find-results:not(:empty) { padding-bottom: 8px; }
+.find-group { padding: 12px 10px 4px; font-size: 12px; font-weight: 650; color: var(--ink-3); }
+.find-option { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 10px; border-radius: 9px; cursor: pointer; }
+.find-option[aria-selected="true"] { background: rgb(var(--sea-rgb) / 0.12); }
+.find-icon { display: grid; place-items: center; width: 24px; flex-shrink: 0; color: var(--ink-3); }
+.find-title, .find-detail { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.find-title { font-size: 15px; font-weight: 600; }
+.find-detail { font-size: 13px; color: var(--ink-3); }
+.find-note { flex-shrink: 0; padding: 10px 18px 14px; font-size: 13px; color: var(--ink-3); }
+.find-note:empty { display: none; }
+
+/* Map tools sit bottom-right, under the thumb; an open card covers them because the card is the task then. */
+.map-tools { position: absolute; right: 18px; bottom: 44px; z-index: 399; display: grid; gap: 8px; }
+.map-tool { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: rgb(var(--card-rgb) / 0.96); color: var(--ink-1); box-shadow: var(--shadow-2); }
+.map-tool:hover { color: var(--color-tertiary); }
+.map-tool[aria-busy="true"] svg { animation: breathe 1.2s ease-in-out infinite; }
+.map-tool--find { display: none; }
+/* A card opens over this corner, so the buttons step aside instead of peeking out from behind it. */
+.app-shell:has(.incident-card) .map-tools { visibility: hidden; }
+/* Cards stop below the summary strip, so a tall one scrolls instead of sliding its heading underneath. */
+.incident-card { max-height: calc(100% - 100px); }
+.app-shell:has(.planning-tool-dock) .map-tools { bottom: 112px; }
+@media (max-width: 1280px) { .find-trigger kbd { display: none; } .find-trigger { padding-right: 12px; } }
+@media (max-width: 1240px) { .find-trigger span { display: none; } .find-trigger { min-width: 44px; min-height: 44px; justify-content: center; padding: 0; border-color: transparent; background: transparent; color: var(--ink-2); } }
+/* A connection problem takes the room it needs: Find folds to its icon and labels shorten, so no control leaves the screen (C4). */
+@media (min-width: 681px) {
+  .app-header:has(.system-status) .find-trigger { min-width: 44px; justify-content: center; padding: 0; border-color: transparent; background: transparent; }
+  .app-header:has(.system-status) :is(.find-trigger span, .find-trigger kbd, .label-long) { display: none; }
+  .app-header:has(.system-status) .label-short { display: inline; }
+}
+@media (min-width: 681px) and (max-width: 1400px) { .app-header:has(.system-status) :is(.brand-text, .header-clock-date, .header-actions .nav-text-button span) { display: none; } }
+@media (min-width: 681px) and (max-width: 1060px) { .app-header .system-status-text small { display: none; } }
+@media (min-width: 681px) and (max-width: 800px) {
+  .header-actions, .header-actions .system-status, .system-status-text { min-width: 0; }
+  .system-status-text { display: block; overflow: hidden; text-overflow: ellipsis; }
+}
+@media (min-width: 681px) and (max-width: 900px) { .app-header:has(.system-status) :is(.header-clock, .header-divider, .edit-chip span) { display: none; } }
+@media (max-width: 680px) { .find-trigger { display: none; } .map-tool--find { display: grid; } .find-backdrop { padding: 8px; } }
+/* The place card leaves a strip under it on phones: the two map buttons share that strip instead of sitting on the card. */
+@media (max-width: 680px) { .app-shell:has(.location-card) .map-tools { grid-auto-flow: column; bottom: 26px; } .filter-bar { max-width: calc(100% - 12px); } }
+/* On phones the open plan panel covers the map, so the map's own tools must not cover the panel's Save button. */
+@media (max-width: 680px) { .app-shell:has(.sidebar-rail[data-open="true"]) :is(.planning-tool-dock, .planning-mode-status) { display: none; } }
+
+/* A spot that is not a record: hollow cross-hair in action blue, so it is never read as an incident ring (C3). */
+.point-marker { border: 3px solid var(--color-tertiary); border-radius: 50%; background: radial-gradient(circle, var(--color-tertiary) 0 4px, rgb(var(--card-rgb) / 0.75) 4.5px); box-shadow: 0 0 0 2px var(--card), 0 2px 8px rgb(var(--ink-rgb) / 0.35); }
+.point-accuracy { stroke: var(--color-tertiary); fill: var(--color-tertiary); fill-opacity: 0.12; }
+.point-position { margin-top: 6px; font-family: var(--font-mono); font-size: 14px; color: var(--ink-2); }
+.move-marker { border: 4px solid var(--color-tertiary); border-radius: 50%; background: radial-gradient(circle, var(--color-tertiary) 0 4px, transparent 4.5px); box-shadow: 0 0 0 2px var(--card), inset 0 0 0 2px var(--card), 0 4px 12px rgb(var(--ink-rgb) / 0.4); cursor: grab; }
+.move-marker:active { cursor: grabbing; }
+.move-bar { position: absolute; left: 50%; bottom: 44px; translate: -50% 0; z-index: 1000; display: flex; align-items: center; flex-wrap: wrap; gap: 12px 14px; width: min(620px, calc(100% - 32px)); padding: 12px 14px; border-radius: 14px; background: var(--card); color: var(--ink-1); font-family: var(--font-sans); font-size: 14px; box-shadow: var(--shadow-3); cursor: default; }
+.move-bar p { margin: 0; font-size: 13px; color: var(--ink-2); }
+.move-bar-actions { display: flex; gap: 8px; margin-left: auto; }
+
+/* Record cards: one row of tools, then the actions that change the record's state. */
+/* Always in view: on a short screen the card scrolls behind them, so "Mark resolved" is never below the fold. */
+.card-foot { position: sticky; bottom: 0; margin: 12px -20px -20px !important; padding: 12px 20px 20px; background: var(--card); box-shadow: 0 -1px 0 rgb(var(--ink-rgb) / 0.12); }
+.card-tools { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.card-tools button { display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 54px; border-radius: 10px; background: rgb(var(--ink-rgb) / 0.08); color: var(--color-tertiary); font-size: 13px; font-weight: 600; }
+.card-tools button:hover { background: rgb(var(--ink-rgb) / 0.16); }
+.card-action--ok { background: var(--ok-bg); color: var(--ok-ink); box-shadow: inset 0 0 0 1px var(--ok-border); }
+.card-action--ok:hover { background: var(--ok-bg-hover); }
+.card-action:disabled { opacity: 0.5; }
+.nearest-list li + li { border-top: 1px solid var(--hairline); }
+.nearest-list button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 48px; padding: 4px 6px; margin: 0 -6px; width: calc(100% + 12px); border-radius: 8px; text-align: left; }
+.nearest-list button:hover { background: rgb(var(--ink-rgb) / 0.08); }
+.nearest-list strong { display: block; font-size: 14px; font-weight: 600; line-height: 1.25; }
+.nearest-list small { display: block; font-size: 12px; color: var(--ink-3); }
+.nearest-distance { flex-shrink: 0; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.report-history { font-size: 13px; }
+.report-history summary { display: flex; align-items: center; min-height: 44px; font-weight: 600; color: var(--color-tertiary); cursor: pointer; }
+.report-history ol { display: grid; gap: 8px; }
+.report-history ol > li { display: grid; grid-template-columns: 92px 1fr; gap: 8px; }
+.report-history time { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.duplicate-note { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; border-radius: 10px; background: var(--warn-bg); color: var(--warn-ink); font-size: 13px; line-height: 1.4; }
+.duplicate-note svg { flex-shrink: 0; }
+.duplicate-note p { flex: 1; min-width: 0; }
+.duplicate-note button { flex-shrink: 0; min-height: 44px; padding: 0 12px; border-radius: 8px; font-weight: 650; text-decoration: underline; text-underline-offset: 2px; }
+
+/* Resolved incidents: grey, smaller presence, no badge. Seen only when "Show resolved" is on. */
+.incident-icon--resolved { border-color: var(--status-muted); border-width: 2px; color: var(--ink-3); opacity: 0.8; }
+
+/* Urgent reports from other stations. They stay until handled; everything else changes only the counts. */
+.report-alerts { display: grid; gap: 8px; width: min(380px, 100%); pointer-events: none; }
+.report-alerts > * { pointer-events: auto; }
+.report-alert { display: flex; align-items: flex-start; gap: 4px; padding: 8px 8px 8px 12px; border-radius: 12px; background: var(--card); color: var(--ink-1); box-shadow: var(--shadow-3); animation: settle-in 260ms var(--ease-out); }
+.report-alert-icon { display: grid; place-items: center; width: 32px; height: 32px; margin-top: 4px; border-radius: 8px; background: var(--warn-bg); color: var(--warn-ink); flex-shrink: 0; }
+.report-alert[data-tone="alert"] .report-alert-icon { background: var(--status-critical); color: var(--card); }
+.report-alert-body { display: grid; gap: 2px; flex: 1; min-width: 0; padding: 4px 8px; border-radius: 8px; text-align: left; font-size: 13px; line-height: 1.35; color: var(--ink-2); }
+.report-alert-body strong { font-size: 14px; color: var(--ink-1); }
+.report-alert-link { font-weight: 600; color: var(--color-tertiary); }
+.report-alert-more { justify-self: end; min-height: 44px; padding: 0 14px; border-radius: 10px; background: var(--card); color: var(--color-tertiary); font-size: 13px; font-weight: 600; box-shadow: var(--shadow-2); }
+/* Analytics can cover the map, so while it is open alerts sit above the page: beside a docked panel, or at the foot
+   of a floating one, where its heading and close button stay clear and the rest scrolls. */
+.app-shell > .report-alerts { position: absolute; bottom: 24px; right: 24px; z-index: 900; width: min(380px, calc(100% - 48px)); }
+@media (min-width: 1360px) { .app-shell > .report-alerts { top: 76px; bottom: auto; right: calc(clamp(420px, 34vw, 540px) + 28px); } }
+@media (max-width: 680px) { .map-overlay-stack > .report-alerts { width: calc(100% - 12px); } }
+
+.toast-slot { position: absolute; left: 50%; bottom: 96px; translate: -50% 0; z-index: 1600; pointer-events: none; width: max-content; max-width: calc(100vw - 32px); }
+.toast { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 10px 16px; border-radius: 10px; background: var(--ink-1); color: var(--paper); font-size: 14px; font-weight: 550; box-shadow: var(--shadow-3); pointer-events: auto; animation: settle-in 220ms var(--ease-out); }
+.toast button { min-height: 36px; padding: 0 8px; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }

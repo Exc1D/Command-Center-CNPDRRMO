@@ -46,6 +46,36 @@ describe('production API', () => {
     expect((await one<{ count: number }>(db, "SELECT COUNT(*) AS count FROM operations_audit WHERE path = '/api/hazards'"))?.count).toBe(1);
   });
 
+  it('resolves and reopens an incident, and records what changed for operators only', async () => {
+    await authorize();
+    const url = '/api/hazards/' + hazard.id, resolvedAt = '2026-04-16T08:00:00.000Z';
+    await client.post('/api/hazards').send(hazard);
+    expect((await client.put(url).send({ version: 1, resolvedAt })).status).toBe(200);
+    expect((await client.get('/api/hazards')).body[0].resolvedAt).toBe(resolvedAt);
+    // An older client that does not know the field must not reopen the incident.
+    expect((await client.put(url).send({ version: 2, severity: 'Severe', notes: 'Private detail' })).status).toBe(200);
+    expect((await client.get('/api/hazards')).body[0].resolvedAt).toBe(resolvedAt);
+    expect((await client.put(url).send({ ...hazard, version: 3, severity: 'Severe', notes: 'Private detail', resolvedAt: null })).status).toBe(200);
+    expect((await client.get('/api/hazards')).body[0].resolvedAt).toBeNull();
+
+    const history = (await client.get(url + '/history')).body;
+    expect(history.map((entry: { version: number; changes: unknown }) => [entry.version, entry.changes])).toEqual([
+      [4, [{ field: 'resolvedAt', from: resolvedAt, to: null }]],
+      [3, [{ field: 'severity', from: 'Moderate', to: 'Severe' }, { field: 'notes' }]],
+      [2, [{ field: 'resolvedAt', from: null, to: resolvedAt }]],
+    ]);
+    expect(JSON.stringify(history)).not.toContain('Private detail');
+    expect((await request(createApp(db, '1234')).get(url + '/history')).status).toBe(401);
+  });
+
+  it('refuses to resolve a road or a resource pin', async () => {
+    await authorize();
+    const resolvedAt = '2026-04-16T08:00:00.000Z';
+    expect((await client.post('/api/hazards').send({ ...hazard, type: 'road', severity: 'Not passable', resolvedAt })).status).toBe(400);
+    expect((await client.post('/api/hazards').send({ ...hazard, type: 'resource', symbolKey: 'ambulance', severity: 'Not applicable', resolvedAt })).status).toBe(400);
+    expect((await client.post('/api/hazards').send({ ...hazard, resolvedAt: 'yesterday' })).status).toBe(400);
+  });
+
   it('persists, updates and clears pin symbols while rejecting unknown symbols', async () => {
     await authorize();
     expect((await client.post('/api/hazards').send({...hazard,symbolKey:'unknown'})).status).toBe(400);

@@ -7,7 +7,23 @@ import { HAZARD_TYPES, FLOOD_COLORS, filterIncidents } from './reference';
 // '' = not chosen yet: the map draws Street, so the picker marks Street as the one shown.
 type BaseMapType = '' | 'street' | 'topo' | 'satellite';
 
+// A place on the map that is not a record: a search hit, "my location" or a right-clicked spot.
+export type MapPoint = { lat: number; lng: number; label?: string; detail?: string; accuracy?: number };
+export type MovingRecord = { kind: 'hazard' | 'center'; id: string };
+export type Toast = { id: number; text: string; action?: { label: string; run: () => void } };
+
 interface AppState {
+  showResolved: boolean;
+  toggleShowResolved: () => void;
+  mapPoint: MapPoint | null;
+  setMapPoint: (point: MapPoint | null) => void;
+  movingRecord: MovingRecord | null;
+  setMovingRecord: (record: MovingRecord | null) => void;
+  isSearchOpen: boolean;
+  setSearchOpen: (open: boolean) => void;
+  toast: Toast | null;
+  showToast: (text: string, action?: Toast['action']) => void;
+  clearToast: () => void;
   referenceLayers: string[];
   elementLayers: string[];
   incidentsVisible: boolean;
@@ -33,7 +49,9 @@ interface AppState {
   // Evacuation center modal
   isEvacuationCenterModalOpen: boolean;
   evacuationCenterTempCoords: [number, number] | null;
-  openEvacuationCenterModal: (coords: [number, number]) => void;
+  // With a center, the dialog edits that center's details; without one it adds a new center.
+  editingEvacuationCenter: EvacuationCenter | null;
+  openEvacuationCenterModal: (coords: [number, number], center?: EvacuationCenter) => void;
   closeEvacuationCenterModal: () => void;
 
   // Evacuation center selection (for popup card)
@@ -106,7 +124,28 @@ function initialTheme(): Theme {
   return typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'day';
 }
 
+type FilterState = Pick<AppState, 'hazards' | 'activeFilters' | 'selectedMunicipality' | 'selectedBarangay' | 'showResolved'>;
+// One place decides which incidents are on the map, so a new filter cannot be missed by one of the setters.
+const refilter = (state: FilterState, change: Partial<FilterState>) => {
+  const next = { ...state, ...change };
+  return { ...change, filteredHazards: filterIncidents(next.hazards, next.activeFilters, next.selectedMunicipality, next.selectedBarangay, next.showResolved) };
+};
+// The 15 s poll usually brings back identical records. Keeping the old array keeps every marker on the map in place.
+const keepIfSame = <T>(current: T[], next: T[]) => current.length === next.length && JSON.stringify(current) === JSON.stringify(next) ? current : next;
+let toastId = 0;
+
 export const useStore = create<AppState>((set) => ({
+  showResolved: false,
+  toggleShowResolved: () => set(state => refilter(state, { showResolved: !state.showResolved })),
+  mapPoint: null,
+  setMapPoint: mapPoint => set(mapPoint ? { mapPoint, selectedHazard: null, selectedEvacuationCenter: null } : { mapPoint: null }),
+  movingRecord: null,
+  setMovingRecord: movingRecord => set({ movingRecord }),
+  isSearchOpen: false,
+  setSearchOpen: isSearchOpen => set({ isSearchOpen }),
+  toast: null,
+  showToast: (text, action) => set({ toast: { id: ++toastId, text, action } }),
+  clearToast: () => set({ toast: null }),
   referenceLayers: [],
   elementLayers: [],
   incidentsVisible: true,
@@ -115,8 +154,8 @@ export const useStore = create<AppState>((set) => ({
   toggleReferenceLayer: id => set(s => ({referenceLayers: s.referenceLayers.includes(id) ? s.referenceLayers.filter(x => x !== id) : [...s.referenceLayers,id]})),
   toggleElementLayer: id => set(s => ({elementLayers: s.elementLayers.includes(id) ? s.elementLayers.filter(x => x !== id) : [...s.elementLayers,id]})),
   toggleIncidents: () => set(s => ({incidentsVisible: !s.incidentsVisible})),
-  setFilters: activeFilters => set(s => ({activeFilters, filteredHazards: filterIncidents(s.hazards,activeFilters,s.selectedMunicipality,s.selectedBarangay)})),
-  setLocationFilter: (selectedMunicipality,selectedBarangay) => set(s => ({selectedMunicipality,selectedBarangay,filteredHazards:filterIncidents(s.hazards,s.activeFilters,selectedMunicipality,selectedBarangay)})),
+  setFilters: activeFilters => set(s => refilter(s, { activeFilters })),
+  setLocationFilter: (selectedMunicipality,selectedBarangay) => set(s => refilter(s, { selectedMunicipality, selectedBarangay })),
   hazards: [],
   filteredHazards: [],
   activeFilters: HAZARD_TYPES.map(t=>t.id),
@@ -131,12 +170,13 @@ export const useStore = create<AppState>((set) => ({
 
   isEvacuationCenterModalOpen: false,
   evacuationCenterTempCoords: null,
-  openEvacuationCenterModal: (coords) => set({ isEvacuationCenterModalOpen: true, evacuationCenterTempCoords: coords }),
-  closeEvacuationCenterModal: () => set({ isEvacuationCenterModalOpen: false, evacuationCenterTempCoords: null }),
+  editingEvacuationCenter: null,
+  openEvacuationCenterModal: (coords, center) => set({ isEvacuationCenterModalOpen: true, evacuationCenterTempCoords: coords, editingEvacuationCenter: center ?? null }),
+  closeEvacuationCenterModal: () => set({ isEvacuationCenterModalOpen: false, evacuationCenterTempCoords: null, editingEvacuationCenter: null }),
 
   selectedEvacuationCenter: null,
   // One detail card at a time: picking a center closes an open incident card, and the reverse.
-  setSelectedEvacuationCenter: (center) => set(center ? { selectedEvacuationCenter: center, selectedHazard: null } : { selectedEvacuationCenter: null }),
+  setSelectedEvacuationCenter: (center) => set(center ? { selectedEvacuationCenter: center, selectedHazard: null, mapPoint: null } : { selectedEvacuationCenter: null }),
 
   isMapAuthorized: false,
 
@@ -152,27 +192,27 @@ export const useStore = create<AppState>((set) => ({
   openEditModal: (hazard) => set({ isEditModalOpen: true, editModalHazard: hazard }),
   closeEditModal: () => set({ isEditModalOpen: false, editModalHazard: null }),
 
-  setHazards: (hazards) => set((state) => {
+  setHazards: (incoming) => set((state) => {
+    const hazards = keepIfSame(state.hazards, incoming);
     return {
-      hazards,
-      filteredHazards: filterIncidents(hazards,state.activeFilters,state.selectedMunicipality,state.selectedBarangay),
+      ...(hazards === state.hazards ? {} : refilter(state, { hazards })),
       selectedHazard: state.selectedHazard ? hazards.find(hazard => hazard.id === state.selectedHazard?.id) ?? null : null,
     };
   }),
-  setEvacuationCenters: (evacuationCenters) => set(state => ({
-    evacuationCenters,
-    selectedEvacuationCenter: state.selectedEvacuationCenter
-      ? evacuationCenters.find(center => center.id === state.selectedEvacuationCenter?.id) ?? null
-      : null,
-  })),
+  setEvacuationCenters: (incoming) => set(state => {
+    const evacuationCenters = keepIfSame(state.evacuationCenters, incoming);
+    return {
+      evacuationCenters,
+      selectedEvacuationCenter: state.selectedEvacuationCenter
+        ? evacuationCenters.find(center => center.id === state.selectedEvacuationCenter?.id) ?? null
+        : null,
+    };
+  }),
   toggleFilter: (type) => set((state) => {
     const newFilters = state.activeFilters.includes(type)
       ? state.activeFilters.filter(f => f !== type)
       : [...state.activeFilters, type];
-    return {
-      activeFilters: newFilters,
-      filteredHazards: filterIncidents(state.hazards,newFilters,state.selectedMunicipality,state.selectedBarangay)
-    };
+    return refilter(state, { activeFilters: newFilters });
   }),
   toggleSusceptibilityFilter: (level) => set((state) => {
     const newSuscepFilters = state.activeSusceptibilityFilters.includes(level)
@@ -181,21 +221,18 @@ export const useStore = create<AppState>((set) => ({
     return { activeSusceptibilityFilters: newSuscepFilters };
   }),
   setBaseMap: (baseMap) => set({ baseMap }),
-  setSelectedHazard: (selectedHazard) => set(selectedHazard ? { selectedHazard, selectedEvacuationCenter: null } : { selectedHazard: null }),
+  setSelectedHazard: (selectedHazard) => set(selectedHazard ? { selectedHazard, selectedEvacuationCenter: null, mapPoint: null } : { selectedHazard: null }),
   flyTo: (mapCenter, mapZoom) => set({ mapCenter, mapZoom }),
   applyPlanningMapState: (mapState) => set(state => ({
     mapCenter: mapState.center,
     mapZoom: mapState.zoom,
     baseMap: mapState.baseMap,
-    activeFilters: mapState.activeFilters,
     activeSusceptibilityFilters: mapState.susceptibilityFilters,
     evacuationCentersVisible: mapState.evacuationCentersVisible,
     referenceLayers: mapState.referenceLayers ?? [],
     elementLayers: [...new Set((mapState.elementLayers ?? []).map(id=>id==='households'?'population':id==='lifelines'?'facilities':id))],
     incidentsVisible: mapState.incidentsVisible ?? true,
-    selectedMunicipality: mapState.selectedMunicipality ?? '',
-    selectedBarangay: mapState.selectedBarangay ?? '',
-    filteredHazards: filterIncidents(state.hazards,mapState.activeFilters,mapState.selectedMunicipality,mapState.selectedBarangay),
+    ...refilter(state, { activeFilters: mapState.activeFilters, selectedMunicipality: mapState.selectedMunicipality ?? '', selectedBarangay: mapState.selectedBarangay ?? '' }),
   })),
   setMapAuthorized: (isMapAuthorized) => set({ isMapAuthorized }),
   

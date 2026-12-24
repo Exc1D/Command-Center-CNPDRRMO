@@ -33,9 +33,9 @@ export function centerOccupancyTone(center: Pick<EvacuationCenter, 'status' | 'p
 }
 
 // Province-wide headline counts for the Monitor view. Only open or full centers count as sheltering people.
-export function monitorSummary(hazards: { type: string; severity: string }[], centers: (Pick<EvacuationCenter, 'status' | 'personsNow' | 'familiesNow'> & { capacity?: number })[]) {
+export function monitorSummary(hazards: { type: string; severity: string; resolvedAt?: string | null }[], centers: (Pick<EvacuationCenter, 'status' | 'personsNow' | 'familiesNow'> & { capacity?: number })[]) {
   const sheltering = centers.filter(center => center.status === 'open' || center.status === 'full');
-  const incidents = hazards.filter(hazard => hazard.type !== 'resource' && hazard.type !== 'road');
+  const incidents = hazards.filter(hazard => hazard.type !== 'resource' && hazard.type !== 'road' && !hazard.resolvedAt);
   return {
     incidents: incidents.length,
     critical: incidents.filter(hazard => hazard.severity === 'Critical').length,
@@ -139,13 +139,38 @@ async function municipalityAt(point: [number, number]): Promise<string | null> {
   return match?.properties.ADM3_EN.replace(' (Capital)', '') ?? null;
 }
 
-// The municipality comes from the boundary the pin sits in. Barangay boundaries are not available,
-// so the barangay is the nearest barangay center inside that municipality; the form lets people correct it.
+export interface BarangayOutline { name: string; municipality: string; geometry: ProvinceGeometry }
+let barangayOutlines: Promise<BarangayOutline[]> | null = null;
+
+// Barangay outlines (PSA/NAMRIA). 25 of the source names end in a space ("Barangay I "), which stopped them
+// matching the barangay list, so names are trimmed once here for everyone.
+export function loadBarangayOutlines(): Promise<BarangayOutline[]> {
+  return barangayOutlines ??= fetch('/reference/barangay_boundaries.geojson')
+    .then(response => {
+      if (!response.ok) throw new Error(`Failed to load barangay outlines: ${response.status}`);
+      return response.json();
+    })
+    .then(data => (data.features as { geometry: ProvinceGeometry; properties: { name?: string; municipality?: string } }[])
+      .filter(({ geometry, properties }) => properties?.name && properties.municipality && ['Polygon', 'MultiPolygon'].includes(geometry?.type))
+      .map(({ geometry, properties }) => ({ name: properties.name!.trim(), municipality: properties.municipality!, geometry })))
+    .catch(error => {
+      barangayOutlines = null;
+      throw error;
+    });
+}
+
+// The barangay is the outline the pin sits in. Guessing by the nearest barangay center was wrong for
+// about 29% of points on land, so that is only the fallback: offshore, or while the outlines cannot be loaded.
+// The form still lets people correct it.
 export async function detectLocationFromGeometry(
   geometry: any
 ): Promise<DetectedLocation | null> {
   const centroid = getCentroid(geometry);
   if (!centroid) return null;
+
+  const inside = (await loadBarangayOutlines().catch(() => [] as BarangayOutline[]))
+    .find(outline => pointInsideProvince([centroid.lng, centroid.lat], { features: [outline] }));
+  if (inside) return { municipality: inside.municipality, barangay: inside.name, isMultiple: false };
 
   const [geojson, municipality] = await Promise.all([
     loadBarangayGeoJSON(),

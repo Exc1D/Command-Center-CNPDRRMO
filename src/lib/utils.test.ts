@@ -228,6 +228,17 @@ describe('detectLocationFromGeometry', () => {
     expect(result).toMatchObject({ municipality: 'Basud', barangay: 'Poblacion 1' });
   });
 
+  it('uses the barangay outline the pin sits in, even when another barangay center is nearer', async () => {
+    const outlines = { features: [
+      { geometry: { type: 'Polygon', coordinates: [[[122.978, 14.13], [122.99, 14.13], [122.99, 14.14], [122.978, 14.14], [122.978, 14.13]]] }, properties: { name: 'Barangay I ', municipality: 'Daet' } },
+    ] };
+    global.fetch = vi.fn((url: string) => Promise.resolve({ ok: true, json: async () => (url.includes('barangay_boundaries') ? outlines : MOCK_BARANGAY_GEOJSON) })) as any;
+    vi.resetModules();
+    const fresh = await import('../lib/utils');
+    // Bagasbas has the nearest center, but the pin is inside Barangay I. The source name's trailing space is dropped.
+    expect(await fresh.detectLocationFromGeometry({ type: 'Point', coordinates: [122.9804, 14.1337] })).toEqual({ municipality: 'Daet', barangay: 'Barangay I', isMultiple: false });
+  });
+
   it('results are sorted by distance ascending', async () => {
     const point = {
       type: 'Point',
@@ -243,7 +254,7 @@ describe('detectLocationFromGeometry', () => {
 
 it('summarizes incidents and evacuees, counting only centers that are sheltering people', () => {
   expect(utils.monitorSummary(
-    [{ type: 'flood', severity: 'Moderate' }, { type: 'resource', severity: 'Not applicable' }, { type: 'landslide', severity: 'Severe' }, { type: 'road', severity: 'Not passable' }, { type: 'road', severity: 'Passable' }, { type: 'road', severity: 'Limited access' }],
+    [{ type: 'flood', severity: 'Moderate' }, { type: 'resource', severity: 'Not applicable' }, { type: 'landslide', severity: 'Severe' }, { type: 'flood', severity: 'Critical', resolvedAt: '2026-01-01T00:00:00Z' }, { type: 'road', severity: 'Not passable' }, { type: 'road', severity: 'Passable' }, { type: 'road', severity: 'Limited access' }],
     [{ status: 'open', personsNow: 40, familiesNow: 10 }, { status: 'full', personsNow: 60, familiesNow: 15 }, { status: 'closed', personsNow: 99, familiesNow: 9 }, {}],
   )).toEqual({ incidents: 2, critical: 0, severe: 1, roadsClosed: 1, roadsLimited: 1, fullCenters: 1, openCenters: 2, totalCenters: 4, personsNow: 100, familiesNow: 25 });
 });

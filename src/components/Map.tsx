@@ -11,6 +11,7 @@ import { usePlanningStore } from '../lib/planningStore';
 import { MapScaleControl, PlanningMapLayer, PublishedPlanningLayers } from './PlanningMapLayer';
 import { ReferenceMapLayers, incidentIcon, SEVERITY_STYLE } from './ReferenceMapLayers';
 import { LocationPicker, LocationCard } from './LocationPicker';
+import { MapPointLayer, MovePinLayer } from './MapPoint';
 import { hazardDefinition, filterMapRecords, ROAD_STATUS } from '../lib/reference';
 import { centerOccupancyTone, getCentroid } from '../lib/utils';
 
@@ -355,6 +356,7 @@ export default function DangerMap() {
   const setSelectedHazard = useStore(state => state.setSelectedHazard);
   const incidentsVisible = useStore(state => state.incidentsVisible);
   const isPlanningMode = usePlanningStore(state => state.isPlanningMode);
+  const moving = useStore(state => Boolean(state.movingRecord));
   const mapUrls = {
     street: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
     topo: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
@@ -437,7 +439,7 @@ export default function DangerMap() {
           url={mapUrls[baseMap]}
           attribution={baseMap === "satellite" ? "Tiles © Esri and contributors" : baseMap === "topo" ? "© OpenStreetMap contributors, SRTM | © OpenTopoMap (CC-BY-SA)" : "© OpenStreetMap contributors"}
         />
-        {!isPlanningMode && <MonitoringPins />}
+        {!isPlanningMode && !moving && <MonitoringPins />}
         {isPlanningMode && <PlanningMapLayer />}
         {isPlanningMode && <PublishedPlanningLayers />}
         <ProvinceMask />
@@ -448,7 +450,9 @@ export default function DangerMap() {
         <MarkerDeclutter />
 
         <ReferenceMapLayers />
-        <LocationPicker interactive={!isPlanningMode} />
+        <LocationPicker interactive={!isPlanningMode && !moving} />
+        <MapPointLayer interactive={!isPlanningMode} />
+        <MovePinLayer />
 
         <FeatureGroup>
           {incidentsVisible && [...filteredHazards, ...resourcePins].filter(hazard => getCentroid(hazard.geometry)).map(hazard => {
@@ -465,11 +469,11 @@ export default function DangerMap() {
                   const isIncident=hazard.type!=='road' && hazard.type!=='resource';
                   const label=hazard.title || hazardDefinition(hazard.type)?.label || 'Resource pin';
                   return L.marker(latlng,{
-                    title:isIncident?`${label} · ${hazard.severity}`:label,
+                    title:isIncident?`${label} · ${hazard.resolvedAt?'Resolved':hazard.severity}`:label,
                     alt:hazard.title || (hazard.type==='resource'?'Resource pin':'Incident'),
-                    icon:incidentIcon(hazard.type,hazard.symbolKey,hazard.type==='road'?hazard.severity:undefined,isIncident?hazard.severity:undefined),
+                    icon:incidentIcon(hazard.type,hazard.symbolKey,hazard.type==='road'?hazard.severity:undefined,isIncident?hazard.severity:undefined,Boolean(hazard.resolvedAt)),
                     // Worse incidents draw on top so a cluster never hides the critical one.
-                    zIndexOffset:isIncident?(SEVERITY_STYLE[hazard.severity]?.rank ?? 0)*1000:0,
+                    zIndexOffset:isIncident && !hazard.resolvedAt?(SEVERITY_STYLE[hazard.severity]?.rank ?? 0)*1000:0,
                     pmIgnore:true,
                     declutter:isIncident?1 + (SEVERITY_STYLE[hazard.severity]?.rank ?? 0):1,
                   } as L.MarkerOptions);
@@ -482,7 +486,7 @@ export default function DangerMap() {
           })}
         </FeatureGroup>
       </MapContainer>
-      {!isPlanningMode && <LocationCard />}
+      {!isPlanningMode && !moving && <LocationCard />}
     </div>
   );
 }

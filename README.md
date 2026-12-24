@@ -34,8 +34,13 @@ A real-time hazard tracking and management system for the Province of Camarines 
 - **Offline-First Architecture** — IndexedDB via Dexie stores data locally; syncs automatically when connectivity returns
 - **Multi-Layer Topography** — Switch between street (OSM), topographic contour, and ESRI satellite layers
 - **Barangay-Level Targeting** — Navigate to any of the 287 barangays across 12 municipalities
-- **Analytics Dashboard** — Visualize hazard distribution and trends with Recharts (Chart, Table, and List views)
-- **PDF Report Export** — Generate mission-ready PDF reports with map snapshots via html2canvas + jsPDF
+- **Find** (`/` or Ctrl+K) — One search box for barangays, reports, evacuation centers, hazard layers, 1,540 facilities and coordinates in decimal or degree form
+- **Right-click or long-press the map** — Names the barangay, shows the position and the nearest centers with space, and starts a report there
+- **Resolve and reopen** — A finished incident leaves the map and the counts but stays in the record, with a history of what changed
+- **Alerts between stations** — A new critical, severe or road-closed report from another station stays on screen until someone opens or dismisses it
+- **Share and export** — Copy or send a report as text with a link back to it; download reports and centers as CSV for Excel
+- **Analytics** — Where to focus, shelter readiness and exposure by barangay
+- **Word Report Export** — Situation report with a map snapshot, evacuation centers, roads, active and resolved incidents
 - **PIN-Protected Operations** — Map editing requires authorization to prevent unauthorized modifications
 - **Real-Time Sync Status** — Visual indicator of sync state between local database and server
 - **Evacuation Center Management** — Add, view, and manage evacuation shelters with capacity tracking, type classification, and automatic location detection
@@ -133,12 +138,19 @@ Command-Center-CNPDRRMO/
 │   │   ├── AnalyticsPanel.tsx
 │   │   ├── EvacuationCenterModal.tsx
 │   │   ├── EvacuationCenterCard.tsx
+│   │   ├── FindDialog.tsx    # Search box (/ or Ctrl+K)
+│   │   ├── MapPoint.tsx      # Right-click point, and moving a pin
+│   │   ├── PointCard.tsx     # Card for a point; Find and My location buttons
+│   │   ├── Notices.tsx       # Alerts from other stations, short confirmations
 │   │   └── ErrorBoundary.tsx
 │   ├── lib/
 │   │   ├── db.ts             # Dexie IndexedDB schema (Hazards + EvacuationCenters)
 │   │   ├── api.ts            # Online/offline API wrapper (HazardAPI + EvacuationCenterAPI)
 │   │   ├── store.ts          # Zustand state + disaster types
 │   │   ├── utils.ts          # Utility functions
+│   │   ├── search.ts         # Matching, ranking and reading typed coordinates
+│   │   ├── nearby.ts         # Nearest centers, likely duplicates, barangay contacts
+│   │   ├── alerts.ts, share.ts, csv.ts, mapActions.ts, mapView.ts
 │   │   └── barangays.json    # All 287 barangays with coordinates
 │   └── test/                 # Test fixtures and setup
 ├── server.ts                 # Express server with SQLite + API routes
@@ -146,7 +158,8 @@ Command-Center-CNPDRRMO/
 ├── vite.config.ts            # Vite configuration
 ├── public/
 │   ├── baranggays.geojson    # Barangay boundary data
-│   └── PDRRMO.jpg           # Logo
+│   ├── logo-192.png, logo-512.png, manifest.webmanifest  # App icon and phone install
+│   └── PDRRMO.jpg           # Original logo (not loaded by the app)
 └── dist/                     # Built output
 ```
 
@@ -231,6 +244,7 @@ The client uses same-origin `/api` routes. Deploy the bundled Express server, or
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | GET | `/api/hazards` | Fetch all hazards |
+| GET | `/api/hazards/:id/history` | What changed on a hazard and when (authenticated session) |
 | POST | `/api/hazards` | Create a hazard (authenticated session) |
 | PUT | `/api/hazards/:id` | Update a hazard (authenticated session) |
 | DELETE | `/api/hazards/:id` | Delete a hazard (authenticated session) |

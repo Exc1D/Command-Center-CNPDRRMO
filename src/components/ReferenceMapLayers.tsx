@@ -14,16 +14,16 @@ import { severityShapeSvg, roadBadgeSvg } from '../lib/severityShape';
 
 const icons: Record<string, typeof School> = {School, 'Municipal Hall':Landmark, 'Barangay Hall':Landmark, 'Fire Station':Flame, 'Health Center/Station':Cross, Hospital:Cross, 'Pharmacy/ Drug Store':Cross, Church, Chapel:Church, 'Police Station':Shield, 'Transportation: Port, Airport':Plane, 'Transportation: Port, Fishlanding/Dock/Pier':Anchor, 'Transportation: Terminal, PUV/Bus':Bus, 'Red Cross':Cross, Plaza:Flag, 'Military/Armed Forces':Tent, Market:ShoppingBasket, 'Multipurpose Hall':Building2, 'National Government Agency':Briefcase};
 // Glyphs are ink: the ring and badge carry severity, so each marker has one colour code, not two (critic finding 11).
-export function incidentIcon(type: string, symbolKey?: string | null, roadStatus?: string, severity?: string) {
+export function incidentIcon(type: string, symbolKey?: string | null, roadStatus?: string, severity?: string, resolved = false) {
   const Icon=symbolKey ? getPlanningSymbolIcon(symbolKey) : hazardIcon(type);
   const level=severity ? SEVERITY_STYLE[severity] : undefined;
   const size=level?.size ?? 36;
   const glyph=renderToStaticMarkup(<Icon color="currentColor" size={Math.round(size*0.55)} strokeWidth={2.25}/>);
-  const shape=level && severity!=='Minor' ? severityShapeSvg(severity!,16,true) : type==='road' && roadStatus ? roadBadgeSvg(roadStatus) : '';
+  const shape=resolved ? '' : level && severity!=='Minor' ? severityShapeSvg(severity!,16,true) : type==='road' && roadStatus ? roadBadgeSvg(roadStatus) : '';
   const badge=shape ? `<span class="incident-badge" aria-hidden="true">${shape}</span>` : '';
   const road=type==='road' && roadStatus ? ` incident-icon--road-${roadStatus.toLowerCase().replace(/\s+/g,'-')}` : '';
   return L.divIcon({
-    className:`incident-icon${level?` incident-icon--${severity!.toLowerCase()}`:''}${road}`,
+    className:`incident-icon${resolved?' incident-icon--resolved':level?` incident-icon--${severity!.toLowerCase()}`:''}${road}`,
     html:`${glyph}${badge}`,
     iconSize:[size,size],iconAnchor:[size/2,size/2],
   });

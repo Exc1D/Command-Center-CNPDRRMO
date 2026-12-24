@@ -156,3 +156,22 @@ An independent design review found the identity stopped at the frame. It made th
 | Entering the PIN with a saved plan open left that plan read-only. | C4 | Unlocking now takes the plan's edit lock. Locking saves unsaved changes first (after asking) and frees the plan for other planners. |
 | The header ran off screen on tablets and took two rows on some phones. | C5, C8 | One row at every width from 360 px: the title, the date and the button labels give way in turn. |
 | The Planning tool dock covered the buttons of an open incident card. | C5 | Detail cards stop above the dock. |
+
+## Function pass: fewer steps, fewer mistakes (December 2026)
+
+The look stayed the same. This pass went after steps that took too long, answers the map could not give, and mistakes it let through.
+
+| Problem | Criterion | Change |
+|---|---|---|
+| Getting to a barangay meant two lists of up to 52 names; reports, centers and facilities could not be searched at all. | C1, C8 | **Find**: one box for all of them, opened with `/`, Ctrl+K or the search button. It forgives accents, short forms (sto., brgy.) and misspellings, and reads coordinates in three notations. Before anything is typed it lists what needs attention. The group with the best match comes first, so Enter on a barangay's name opens the barangay. |
+| The barangay filled in from a pin was the nearest barangay *center*. Against the PSA outlines it was wrong for 29% of 4,000 random points on land. | C4 | The outline the pin sits in decides. With the real function: 0 wrong in 1,500 points. The nearest center is only the fallback offshore. |
+| 25 barangays (Daet I–VIII, Mercedes I–VII, Vinzons I–III and others) had a trailing space in the boundary file, so clicking them never matched. | C4 | Names are trimmed when the file is read. |
+| An incident could only be deleted, so the map filled up or the record was lost. | C2, C4 | **Mark resolved** takes it off the map and out of the counts. It stays in the Word report and the CSV, can be shown again, and can be reopened. |
+| A critical report from another station appeared as one more pin. | C1, C4 | An alert stays until it is opened or dismissed. Only new or raised Critical and Severe reports and closed roads qualify (C2). One's own reports never alert. Phones show one at a time. |
+| "Who do I call, where can they go?" needed other lists. | C1 | Report cards show the barangay captain's number (already public on the place card) and the three nearest centers that still have room. |
+| A misplaced pin had to be deleted and entered again; a center's name or capacity could not be corrected. | C4 | **Move** on pins (drag or tap, with the barangay named before saving) and **Edit** on centers. Editing a center never overwrites a newer head count. |
+| The same event was entered twice; typed work was lost on a stray Escape. | C4 | The form points out a report of the same hazard within 500 m and 24 hours, and asks before discarding. Reports can carry their real time, not the time of typing. |
+| On a small phone the card's buttons were below the fold, and in Planning the tool dock covered Save. | C5, C8 | The card's buttons stay at its foot. The dock steps aside while the plan panel is open, and the Map step has a "Draw on the map" button. |
+| Going offline right after the first visit left a blank map. | C10 | The outlines and facilities are stored with the app on the first visit. |
+
+Deliberately left out: a filter that is remembered between visits. A new shift must never start on a map that hides reports (C4); only the basemap and layers are remembered.

@@ -1,0 +1,84 @@
+import { HazardAPI, EvacuationCenterAPI } from './api';
+import { MAP_CONFIG } from './constants';
+import type { EvacuationCenter, Hazard } from './db';
+import { usePlanningStore } from './planningStore';
+import { barangaysFor, isIncident } from './reference';
+import { useStore } from './store';
+import { getCentroid } from './utils';
+
+const planning = () => usePlanningStore.getState().isPlanningMode;
+
+/** Filters the map to a place and moves there; empty strings mean the whole province. */
+export function pickLocation(municipality: string, barangay: string) {
+  const s = useStore.getState();
+  // Planning saves the map filters with the plan, so looking a place up there only moves the map.
+  if (!planning()) s.setLocationFilter(municipality, barangay);
+  const points = barangaysFor(municipality);
+  const point = points.find(p => p.name === barangay);
+  if (point) s.flyTo([point.lat, point.lng], MAP_CONFIG.BARANGAY_ZOOM);
+  else if (points.length) s.flyTo([points.reduce((n, p) => n + p.lat, 0) / points.length, points.reduce((n, p) => n + p.lng, 0) / points.length], MAP_CONFIG.MUNICIPALITY_ZOOM);
+  else s.flyTo(MAP_CONFIG.PROVINCE_CENTER, MAP_CONFIG.DEFAULT_ZOOM);
+}
+
+const samePlace = (a = '', b = '') => !b || a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Opens a report's card and moves to it, lifting any filter that would leave the card without its pin. */
+export function showHazard(hazard: Hazard) {
+  const s = useStore.getState();
+  if (!planning()) {
+    if (!s.incidentsVisible) s.toggleIncidents();
+    if (!samePlace(hazard.municipality, s.selectedMunicipality) || !samePlace(hazard.barangay, s.selectedBarangay)) s.setLocationFilter('', '');
+    if (isIncident(hazard) && !s.activeFilters.includes(hazard.type)) s.setFilters([...s.activeFilters, hazard.type]);
+    if (hazard.resolvedAt && !s.showResolved) s.toggleShowResolved();
+  }
+  s.setSelectedHazard(hazard);
+  const point = getCentroid(hazard.geometry);
+  if (point) s.flyTo([point.lat, point.lng], MAP_CONFIG.BARANGAY_ZOOM);
+}
+
+export function showCenter(center: EvacuationCenter) {
+  const s = useStore.getState();
+  if (!s.evacuationCentersVisible) s.toggleEvacuationCenters();
+  s.setSelectedEvacuationCenter(center);
+  if (center.coordinates?.every(Number.isFinite)) s.flyTo([center.coordinates[1], center.coordinates[0]], MAP_CONFIG.BARANGAY_ZOOM);
+}
+
+type Outcome = 'saved' | 'queued' | 'conflict';
+const outcomeOf = (syncStatus?: string): Outcome => syncStatus === 'conflict' ? 'conflict' : syncStatus?.startsWith('pending') ? 'queued' : 'saved';
+/** Says what happened to a save, without calling a queued or conflicting change "saved" outright. */
+export function announceSave(outcome: Outcome, text: string) {
+  if (outcome === 'conflict') return; // the open card explains the conflict and offers both versions
+  useStore.getState().showToast(outcome === 'queued' ? `${text} on this device. It will be sent when the connection returns.` : text);
+}
+
+export async function saveHazardChange(hazard: Hazard, change: Partial<Hazard>): Promise<Outcome> {
+  const { syncStatus: _syncStatus, conflictData: _conflictData, ...base } = hazard;
+  await HazardAPI.updateHazard({ ...base, ...change });
+  const hazards = await HazardAPI.getAllHazards();
+  useStore.getState().setHazards(hazards);
+  return outcomeOf(hazards.find(item => item.id === hazard.id)?.syncStatus);
+}
+
+export async function saveCenterChange(center: EvacuationCenter, change: Partial<EvacuationCenter>): Promise<Outcome> {
+  const { syncStatus: _syncStatus, conflictData: _conflictData, ...base } = center;
+  await EvacuationCenterAPI.updateCenter({ ...base, ...change });
+  const centers = await EvacuationCenterAPI.getAllCenters();
+  useStore.getState().setEvacuationCenters(centers);
+  return outcomeOf(centers.find(item => item.id === center.id)?.syncStatus);
+}
+
+/** Opens the record a shared link points to, once, then clears it from the address bar. Returns false until the record is loaded. */
+export function openSharedRecord(): boolean {
+  const params = new URLSearchParams(location.search);
+  const report = params.get('report'), center = params.get('center');
+  if (!report && !center) return true;
+  const s = useStore.getState();
+  const hazard = report && s.hazards.find(item => item.id === report);
+  const shelter = center && s.evacuationCenters.find(item => item.id === center);
+  if (hazard) showHazard(hazard);
+  else if (shelter) showCenter(shelter);
+  else if (s.lastServerFetchAt === null) return false; // not loaded yet: keep the link for the next refresh
+  else s.showToast('That report is no longer on the map. It may have been deleted.');
+  history.replaceState(null, '', location.pathname);
+  return true;
+}

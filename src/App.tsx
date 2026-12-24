@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useStore } from "./lib/store";
 import { EvacuationCenterAPI, HazardAPI } from "./lib/api";
 import { ErrorBoundary } from "./components/ErrorBoundary";
@@ -19,6 +19,13 @@ import { Moon, PanelLeftClose, PanelLeftOpen, Sun } from "lucide-react";
 import { format } from "date-fns";
 import { liveQuery } from "dexie";
 import { HAZARD_TYPES, hazardDefinition } from "./lib/reference";
+import { Search } from "lucide-react";
+import { FindDialog } from "./components/FindDialog";
+import { MapTools, PointCard } from "./components/PointCard";
+import { ReportAlerts, ToastView } from "./components/Notices";
+import { reportAlerts, type ReportAlert } from "./lib/alerts";
+import { openSharedRecord, showHazard } from "./lib/mapActions";
+import { rememberMapView, restoreMapView } from "./lib/mapView";
 
 const AnalyticsPanel = lazy(() => import('./components/AnalyticsPanel').then(module => ({ default: module.AnalyticsPanel })));
 
@@ -33,14 +40,52 @@ export default function App() {
     syncState,
     clearSyncError,
   } = useStore();
-  const cardOpen = useStore(state => Boolean(state.selectedHazard || state.selectedEvacuationCenter));
+  const cardOpen = useStore(state => Boolean(state.selectedHazard || state.selectedEvacuationCenter || state.mapPoint));
   // Phones open on the map; the layers panel would otherwise cover most of it.
-  const [sidebarOpen,setSidebarOpen] = useState(() => window.matchMedia?.('(min-width: 768px)').matches ?? true);
+  const [sidebarOpen,setSidebarOpen] = useState(() => (window.matchMedia?.('(min-width: 768px)').matches ?? true) && !readFlag(SIDEBAR_CLOSED_KEY));
+  const toggleSidebar = () => setSidebarOpen(open => {
+    // Remembered on wide screens only: phones always open on the map.
+    if (window.matchMedia?.('(min-width: 768px)').matches) writeFlag(SIDEBAR_CLOSED_KEY, open);
+    return !open;
+  });
   const planning = usePlanningStore();
   const [guideOpen, setGuideOpen] = useState(() => !readFlag(GUIDE_SEEN_KEY));
   // Until the first load finishes, an empty map means "not known yet", not "nothing is happening" (C4).
   const [loaded, setLoaded] = useState(false);
   useEffect(() => { document.title = planning.isPlanningMode ? 'Response Planning CNPDRRMO' : 'Interactive Map CNPDRRMO'; }, [planning.isPlanningMode]);
+
+  // Alerts for reports other stations sent. The first load is the starting picture, not news.
+  const [alerts, setAlerts] = useState<ReportAlert[]>([]);
+  const hasPicture = useRef(false);
+  const linkOpened = useRef(false);
+
+  // A plan brings its own layers, so only the interactive map remembers and restores the last view.
+  useEffect(() => {
+    if (planning.isPlanningMode) return;
+    restoreMapView();
+    return rememberMapView();
+  }, [planning.isPlanningMode]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const s = useStore.getState();
+      const dialogOpen = s.isSearchOpen || s.isPinModalOpen || s.isDropTagModalOpen || s.isEditModalOpen || s.isEvacuationCenterModalOpen || guideOpen;
+      const typing = event.target instanceof Element && Boolean(event.target.closest('input, textarea, select, [contenteditable="true"]'));
+      if ((event.key === 'k' && (event.ctrlKey || event.metaKey)) || (event.key === '/' && !typing && !event.ctrlKey && !event.metaKey && !event.altKey)) {
+        if (dialogOpen || s.movingRecord) return;
+        event.preventDefault();
+        s.setSearchOpen(true);
+      } else if (event.key === 'Escape' && !event.defaultPrevented && !dialogOpen && !typing) {
+        // One layer at a time: the open card first, then Analytics.
+        if (s.selectedHazard) s.setSelectedHazard(null);
+        else if (s.selectedEvacuationCenter) s.setSelectedEvacuationCenter(null);
+        else if (s.mapPoint) s.setMapPoint(null);
+        else if (s.isAnalyticsOpen) s.setAnalyticsOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [guideOpen]);
 
   // Planning saves count as unsent the moment they are written, not at the next poll (C4).
   useEffect(() => {
@@ -65,8 +110,17 @@ export default function App() {
         }
         // Counted after the sync attempt, so the header shows what is still only on this device.
         const [hazards, centers] = await Promise.all([HazardAPI.getAllHazards(), EvacuationCenterAPI.getAllCenters()]);
+        const before = useStore.getState().hazards;
         setHazards(hazards);
         setEvacuationCenters(centers);
+        if (hasPicture.current) {
+          const news = reportAlerts(before, hazards);
+          if (news.length) setAlerts(current => [...news, ...current.filter(alert => !news.some(item => item.hazard.id === alert.hazard.id))]);
+        }
+        // An alert for something that has since been deleted or resolved is noise.
+        setAlerts(current => current.every(alert => hazards.some(hazard => hazard.id === alert.hazard.id && !hazard.resolvedAt)) ? current : current.filter(alert => hazards.some(hazard => hazard.id === alert.hazard.id && !hazard.resolvedAt)));
+        hasPicture.current ||= hazards.length > 0 || useStore.getState().lastServerFetchAt !== null;
+        if (!linkOpened.current && !usePlanningStore.getState().isPlanningMode) linkOpened.current = openSharedRecord();
       } catch (error) {
         console.error("Failed to refresh operational data:", error);
       } finally {
@@ -86,6 +140,8 @@ export default function App() {
       document.removeEventListener("visibilitychange", refreshIfVisible);
     };
   }, [isMapAuthorized, setEvacuationCenters, setHazards]);
+
+  const reportAlertList = <ReportAlerts alerts={alerts} onDismiss={ids => setAlerts(current => current.filter(alert => !ids.includes(alert.hazard.id)))} />;
 
   return (
     <div data-mode={planning.isPlanningMode ? "planning" : "monitor"} className="app-shell w-full h-screen bg-surface text-on-surface font-sans overflow-hidden flex flex-col relative">
@@ -110,7 +166,7 @@ export default function App() {
         <div className="flex items-center gap-3 min-w-0 shrink-0">
           <div className="relative w-10 h-10 shrink-0 flex items-center justify-center bg-white rounded-[10px] overflow-hidden ring-[0.5px] ring-black/10">
             <img
-              src="/PDRRMO.jpg"
+              src="/logo-192.png"
               alt="PDRRMO Logo"
               className="w-10 h-10 object-contain bg-surface-container-lowest"
               referrerPolicy="no-referrer"
@@ -158,6 +214,9 @@ export default function App() {
             <ClipboardList size={16} aria-hidden="true" /><span aria-hidden="true">Planning</span>
           </a>
         </nav>
+        <button type="button" onClick={() => useStore.getState().setSearchOpen(true)} aria-label="Find on the map" aria-keyshortcuts="/ Control+K" className="find-trigger">
+          <Search size={17} aria-hidden="true" /><span>Find a place or report</span><kbd aria-hidden="true">/</kbd>
+        </button>
         <div className="header-actions flex items-center gap-2 ml-auto">
           <SystemStatus />
           <HeaderClock />
@@ -184,7 +243,7 @@ export default function App() {
         <div className="sidebar-rail" data-open={sidebarOpen} data-planning={planning.isPlanningMode}>
           <div id="map-sidebar" className="sidebar-panel" aria-hidden={!sidebarOpen} inert={!sidebarOpen}>
             <ErrorBoundary fallback={<div className="h-full flex items-center justify-center bg-surface-container text-tertiary">Sidebar failed</div>}>
-              {planning.isPlanningMode ? <PlanningSidebar /> : <Sidebar />}
+              {planning.isPlanningMode ? <PlanningSidebar onShowMap={() => setSidebarOpen(false)} /> : <Sidebar />}
             </ErrorBoundary>
           </div>
           {/* Phones: the panel floats over the map; tapping the dimmed map closes it (C8: a large, forgiving target). */}
@@ -195,7 +254,7 @@ export default function App() {
             title={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
             aria-controls="map-sidebar"
             aria-expanded={sidebarOpen}
-            onClick={() => setSidebarOpen(open => !open)}
+            onClick={toggleSidebar}
           >
             {sidebarOpen ? <PanelLeftClose size={20} aria-hidden="true" /> : <PanelLeftOpen size={20} aria-hidden="true" />}
           </button>
@@ -211,7 +270,10 @@ export default function App() {
           >
           <DangerMap />
           </ErrorBoundary>
-          {!planning.isPlanningMode && <MonitorSummary loaded={loaded} />}
+          <div className="map-overlay-stack">
+            {!planning.isPlanningMode && <><MonitorSummary loaded={loaded} /><FilterBar /></>}
+            {!isAnalyticsOpen && reportAlertList}
+          </div>
           {/* The header chip also unlocks, so the pill steps aside while a card is open rather than cover its buttons. */}
           {!planning.isPlanningMode && !isMapAuthorized && !cardOpen && (
             <button onClick={() => useStore.getState().openPinModal('unlock')} className="unlock-cta absolute bottom-12 sm:bottom-6 left-1/2 -translate-x-1/2 z-[450] flex items-center gap-2 whitespace-nowrap">
@@ -224,7 +286,9 @@ export default function App() {
               <ClipboardList size={16} aria-hidden="true" /> Open plans
             </button>
           )}
+          <MapTools />
           <PopUpCard />
+          <PointCard />
           <EvacuationCenterCard />
           {planning.isPlanningMode && <PlanningOverlay />}
         </section>
@@ -241,6 +305,10 @@ export default function App() {
         </div>
       </main>
 
+      {/* Analytics can cover the map, so while it is open the alerts sit above everything instead of under the summary. */}
+      {isAnalyticsOpen && reportAlertList}
+      <ToastView />
+      <FindDialog />
       {guideOpen && <QuickGuide onClose={() => { writeFlag(GUIDE_SEEN_KEY, true); setGuideOpen(false); }} />}
       <DropTagModal />
       <PinModal />
@@ -252,6 +320,7 @@ export default function App() {
 
 const SUMMARY_HIDDEN_KEY = 'summaryHidden';
 const GUIDE_SEEN_KEY = 'guideSeen';
+const SIDEBAR_CLOSED_KEY = 'sidebarClosed';
 const readFlag = (key: string) => { try { return localStorage.getItem(key) === '1'; } catch { return false; } };
 const writeFlag = (key: string, on: boolean) => { try { on ? localStorage.setItem(key, '1') : localStorage.removeItem(key); } catch { /* private mode: preference lasts this visit only */ } };
 
@@ -379,22 +448,16 @@ function MonitorSummary({ loaded }: { loaded: boolean }) {
   const nextClosedRoad = () => {
     const closed = hazards.filter(h => h.type === 'road' && h.severity === 'Not passable' && getCentroid(h.geometry));
     if (!closed.length) return;
-    const road = closed[roadIndex % closed.length];
-    const point = getCentroid(road.geometry)!;
-    useStore.getState().flyTo([point.lat, point.lng], MAP_CONFIG.BARANGAY_ZOOM);
-    useStore.getState().setSelectedHazard(road);
+    showHazard(closed[roadIndex % closed.length]);
     setRoadIndex(index => index + 1);
   };
   // The tile says "1 critical", so a tap goes to that incident (worst first, then the next), not to a panel.
   const nextUrgentIncident = () => {
     const worst = summary.critical ? 'Critical' : 'Severe';
-    const urgent = hazards.filter(h => h.severity === worst && h.type !== 'road' && h.type !== 'resource' && getCentroid(h.geometry))
+    const urgent = hazards.filter(h => h.severity === worst && !h.resolvedAt && h.type !== 'road' && h.type !== 'resource' && getCentroid(h.geometry))
       .sort((a, b) => b.dateAdded.localeCompare(a.dateAdded));
     if (!urgent.length) { useStore.getState().setAnalyticsOpen(true); return; }
-    const hazard = urgent[incidentIndex % urgent.length];
-    const point = getCentroid(hazard.geometry)!;
-    useStore.getState().flyTo([point.lat, point.lng], MAP_CONFIG.BARANGAY_ZOOM);
-    useStore.getState().setSelectedHazard(hazard);
+    showHazard(urgent[incidentIndex % urgent.length]);
     setIncidentIndex(index => index + 1);
   };
   const urgentCount = summary.critical || summary.severe;
@@ -414,25 +477,18 @@ function MonitorSummary({ loaded }: { loaded: boolean }) {
   if (!lastFetch && !hazards.length && !centers.length) {
     const failed = loaded, slow = now - mountedAt > 20_000;
     return (
-      <div className="map-overlay-stack">
         <div role="status" className="summary-strip summary-loading" data-tone={failed || slow ? 'warn' : undefined}>
           {failed ? <><WifiOff size={16} aria-hidden="true" />Can’t reach the server · retrying every 15 s</>
             : <><span className="loading-dot" aria-hidden="true" />{slow ? 'Still waiting for the server…' : 'Loading reports…'}</>}
         </div>
-        <FilterBar />
-      </div>
     );
   }
   if (hidden) return (
-    <div className="map-overlay-stack">
       <button onClick={toggle} aria-expanded={false} className="summary-chip flex items-center gap-1.5 self-start">
         <ChevronDown size={16} aria-hidden="true" /> Show summary
       </button>
-      <FilterBar />
-    </div>
   );
   return (
-    <div className="map-overlay-stack">
       <section aria-label="Province summary" className="summary-strip" onScroll={event => { const el = event.currentTarget; el.classList.toggle('scrolled-end', el.scrollLeft + el.clientWidth >= el.scrollWidth - 4); }}>
         {/* A filtered map with unfiltered totals must say which is which (critic finding 9). */}
         {filtered && <span className="summary-scope">Whole<br />province</span>}
@@ -449,8 +505,6 @@ function MonitorSummary({ loaded }: { loaded: boolean }) {
           <ChevronUp size={16} aria-hidden="true" />
         </button>
       </section>
-      <FilterBar />
-    </div>
   );
 }
 
@@ -482,7 +536,8 @@ function FilterBar() {
 
 const GUIDE_STEPS = [
   ['Monitor: see what is happening', 'The map shows incidents, closed roads and evacuation centers. A red ring with ◆ is critical, orange with ▲ is severe. The strip at the top stays grey until something needs attention, then names it in red or amber; tap a tile to jump to it.'],
-  ['Report: add to the picture', 'Tap “View only” at the top right, or “Unlock to add reports” at the bottom of the map, and enter the PIN. Then use the pin buttons on the left edge of the map to add incidents, evacuation centers or road status.'],
+  ['Find: go straight to anything', 'Press / or tap Find to search every barangay, report, evacuation center and facility, or paste coordinates. Right-click the map (touch and hold on a phone) to see where a spot is and which shelters near it still have room.'],
+  ['Report: add to the picture', 'Tap “View only” at the top right, or “Unlock to add reports” at the bottom of the map, and enter the PIN. Then use the pin buttons on the left edge of the map to add incidents, evacuation centers or road status. When an incident is over, open it and choose “Mark resolved”: it leaves the map and the counts, and the record is kept.'],
   ['Planning: build a response', 'Switch to Planning at the top of the screen to draft a response plan on its own page. Work through the three tabs in order: 1 Brief, 2 Map, 3 Review.'],
   ['Analytics: check the numbers', 'Analytics gives a situation overview, shows where to focus and lists the latest reports. If the map is filtered, a blue “Filtered view” bar says so, and “Show all” brings back the whole province. Tap Help to see this guide again.'],
 ];

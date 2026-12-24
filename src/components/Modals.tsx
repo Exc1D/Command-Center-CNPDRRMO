@@ -1,20 +1,45 @@
 import { IncidentForm } from './IncidentForm';
 import { hazardDefinition, ROAD_STATUS, SEVERITY_STYLE } from '../lib/reference';
 import { SeverityShape } from './SeverityShape';
+import { CSS_INK } from '../lib/palette';
 import { PLANNING_SYMBOLS } from '../lib/planning';
 import { useState, useEffect } from 'react';
 import { useStore, DISASTER_TYPES } from '../lib/store';
 import { HazardAPI } from '../lib/api';
 import { v4 as uuidv4 } from 'uuid';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Edit3, X, AlertTriangle, Check, Delete, CloudUpload, Crosshair, Trash2, LockKeyhole } from 'lucide-react';
+import { Edit3, X, AlertTriangle, Check, CheckCheck, Delete, CloudUpload, Crosshair, Move, RotateCcw, Share2, Trash2, LockKeyhole } from 'lucide-react';
 import { detectLocationFromGeometry, formatDate, getCentroid } from '../lib/utils';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { MAP_CONFIG } from '../lib/constants';
+import type { Hazard } from '../lib/db';
+import { announceSave, saveHazardChange } from '../lib/mapActions';
+import { barangayContact, telHref } from '../lib/nearby';
+import { hazardText, shareText } from '../lib/share';
+import { NearestCenters } from './NearestCenters';
+import { ReportHistory } from './ReportHistory';
 
 export function DropTagModal() {
   const {isDropTagModalOpen,dropTagTempGeometry,closeDropTagModal}=useStore();
   return isDropTagModalOpen ? <IncidentForm geometry={dropTagTempGeometry} onClose={closeDropTagModal}/> : null;
+}
+
+// Ends an incident without erasing it: it leaves the map and the counts, and stays in search, exports and history.
+function ResolveButton({ hazard }: { hazard: Hazard }) {
+  const [busy, setBusy] = useState(false);
+  const apply = async (change: Partial<Hazard>, text: string) => {
+    setBusy(true);
+    try { announceSave(await saveHazardChange(hazard, change), text); }
+    catch { /* the shared sync banner reports authorization and validation failures */ }
+    setBusy(false);
+  };
+  if (hazard.type === 'road') {
+    if (hazard.severity === 'Passable') return null;
+    return <button type="button" disabled={busy} className="card-action card-action--ok" onClick={() => apply({ severity: 'Passable' }, 'Road marked passable')}><CheckCheck size={16} aria-hidden="true" />Mark passable</button>;
+  }
+  return hazard.resolvedAt
+    ? <button type="button" disabled={busy} className="card-action" onClick={() => apply({ resolvedAt: null }, 'Incident reopened')}><RotateCcw size={16} aria-hidden="true" />Reopen</button>
+    : <button type="button" disabled={busy} className="card-action card-action--ok" onClick={() => apply({ resolvedAt: new Date().toISOString() }, 'Incident resolved')}><CheckCheck size={16} aria-hidden="true" />Mark resolved</button>;
 }
 
 export function PopUpCard() {
@@ -27,7 +52,8 @@ export function PopUpCard() {
     return () => window.clearInterval(timer);
   }, [selectedHazard]);
 
-  if (!selectedHazard) return null;
+  const moving = useStore(state => Boolean(state.movingRecord));
+  if (!selectedHazard || moving) return null;
 
   const typeDef = hazardDefinition(selectedHazard.type);
   const isResource = selectedHazard.type === 'resource';
@@ -35,11 +61,15 @@ export function PopUpCard() {
   const symbolLabel = PLANNING_SYMBOLS.find(symbol => symbol.key === selectedHazard.symbolKey)?.label;
 
   const severityStyle = !isResource && !isRoad ? SEVERITY_STYLE[selectedHazard.severity] : undefined;
-  const accent = isRoad ? ROAD_STATUS[selectedHazard.severity] : severityStyle?.color ?? typeDef?.color;
+  const resolved = selectedHazard.resolvedAt;
+  const contact = isResource ? null : barangayContact(selectedHazard.municipality, selectedHazard.barangay);
+  const point = getCentroid(selectedHazard.geometry);
+  const canResolve = isMapAuthorized && !isResource && selectedHazard.syncStatus !== 'conflict' && !(isRoad && selectedHazard.severity === 'Passable');
+  const accent = resolved ? CSS_INK.minor : isRoad ? ROAD_STATUS[selectedHazard.severity] : severityStyle?.color ?? typeDef?.color;
   const kind = isResource ? 'Resource pin' : isRoad ? 'Road / bridge status' : 'Incident report';
   const added = new Date(selectedHazard.dateAdded);
   const age = Number.isNaN(added.getTime()) ? '' : formatDistanceToNowStrict(added, { addSuffix: true });
-  const zoomTo = () => { const point = getCentroid(selectedHazard.geometry); if (point) useStore.getState().flyTo([point.lat, point.lng], MAP_CONFIG.BARANGAY_ZOOM); };
+  const zoomTo = () => { if (point) useStore.getState().flyTo([point.lat, point.lng], MAP_CONFIG.BARANGAY_ZOOM); };
 
   return (
     <motion.div 
@@ -52,7 +82,7 @@ export function PopUpCard() {
       exit={{ opacity: 0, y: 12, scale: 0.98 }}
       transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
       style={{ transformOrigin: 'bottom right' }}
-      className="incident-card absolute bottom-6 right-6 z-[400] w-[min(360px,calc(100%-32px))] max-h-[calc(100%-48px)] overflow-y-auto bg-surface-container-lowest shadow-panel rounded-2xl"
+      className="incident-card absolute bottom-6 right-6 z-[400] w-[min(360px,calc(100%-32px))] overflow-y-auto bg-surface-container-lowest shadow-panel rounded-2xl"
     >
       <div className="h-1 w-full" style={{ backgroundColor: accent }} />
       <div className="p-5 space-y-4">
@@ -71,8 +101,8 @@ export function PopUpCard() {
 
         {(isRoad || severityStyle || (!isResource && selectedHazard.severity)) && (
           <span className="severity-pill" style={{ ['--pill' as string]: accent }}>
-            {severityStyle && <SeverityShape level={selectedHazard.severity} />}
-            {selectedHazard.severity}{!isRoad && ' severity'}
+            {resolved ? <CheckCheck size={14} aria-hidden="true" /> : severityStyle && <SeverityShape level={selectedHazard.severity} />}
+            {resolved ? `Resolved · was ${selectedHazard.severity.toLowerCase()}` : <>{selectedHazard.severity}{!isRoad && ' severity'}</>}
           </span>
         )}
 
@@ -80,6 +110,8 @@ export function PopUpCard() {
           <dt>Location</dt><dd>{[selectedHazard.barangay || 'Barangay unknown', selectedHazard.municipality || 'Location unknown'].join(', ')}</dd>
           {!isResource && !isRoad && <><dt>People affected</dt><dd>{selectedHazard.affectedPopulation == null ? 'Not reported' : selectedHazard.affectedPopulation.toLocaleString()}{selectedHazard.affectedPopulationBasis === 'population_estimate' && <span className="block text-xs font-normal text-on-surface/70">Provisional household-data estimate</span>}</dd></>}
           <dt>Reported</dt><dd>{formatDate(selectedHazard.dateAdded, 'MMM d, yyyy · HH:mm')}</dd>
+          {resolved && <><dt>Resolved</dt><dd>{formatDate(resolved, 'MMM d, yyyy · HH:mm')}</dd></>}
+          {contact?.captain && <><dt>Kapitan</dt><dd>{contact.captain}{contact.contact && <><br /><a className="phone-link" href={telHref(contact.contact)}>{contact.contact}</a></>}</dd></>}
         </dl>
 
         <div>
@@ -88,6 +120,8 @@ export function PopUpCard() {
             {selectedHazard.notes || <span className="text-on-surface/60">No notes.</span>}
           </p>
         </div>
+
+        {!isResource && !isRoad && !resolved && point && <NearestCenters from={point} />}
 
         {selectedHazard.syncStatus && selectedHazard.syncStatus !== 'synced' && selectedHazard.syncStatus !== 'conflict' && (
           <p className="flex items-center gap-2 rounded-xl bg-caution-container text-on-caution-container px-3 py-2 text-sm font-semibold">
@@ -114,16 +148,19 @@ export function PopUpCard() {
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-2 pt-1">
-          <button onClick={zoomTo} className={`card-action ${isMapAuthorized ? '' : 'col-span-2'}`}>
-            <Crosshair className="w-4 h-4" aria-hidden="true" /> Zoom to
-          </button>
-          {isMapAuthorized && <button onClick={() => openEditModal(selectedHazard)} className="card-action">
-            <Edit3 className="w-4 h-4" aria-hidden="true" /> Edit
-          </button>}
-          {isMapAuthorized && <button onClick={() => openPinModal('delete', selectedHazard.id)} className="card-action card-action--danger col-span-2">
-            <Trash2 className="w-4 h-4" aria-hidden="true" /> Delete report
-          </button>}
+        {isMapAuthorized && <ReportHistory key={`${selectedHazard.id}:${selectedHazard.version}`} id={selectedHazard.id} />}
+
+        <div className="card-foot space-y-2">
+          <div className="card-tools">
+            <button type="button" onClick={zoomTo}><Crosshair size={18} aria-hidden="true" />Zoom to</button>
+            <button type="button" onClick={() => void shareText(hazardText(selectedHazard))}><Share2 size={18} aria-hidden="true" />Share</button>
+            {isMapAuthorized && <button type="button" onClick={() => openEditModal(selectedHazard)}><Edit3 size={18} aria-hidden="true" />Edit</button>}
+            {isMapAuthorized && selectedHazard.geometry?.type === 'Point' && selectedHazard.syncStatus !== 'conflict' && <button type="button" onClick={() => useStore.getState().setMovingRecord({ kind: 'hazard', id: selectedHazard.id })}><Move size={18} aria-hidden="true" />Move</button>}
+          </div>
+          {isMapAuthorized && <div className="grid grid-cols-2 gap-2">
+            {canResolve && <ResolveButton hazard={selectedHazard} />}
+            <button type="button" onClick={() => openPinModal('delete', selectedHazard.id)} className={`card-action card-action--danger ${canResolve ? '' : 'col-span-2'}`}><Trash2 className="w-4 h-4" aria-hidden="true" /> Delete report</button>
+          </div>}
         </div>
       </div>
     </motion.div>

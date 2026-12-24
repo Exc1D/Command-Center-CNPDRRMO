@@ -24,7 +24,8 @@ vi.mock('framer-motion', () => ({
   AnimatePresence: ({ children }: any) => children,
 }));
 
-vi.mock('lucide-react', () => ({
+vi.mock('lucide-react', async importOriginal => ({
+  ...await importOriginal<typeof import('lucide-react')>(),
   X: () => <span data-testid="icon-x">X</span>,
   MapPin: () => <span data-testid="icon-mappin">MapPin</span>,
 }));
@@ -33,7 +34,8 @@ vi.mock('uuid', () => ({
   v4: () => 'mock-uuid-5678',
 }));
 
-vi.mock('../lib/utils', () => ({
+vi.mock('../lib/utils', async importOriginal => ({
+  ...await importOriginal<typeof import('../lib/utils')>(),
   detectLocationFromGeometry: () => Promise.resolve({
     municipality: 'Daet',
     barangay: 'Bagasbas',
@@ -80,11 +82,11 @@ describe('EvacuationCenterModal - Integration', () => {
     render(<EvacuationCenterModal />);
 
     await waitFor(() => {
-      const municipalityInput = screen.getByPlaceholderText('Municipality') as HTMLInputElement;
+      const municipalityInput = screen.getByLabelText('Municipality') as HTMLSelectElement;
       expect(municipalityInput.value).toBe('Daet');
     });
 
-    const barangayInput = screen.getByPlaceholderText('Barangay') as HTMLInputElement;
+    const barangayInput = screen.getByLabelText('Barangay') as HTMLSelectElement;
     expect(barangayInput.value).toBe('Bagasbas');
   });
 
@@ -146,29 +148,29 @@ describe('EvacuationCenterModal - Integration', () => {
     render(<EvacuationCenterModal />);
 
     await waitFor(() => {
-      const municipalityInput = screen.getByPlaceholderText('Municipality') as HTMLInputElement;
+      const municipalityInput = screen.getByLabelText('Municipality') as HTMLSelectElement;
       expect(municipalityInput.value).toBe('Daet');
     });
 
-    const municipalityInput = screen.getByPlaceholderText('Municipality');
-    await userEvent.clear(municipalityInput);
-    await userEvent.type(municipalityInput, 'Caramoran');
+    const municipalityInput = screen.getByLabelText('Municipality');
+    await userEvent.selectOptions(municipalityInput, 'Mercedes');
 
-    expect((municipalityInput as HTMLInputElement).value).toBe('Caramoran');
+    expect(municipalityInput).toHaveValue('Mercedes');
+    // The old barangay is not in the new municipality, so it has to be chosen again.
+    expect(screen.getByLabelText('Barangay')).toHaveValue('');
   });
 
   it('allows manual override of auto-detected barangay', async () => {
     render(<EvacuationCenterModal />);
 
     await waitFor(() => {
-      const barangayInput = screen.getByPlaceholderText('Barangay') as HTMLInputElement;
+      const barangayInput = screen.getByLabelText('Barangay') as HTMLSelectElement;
       expect(barangayInput.value).toBe('Bagasbas');
     });
 
-    const barangayInput = screen.getByPlaceholderText('Barangay');
-    await userEvent.clear(barangayInput);
-    await userEvent.type(barangayInput, 'Henoga');
+    const barangayInput = screen.getByLabelText('Barangay');
+    await userEvent.selectOptions(barangayInput, 'Gubat');
 
-    expect((barangayInput as HTMLInputElement).value).toBe('Henoga');
+    expect(barangayInput).toHaveValue('Gubat');
   });
 });
