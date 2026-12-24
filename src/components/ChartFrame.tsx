@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { createPortal } from 'react-dom';
 import { useMap } from 'react-leaflet';
 import { useStore } from '../lib/store';
+import { formatDegrees } from '../lib/chartFormat';
 
 /*
  * The map drawn as a chart: a graduated border in alternating ink and paper, one band per interval of arc,
@@ -15,17 +16,7 @@ const STEPS = [1, 2, 5, 10, 15, 30, 60];
 // The band is narrower on phones, where every pixel of map counts.
 const bandFor = (width: number) => (width < 768 ? 4 : 6);
 
-export function formatDegrees(value: number, axis: 'lat' | 'lng', decimals = 0) {
-  const hemisphere = axis === 'lat' ? (value >= 0 ? 'N' : 'S') : (value >= 0 ? 'E' : 'W');
-  const abs = Math.abs(value);
-  let degrees = Math.floor(abs);
-  let minutes = Number(((abs - degrees) * 60).toFixed(decimals));
-  if (minutes >= 60) { degrees += 1; minutes = 0; }
-  const minuteText = decimals ? minutes.toFixed(decimals).padStart(decimals + 3, '0') : String(Math.round(minutes)).padStart(2, '0');
-  // ASCII apostrophe for minutes: the prime (′) is in none of the bundled faces and fell back to a system font,
-  // while Atkinson Mono's straight apostrophe already reads as a prime.
-  return `${degrees}°${minuteText}'${hemisphere}`;
-}
+export { formatDegrees } from '../lib/chartFormat';
 
 // Mono gives ° and ' a full cell; tuck them in so "14°07'N" reads as one figure, as a chart engraver sets it.
 function Degrees({ text }: { text: string }) {
@@ -54,8 +45,9 @@ export function ChartFrame() {
   const [, setVersion] = useState(0);
   const [pointer, setPointer] = useState<{ lat: number; lng: number } | null>(null);
   const frameRef = useRef<HTMLDivElement>(null);
+  const moving = useRef(false);
   // Panels that float over the map change what a label would sit under, so they trigger a fresh check.
-  const overlays = useStore(s => `${Boolean(s.selectedHazard)}${Boolean(s.selectedEvacuationCenter)}${s.isAnalyticsOpen}${s.filteredHazards.length}`);
+  const overlays = useStore(s => `${Boolean(s.selectedHazard)}${Boolean(s.selectedEvacuationCenter)}${Boolean(s.mapPoint)}${s.isAnalyticsOpen}${s.filteredHazards.length}`);
 
   // A coordinate label half under a panel reads as a glitch, so a label shows only where the map is clear
   // at both of its ends. elementFromPoint skips this layer, which is pointer-events: none.
@@ -70,7 +62,8 @@ export function ChartFrame() {
       });
       label.style.visibility = clear ? 'visible' : 'hidden';
     });
-    check();
+    // Each check forces layout, so while the map is moving the labels keep the state they had: that is what keeps a zoom smooth.
+    if (!moving.current) check();
     const later = window.setTimeout(check, 450); // after panels finish arriving
     return () => window.clearTimeout(later);
   });
@@ -80,10 +73,13 @@ export function ChartFrame() {
     const redraw = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => setVersion(v => v + 1)); };
     const move = (event: { latlng: { lat: number; lng: number } }) => setPointer({ lat: event.latlng.lat, lng: event.latlng.lng });
     const leave = () => setPointer(null);
+    const start = () => { moving.current = true; };
+    const stop = () => { moving.current = false; redraw(); };
+    map.on('movestart zoomstart', start).on('moveend', stop);
     map.on('move zoom resize viewreset', redraw);
     map.on('mousemove', move);
     map.on('mouseout', leave);
-    return () => { cancelAnimationFrame(frame); map.off('move zoom resize viewreset', redraw); map.off('mousemove', move); map.off('mouseout', leave); };
+    return () => { cancelAnimationFrame(frame); map.off('movestart zoomstart', start).off('moveend', stop); map.off('move zoom resize viewreset', redraw); map.off('mousemove', move); map.off('mouseout', leave); };
   }, [map]);
   void overlays;
 

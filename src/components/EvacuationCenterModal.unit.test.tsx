@@ -24,7 +24,8 @@ vi.mock('framer-motion', () => ({
   AnimatePresence: ({ children }: any) => children,
 }));
 
-vi.mock('lucide-react', () => ({
+vi.mock('lucide-react', async importOriginal => ({
+  ...await importOriginal<typeof import('lucide-react')>(),
   X: () => <span data-testid="icon-x">X</span>,
   MapPin: () => <span data-testid="icon-mappin">MapPin</span>,
 }));
@@ -33,7 +34,8 @@ vi.mock('uuid', () => ({
   v4: () => 'mock-uuid-5678',
 }));
 
-vi.mock('../lib/utils', () => ({
+vi.mock('../lib/utils', async importOriginal => ({
+  ...await importOriginal<typeof import('../lib/utils')>(),
   detectLocationFromGeometry: () => Promise.resolve({
     municipality: 'Daet',
     barangay: 'Bagasbas',
@@ -67,7 +69,7 @@ describe('EvacuationCenterModal', () => {
 
     expect(screen.getByText('New evacuation center')).toBeInTheDocument();
     expect(screen.getByText('Add evacuation center')).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByPlaceholderText('Municipality')).toHaveValue('Daet'));
+    await waitFor(() => expect(screen.getByLabelText('Municipality')).toHaveValue('Daet'));
   });
 
   it('does not render when isEvacuationCenterModalOpen is false', () => {
@@ -83,10 +85,10 @@ describe('EvacuationCenterModal', () => {
 
     await waitFor(() => {
       expect(screen.getByPlaceholderText('e.g. San Jose Elementary School')).toBeInTheDocument();
-      expect(screen.getByRole('combobox')).toBeInTheDocument();
+      expect(screen.getByRole('combobox', { name: 'Type' })).toBeInTheDocument();
       expect(screen.getByPlaceholderText('e.g. 150')).toBeInTheDocument();
-      expect(screen.getByPlaceholderText('Municipality')).toBeInTheDocument();
-      expect(screen.getByPlaceholderText('Barangay')).toBeInTheDocument();
+      expect(screen.getByLabelText('Municipality')).toBeInTheDocument();
+      expect(screen.getByLabelText('Barangay')).toBeInTheDocument();
     });
   });
 

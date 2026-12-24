@@ -61,8 +61,11 @@ export function filterMapRecords(hazards: Hazard[], types: string[], municipalit
     (!municipality || normalize(h.municipality || '') === normalize(municipality)) &&
     (!barangay || normalize(h.barangay || '') === normalize(barangay)));
 }
-export function filterIncidents(hazards: Hazard[], types: string[], municipality = '', barangay = '') {
-  return filterMapRecords(hazards, types.filter(type => type !== 'resource' && type !== 'road'), municipality, barangay);
+export const isIncident = (hazard: { type: string }) => hazard.type !== 'resource' && hazard.type !== 'road';
+// Resolved incidents leave the working picture unless someone asks for them.
+export function filterIncidents(hazards: Hazard[], types: string[], municipality = '', barangay = '', includeResolved = false) {
+  return filterMapRecords(hazards, types.filter(type => type !== 'resource' && type !== 'road'), municipality, barangay)
+    .filter(hazard => includeResolved || !hazard.resolvedAt);
 }
 // Ray casting over GeoJSON rings; a point inside a hole is outside the shape.
 export function pointInShape([lng,lat]:[number,number], geometry:{type:string;coordinates:any}) {

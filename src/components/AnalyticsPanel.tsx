@@ -1,6 +1,6 @@
 import { resolveModernColors } from '../lib/resolveModernColors';
 import { useState } from 'react';
-import { X, Share, AlertTriangle, CheckCircle2, HelpCircle } from 'lucide-react';
+import { X, Share, AlertTriangle, CheckCircle2, Download, HelpCircle } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { useStore } from '../lib/store';
 import { hazardDefinition, municipalities, canonicalLocation, REFERENCE_LAYERS, HAZARD_TYPES, LEGACY_TYPES } from '../lib/reference';
@@ -9,6 +9,9 @@ import { PopulationExposure } from './PopulationExposure';
 import { CSS_INK } from '../lib/palette';
 import { hazardIcon } from '../lib/hazardIcons';
 import type { Hazard, EvacuationCenter } from '../lib/db';
+import { centersCsv, downloadCsv, hazardsCsv } from '../lib/csv';
+import { filterMapRecords, ROAD_STATUS } from '../lib/reference';
+import { centerOccupancyTone, formatDate } from '../lib/utils';
 
 const severities=['Minor','Moderate','Severe','Critical'];
 const colors=[CSS_INK.minor,CSS_INK.caution,CSS_INK.warn,CSS_INK.danger];
@@ -80,7 +83,11 @@ export function AnalyticsPanel() {
   const [exporting,setExporting]=useState(false);
   const [error,setError]=useState('');
   if(!s.isAnalyticsOpen) return null;
-  const rows=s.filteredHazards;
+  // "Show resolved" can put finished incidents on the map; they never count as active here.
+  const rows=s.filteredHazards.filter(h=>!h.resolvedAt);
+  const inScope=filterMapRecords(s.hazards,[...new Set(s.hazards.map(h=>h.type))],s.selectedMunicipality,s.selectedBarangay);
+  const resolved=inScope.filter(h=>h.resolvedAt && s.activeFilters.includes(h.type)).sort((a,b)=>b.resolvedAt!.localeCompare(a.resolvedAt!));
+  const roads=inScope.filter(h=>h.type==='road').sort((a,b)=>Object.keys(ROAD_STATUS).indexOf(b.severity)-Object.keys(ROAD_STATUS).indexOf(a.severity));
   const scope=s.selectedBarangay?`${s.selectedBarangay}, ${s.selectedMunicipality}`:s.selectedMunicipality || 'Camarines Norte';
   const centers=s.evacuationCenters.filter(c=>c.syncStatus!=='pending_delete' && (!s.selectedMunicipality || same(c.municipality,s.selectedMunicipality)) && (!s.selectedBarangay || same(c.barangay,s.selectedBarangay)));
   const places=summarizePlaces(rows,centers,!!s.selectedMunicipality);
@@ -91,6 +98,7 @@ export function AnalyticsPanel() {
   const affected=reported.reduce((n,h)=>n+h.affectedPopulation!,0);
   const barangays=summarizePlaces(rows,[],true).filter(p=>p.name!=='Unknown barangay').length;
   const capacity=centers.reduce((n,c)=>n+c.capacity,0);
+  const inside=centers.filter(c=>c.status==='open' || c.status==='full').reduce((n,c)=>n+(c.personsNow ?? 0),0);
   const unsynced=[...s.hazards,...s.evacuationCenters].filter(r=>r.syncStatus && r.syncStatus!=='synced').length;
   const hazardMix=[...new Set(rows.map(h=>h.type))].map(type=>({type,count:rows.filter(h=>h.type===type).length})).sort((a,b)=>b.count-a.count);
   const legacyCount=s.hazards.filter(h=>LEGACY_TYPES.some(t=>t.id===h.type)).length;
@@ -100,7 +108,7 @@ export function AnalyticsPanel() {
     {label:'Active incidents',value:rows.length.toLocaleString(),detail:severityText([0,0,counts[2],counts[3]]) || 'None critical or severe'},
     {label:'Barangays affected',value:barangays.toLocaleString()},
     {label:'People reported affected',value:reported.length?affected.toLocaleString():'Not reported',detail:rows.length-reported.length?`${rows.length-reported.length} incident${rows.length-reported.length===1?'':'s'} without a count`:undefined},
-    {label:'Evacuation spaces',value:capacity.toLocaleString(),detail:`${centers.length} center${centers.length===1?'':'s'}`},
+    {label:'Evacuation spaces',value:capacity.toLocaleString(),detail:`${centers.length} center${centers.length===1?'':'s'}${inside?` · ${inside.toLocaleString()} inside now`:''}`},
   ];
   function selectPlace(p:Place) {
     if(!p.municipality || (s.selectedMunicipality && !p.barangay)) return;
@@ -130,8 +138,17 @@ export function AnalyticsPanel() {
       for(const p of shelters) line(`${p.name}: ${p.status.label} · ${p.centers} centers, ${p.capacity.toLocaleString()} spaces, ${p.total===p.unknown?'affected not reported':p.affected.toLocaleString()+' reported affected'}`);
       if(!shelters.length) line('No incidents reported for these filters.');
       line('Reported affected counts are summed per incident and may count the same people more than once. No reports does not mean no risk.',16);
-      heading('Appendix - incident list');
       const cells=(values:string[],bold=false)=>new TableRow({tableHeader:bold,children:values.map(v=>new TableCell({children:[new Paragraph({children:[new TextRun({text:v,bold})]})]}))});
+      const table=(head:string[],data:string[][],empty:string)=>data.length?body.push(new Table({width:{size:100,type:WidthType.PERCENTAGE},rows:[cells(head,true),...data.map(values=>cells(values))]})):line(empty);
+      const where=(r:{barangay?:string;municipality?:string})=>[r.barangay,r.municipality].filter(Boolean).join(', ') || 'Unknown';
+      heading('Evacuation centers');
+      table(['Center','Location','Status','Families inside','Persons inside','Capacity','Persons served','Count updated'],
+        [...centers].sort((a,b)=>(b.personsNow ?? 0)-(a.personsNow ?? 0)||a.name.localeCompare(b.name)).map(c=>[c.name,where(c),centerOccupancyTone(c).label,(c.familiesNow ?? 0).toLocaleString(),(c.personsNow ?? 0).toLocaleString(),c.capacity.toLocaleString(),(c.personsCumulative ?? 0).toLocaleString(),formatDate(c.occupancyUpdatedAt,'MMM d, HH:mm','Not updated')]),'No evacuation centers recorded here.');
+      heading('Roads and bridges');
+      table(['Road or bridge','Location','Status','Reported','Notes'],roads.map(r=>[r.title||'Unnamed road',where(r),r.severity,formatDate(r.dateAdded,'MMM d, HH:mm'),r.notes||'']),'No road or bridge status recorded here.');
+      heading('Resolved incidents');
+      table(['Incident','Hazard','Location','Severity','Reported','Resolved'],resolved.map(h=>[h.title||'Untitled',hazardDefinition(h.type)?.label||h.type,where(h),h.severity,formatDate(h.dateAdded,'MMM d, HH:mm'),formatDate(h.resolvedAt!,'MMM d, HH:mm')]),'No incidents have been marked resolved.');
+      heading('Appendix - active incident list');
       if(rows.length) body.push(new Table({width:{size:100,type:WidthType.PERCENTAGE},rows:[
         cells(['Municipality','Barangay','Hazard','Incident','Severity','Affected'],true),
         ...rows.map(h=>cells([h.municipality||'Unknown',h.barangay||'Unknown',hazardDefinition(h.type)?.label||h.type,h.title||'Untitled',h.severity,h.affectedPopulation==null?'Unknown':String(h.affectedPopulation)+(h.affectedPopulationBasis==='population_estimate'?' (est.)':'')])),
@@ -212,6 +229,13 @@ export function AnalyticsPanel() {
           <span className="text-sm text-right shrink-0"><span className="font-semibold" style={{color:colors[severities.indexOf(h.severity)]}}>{h.severity}</span><span className="block text-on-surface/70">{formatDistanceToNow(new Date(h.dateAdded),{addSuffix:true})}</span></span>
         </button></li>)}</ul>
       </section>}
+      <section aria-labelledby="download-heading" className="space-y-2 border-t border-outline-variant pt-4">
+        <div><h3 id="download-heading" className="font-bold text-lg">Download the records</h3><p className="text-sm text-on-surface/70">Opens in Excel. Covers {scope}; reports include resolved incidents, roads and resources.</p></div>
+        <div className="grid sm:grid-cols-2 gap-2">
+          <button className="card-action px-3" disabled={!inScope.length} onClick={()=>downloadCsv('CNPDRRMO-reports',hazardsCsv(inScope))}><Download size={16} aria-hidden="true"/>Reports ({inScope.length})</button>
+          <button className="card-action px-3" disabled={!centers.length} onClick={()=>downloadCsv('CNPDRRMO-evacuation-centers',centersCsv(centers))}><Download size={16} aria-hidden="true"/>Evacuation centers ({centers.length})</button>
+        </div>
+      </section>
       {/* Records with retired hazard types are rare and archival, so the switch lives here rather than in the map's everyday controls (C5). */}
       {!!legacyCount && <label className="reference-check text-sm border-t border-outline-variant pt-3"><span>Include {legacyCount} older {legacyCount===1?'record':'records'} with retired hazard types<span className="block text-xs text-on-surface/70">{LEGACY_TYPES.map(t=>t.label.replace(' (legacy)','')).join(', ')}. Also shows them on the map.</span></span><input type="checkbox" disabled={!s.incidentsVisible} checked={legacyOn} onChange={()=>LEGACY_TYPES.forEach(t=>s.toggleFilter(t.id))}/></label>}
       <details className="border-t border-outline-variant pt-2 text-sm"><summary className="min-h-11 cursor-pointer font-semibold py-3">About these numbers</summary>

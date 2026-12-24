@@ -183,7 +183,7 @@ const PLAN_STEPS = [
   ['Review', 'Check the plan, then publish it for the operations room.'],
 ];
 
-export function PlanningSidebar() {
+export function PlanningSidebar({ onShowMap }: { onShowMap?: () => void } = {}) {
   const planning = usePlanningStore();
   const operational = useStore();
   const [query, setQuery] = useState('');
@@ -351,6 +351,8 @@ export function PlanningSidebar() {
         </div>}
 
         {sidebarTab === 'map' && <div className="space-y-6">
+          {/* On phones this panel lies over the map, so say how to get to it. */}
+          {onShowMap && <button type="button" onClick={onShowMap} className="min-[681px]:hidden w-full h-13 rounded-xl border border-outline-variant bg-surface-container-lowest text-sm font-bold">Draw on the map</button>}
           <details open={planning.tool === 'symbol'}>
             <summary className="min-h-14 flex items-center gap-3 text-sm font-bold cursor-pointer"><SelectedSymbolIcon size={24} aria-hidden /><span className="flex-1">Symbols</span><ChevronRight size={17} /></summary>
             <div className="pt-3">

@@ -366,4 +366,61 @@ describe('App', () => {
       expect(useStore.getState()).toMatchObject({ isPinModalOpen: true, pinActionType: 'unlock' });
     });
   });
+
+  describe('operator shortcuts and alerts', () => {
+    const report = (over = {}) => ({ id: 'r1', type: 'flood', severity: 'Critical', title: 'Chest-deep flood', municipality: 'Daet', barangay: 'Bagasbas', notes: '', geometry: { type: 'Point', coordinates: [123, 14] }, dateAdded: '2026-12-01T00:00:00Z', ...over });
+    beforeEach(() => { localStorage.setItem('guideSeen', '1'); useStore.setState(useStore.getInitialState()); });
+    afterEach(() => { localStorage.clear(); history.replaceState(null, '', '/'); });
+
+    it('opens Find with /, but not while someone is typing', async () => {
+      render(<App />);
+      await userEvent.keyboard('/');
+      expect(screen.getByRole('dialog', { name: 'Find' })).toBeInTheDocument();
+      await userEvent.type(screen.getByRole('combobox'), '/');
+      expect(screen.getByRole('combobox')).toHaveValue('/');
+      await userEvent.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog', { name: 'Find' })).not.toBeInTheDocument();
+    });
+
+    it('closes one layer at a time with Escape', async () => {
+      mockGetAllHazards.mockResolvedValue([report()]);
+      render(<App />);
+      await waitFor(() => expect(useStore.getState().hazards).toHaveLength(1));
+      act(() => { useStore.getState().setAnalyticsOpen(true); useStore.getState().setSelectedHazard(report() as any); });
+      await userEvent.keyboard('{Escape}');
+      expect(useStore.getState()).toMatchObject({ selectedHazard: null, isAnalyticsOpen: true });
+      await userEvent.keyboard('{Escape}');
+      expect(useStore.getState().isAnalyticsOpen).toBe(false);
+    });
+
+    it('announces an urgent report from another station, and keeps it up until it is handled', async () => {
+      mockGetAllHazards.mockResolvedValue([report()]);
+      render(<App />);
+      await waitFor(() => expect(useStore.getState().hazards).toHaveLength(1));
+      // The first load is the starting picture, not news.
+      expect(screen.getByRole('alert')).toBeEmptyDOMElement();
+      mockGetAllHazards.mockResolvedValue([report(), report({ id: 'r2', title: 'Family trapped' }), report({ id: 'r3', title: 'Puddle', severity: 'Minor' })]);
+      act(() => { window.dispatchEvent(new Event('online')); });
+      const alert = await screen.findByRole('button', { name: /New critical report: Family trapped/ });
+      expect(screen.queryByText(/Puddle/)).not.toBeInTheDocument();
+      await userEvent.click(alert);
+      expect(useStore.getState().selectedHazard?.id).toBe('r2');
+      expect(screen.queryByRole('button', { name: /New critical report/ })).not.toBeInTheDocument();
+    });
+
+    it('opens the report a shared link points to and tidies the address', async () => {
+      history.replaceState(null, '', '/?report=r1');
+      mockGetAllHazards.mockResolvedValue([report()]);
+      render(<App />);
+      await waitFor(() => expect(useStore.getState().selectedHazard?.id).toBe('r1'));
+      expect(location.search).toBe('');
+    });
+
+    it('keeps a shared link until the reports have loaded', async () => {
+      history.replaceState(null, '', '/?report=r1');
+      render(<App />);
+      await waitFor(() => expect(mockGetAllHazards).toHaveBeenCalled());
+      expect(location.search).toBe('?report=r1');
+    });
+  });
 });

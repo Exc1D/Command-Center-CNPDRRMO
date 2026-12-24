@@ -14,17 +14,18 @@ import { severityShapeSvg, roadBadgeSvg } from '../lib/severityShape';
 
 const icons: Record<string, typeof School> = {School, 'Municipal Hall':Landmark, 'Barangay Hall':Landmark, 'Fire Station':Flame, 'Health Center/Station':Cross, Hospital:Cross, 'Pharmacy/ Drug Store':Cross, Church, Chapel:Church, 'Police Station':Shield, 'Transportation: Port, Airport':Plane, 'Transportation: Port, Fishlanding/Dock/Pier':Anchor, 'Transportation: Terminal, PUV/Bus':Bus, 'Red Cross':Cross, Plaza:Flag, 'Military/Armed Forces':Tent, Market:ShoppingBasket, 'Multipurpose Hall':Building2, 'National Government Agency':Briefcase};
 // Glyphs are ink: the ring and badge carry severity, so each marker has one colour code, not two (critic finding 11).
-export function incidentIcon(type: string, symbolKey?: string | null, roadStatus?: string, severity?: string) {
+export function incidentIcon(type: string, symbolKey?: string | null, roadStatus?: string, severity?: string, resolved = false) {
   const Icon=symbolKey ? getPlanningSymbolIcon(symbolKey) : hazardIcon(type);
   const level=severity ? SEVERITY_STYLE[severity] : undefined;
   const size=level?.size ?? 36;
   const glyph=renderToStaticMarkup(<Icon color="currentColor" size={Math.round(size*0.55)} strokeWidth={2.25}/>);
-  const shape=level && severity!=='Minor' ? severityShapeSvg(severity!,16,true) : type==='road' && roadStatus ? roadBadgeSvg(roadStatus) : '';
+  const shape=resolved ? '' : level && severity!=='Minor' ? severityShapeSvg(severity!,16,true) : type==='road' && roadStatus ? roadBadgeSvg(roadStatus) : '';
   const badge=shape ? `<span class="incident-badge" aria-hidden="true">${shape}</span>` : '';
   const road=type==='road' && roadStatus ? ` incident-icon--road-${roadStatus.toLowerCase().replace(/\s+/g,'-')}` : '';
   return L.divIcon({
-    className:`incident-icon${level?` incident-icon--${severity!.toLowerCase()}`:''}${road}`,
-    html:`${glyph}${badge}`,
+    className:`incident-icon${resolved?' incident-icon--resolved':level?` incident-icon--${severity!.toLowerCase()}`:''}${road}`,
+    // Leaflet moves the outer element with a transform, so anything that scales must be this inner one or the pin slides.
+    html:`<span class="pin-body">${glyph}${badge}</span>`,
     iconSize:[size,size],iconAnchor:[size/2,size/2],
   });
 }
@@ -34,6 +35,25 @@ function textPopup(parts: unknown[]) {
   element.textContent=parts.filter(v=>v!==null && v!==undefined && v!=='').join('\n');
   return element;
 }
+// Leaflet ends every ring with ctx.closePath, which browsers slow down on as the shape grows: the NOAH flood layer,
+// thousands of rings in one shape, froze the map for over 4 seconds after every zoom. Handing over the whole shape as path
+// text draws the same pixels at once. Do not swap closing (Z) for a line back to the start: that drops the smallest zones.
+const ZoneCanvas=(L.Canvas as any).extend({
+  _updatePoly(layer:any,closed:boolean) {
+    if(!this._drawing || !layer._parts.length) return;
+    const ctx=this._ctx as CanvasRenderingContext2D, o=layer.options;
+    const path=new Path2D((layer._parts as L.Point[][]).map(ring=>'M'+ring.map(point=>point.x+' '+point.y).join('L')+(closed?'Z':'')).join(''));
+    if(o.fill) {
+      ctx.globalAlpha=o.fillOpacity; ctx.fillStyle=o.fillColor||o.color;
+      ctx.fill(path,o.fillRule||'evenodd');
+    }
+    if(o.stroke && o.weight!==0) {
+      ctx.setLineDash(o._dashArray||[]);
+      ctx.globalAlpha=o.opacity; ctx.lineWidth=o.weight; ctx.strokeStyle=o.color; ctx.lineCap=o.lineCap; ctx.lineJoin=o.lineJoin;
+      ctx.stroke(path);
+    }
+  },
+}) as new (options:L.RendererOptions)=>L.Canvas;
 // ponytail: cache the finite public layer set in memory; use vector tiles if provincial coverage grows.
 const noClasses:string[]=[];
 const cache=new Map<string,any>();
@@ -53,7 +73,7 @@ function ReferenceLayer({id}:{id:string}) {
     }
     const controller=new AbortController();
     const group=L.layerGroup().addTo(map);
-    const renderer=id==='landslide'?L.svg({padding:0.5}):L.canvas({padding:0.5});
+    const renderer=id==='landslide'?L.svg({padding:0.5}):new ZoneCanvas({padding:0.5});
     let source:any;
     let disposed=false;
     const def=REFERENCE_LAYERS.find(t=>t.id===id);
@@ -77,7 +97,7 @@ function ReferenceLayer({id}:{id:string}) {
         pointToLayer:(f,latlng)=>{
           if(id==='facilities' && map.getZoom()>=14) {
             const Icon=icons[f.properties.SubCategor] || Building2;
-            return L.marker(latlng,{pmIgnore:true,icon:L.divIcon({className:'incident-icon',html:renderToStaticMarkup(<Icon size={18} color="#155e75"/>),iconSize:[26,26],iconAnchor:[13,13]})});
+            return L.marker(latlng,{pmIgnore:true,icon:L.divIcon({className:'incident-icon',html:renderToStaticMarkup(<span className="pin-body"><Icon size={18} color="#155e75"/></span>),iconSize:[26,26],iconAnchor:[13,13]})});
           }
           return L.circleMarker(latlng,{pmIgnore:true,renderer,interactive:!passClicks,radius:id==='population'?3:4,color:id==='population'?'#6b4f2a':'#155e75',fillOpacity:0.8,weight:1});
         },

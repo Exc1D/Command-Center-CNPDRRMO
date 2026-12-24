@@ -1,0 +1,22 @@
+{
+  "name": "CNPDRRMO Command Center",
+  "short_name": "CNPDRRMO Map",
+  "description": "Camarines Norte disaster operations map",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f1efe8",
+  "theme_color": "#fbfaf6",
+  "icons": [
+    {
+      "src": "/logo-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/logo-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

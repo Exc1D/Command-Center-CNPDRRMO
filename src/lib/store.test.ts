@@ -127,6 +127,13 @@ describe('useStore', () => {
       expect(state.mapCenter).toEqual([14.1, 122.9]);
       expect(state.mapZoom).toBe(12);
     });
+    it('counts as a new move when the same view is asked for again', () => {
+      const home: [number, number] = [14.1, 122.9];
+      useStore.getState().flyTo(home, 10);
+      const before = useStore.getState().mapCenter;
+      useStore.getState().flyTo(home, 10);
+      expect(useStore.getState().mapCenter).not.toBe(before);
+    });
   });
 
   describe('openEditModal / closeEditModal', () => {

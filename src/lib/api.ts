@@ -237,7 +237,7 @@ const parsed = <V>(value: V | string): V => typeof value === 'string' ? JSON.par
 const hazards = syncedTable<Hazard>({
   table: db.hazards,
   endpoint: '/api/hazards',
-  fields: ['type', 'symbolKey', 'severity', 'title', 'municipality', 'barangay', 'notes', 'geometry', 'dateAdded', 'affectedPopulation', 'affectedPopulationBasis'],
+  fields: ['type', 'symbolKey', 'severity', 'title', 'municipality', 'barangay', 'notes', 'geometry', 'dateAdded', 'affectedPopulation', 'affectedPopulationBasis', 'resolvedAt'],
   fromServer: hazard => ({ ...hazard, geometry: parsed(hazard.geometry), syncStatus: 'synced' }),
   label: 'Hazard',
   resetsError: true,

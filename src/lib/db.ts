@@ -17,6 +17,7 @@ export interface Hazard {
   notes: string;
   geometry: any; // GeoJSON geometry representation
   dateAdded: string;
+  resolvedAt?: string | null; // Set when an incident is over; the record stays for reports and lookups.
   version?: number;
   conflictData?: string;
   syncStatus?: SyncStatus;

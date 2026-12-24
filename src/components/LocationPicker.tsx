@@ -3,8 +3,12 @@ import { useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { X } from 'lucide-react';
 import { useStore } from '../lib/store';
-import { MAP_CONFIG } from '../lib/constants';
+import { pickLocation, stepOut } from '../lib/mapActions';
+import { rememberPlaceBounds } from '../lib/liveMap';
+import { PhoneLinks } from './PhoneLinks';
+import { placeFacts } from '../lib/placeFacts';
 import { MAP_INK } from '../lib/palette';
+import { loadBarangayOutlines } from '../lib/utils';
 import { barangaysFor, municipalityFromBoundary, nearestBarangay, pointInShape, REFERENCE_LAYERS, SUSCEPTIBILITY_KEY } from '../lib/reference';
 import profiles from '../lib/barangayProfiles.json';
 
@@ -25,8 +29,8 @@ export function LocationPicker({ interactive = true }: { interactive?: boolean }
       name: municipalityFromBoundary(f.properties.ADM3_EN), bounds: L.geoJSON(f).getBounds(), geometry: f.geometry,
     })).filter((s: Shape) => s.name))).catch(() => {});
     // Barangay outlines: PSA/NAMRIA via OCHA HDX (CC BY-IGO, credit required). See scripts/extract-barangay-boundaries.py.
-    fetch('/reference/barangay_boundaries.geojson').then(r => r.json()).then(data => setBarangayShapes(data.features.map((f: any) => ({
-      ...f.properties, bounds: L.geoJSON(f).getBounds(), geometry: f.geometry,
+    loadBarangayOutlines().then(outlines => setBarangayShapes(outlines.map(outline => ({
+      ...outline, bounds: L.geoJSON(outline.geometry as any).getBounds(),
     })))).catch(() => {});
   }, []);
 
@@ -55,7 +59,27 @@ export function LocationPicker({ interactive = true }: { interactive?: boolean }
     return () => { group.remove(); };
   }, [map, shapes, barangayShapes]);
 
+  useEffect(() => {
+    shapes.forEach(s => rememberPlaceBounds(s.name, '', s.bounds));
+    barangayShapes.forEach(b => rememberPlaceBounds(b.municipality, b.name, b.bounds));
+  }, [shapes, barangayShapes]);
+
   const theme = useStore(s => s.theme);
+  // The picked place stays lit and the rest of the base map steps back, so a filtered map looks filtered (C6).
+  // Hazard zones and pins sit above this layer and keep their full colour.
+  useEffect(() => {
+    if (!interactive || !municipality) return;
+    const shape = (barangay && barangayShapes.find(b => b.municipality === municipality && b.name === barangay)) || (!barangay && shapes.find(s => s.name === municipality));
+    if (!shape) return;
+    const pane = map.getPane('spotlight') ?? map.createPane('spotlight');
+    pane.style.zIndex = '355'; // over the base map and province mask, under outlines and every data layer
+    pane.style.pointerEvents = 'none';
+    const polygons = shape.geometry.type === 'Polygon' ? [shape.geometry.coordinates] : shape.geometry.coordinates;
+    const holes = polygons.map((rings: number[][][]) => rings[0].map(([lng, lat]) => [lat, lng]));
+    const shade = L.polygon([[[85, -180], [85, 180], [-85, 180], [-85, -180]], ...holes] as any, { pane: 'spotlight', className: 'place-spotlight', interactive: false, pmIgnore: true, stroke: false } as L.PolylineOptions).addTo(map);
+    return () => { shade.remove(); };
+  }, [map, shapes, barangayShapes, municipality, barangay, interactive]);
+
   useEffect(() => {
     const ink = MAP_INK[theme];
     drawn.forEach(({ layer, municipality: m, name, kind }) => {
@@ -69,7 +93,7 @@ export function LocationPicker({ interactive = true }: { interactive?: boolean }
   useEffect(() => {
     if (!shapes.length || !interactive) return;
 
-    const tooltip = L.tooltip({ direction: 'top', offset: [0, -8], className: 'location-tooltip' });
+    const tooltip = L.tooltip({ direction: 'top', offset: [0, -10], className: 'location-tooltip' });
     const busy = (e: L.LeafletMouseEvent) => e.sourceTarget !== map || (map as any).pm?.globalDrawModeEnabled?.();
     const inside = (latlng: L.LatLng, s: Shape) => s.bounds.contains(latlng) && pointInShape([latlng.lng, latlng.lat], s.geometry);
     const hit = (latlng: L.LatLng) => {
@@ -78,37 +102,79 @@ export function LocationPicker({ interactive = true }: { interactive?: boolean }
       if (s.name !== useStore.getState().selectedMunicipality) return { shape: s, barangay: null };
       const outline = barangayShapes.find(b => b.municipality === s.name && inside(latlng, b));
       const point = outline && barangaysFor(s.name).find(b => b.name === outline.name);
-      return { shape: s, barangay: point ?? nearestBarangay(s.name, latlng.lat, latlng.lng) };
+      return { shape: s, barangay: point ?? nearestBarangay(s.name, latlng.lat, latlng.lng), outline };
+    };
+    type Hit = NonNullable<ReturnType<typeof hit>>;
+    const keyOf = (h: Hit | null) => h ? `${h.shape.name}|${h.barangay?.name ?? ''}` : '';
+    // The place under the pointer lights up, so it is clear what a click will pick before clicking.
+    const paint = (h: Hit, className: string) => L.geoJSON(h.barangay ? h.outline?.geometry : h.shape.geometry, { pane: 'locations', interactive: false, pmIgnore: true, style: { className, weight: 2.5 } } as any);
+    let lit: L.GeoJSON | undefined, litKey = '';
+    const unlight = () => { lit?.remove(); lit = undefined; litKey = ''; tooltip.remove(); map.getContainer().classList.remove('over-place'); };
+    const label = (h: Hit) => {
+      const s = useStore.getState(), name = h.barangay?.name ?? h.shape.name;
+      const facts = placeFacts(h.shape.name, h.barangay?.name ?? '', s.hazards, s.evacuationCenters);
+      const element = document.createElement('div');
+      element.className = 'map-label';
+      element.append(Object.assign(document.createElement('strong'), { textContent: name }));
+      facts.lines.forEach((line, i) => element.append(Object.assign(document.createElement('span'), { textContent: line, className: i === 0 && facts.urgent ? `map-label--${facts.urgent}` : '' })));
+      return element;
     };
     const onMove = (e: L.LeafletMouseEvent) => {
       // A pin under the pointer has its own label; two stacked labels read as one muddle.
       const overPin = (e.originalEvent.target as Element | null)?.closest?.('.leaflet-marker-icon, .leaflet-interactive');
-      const h = busy(e) || overPin ? null : hit(e.latlng);
-      if (!h) { tooltip.remove(); return; }
-      tooltip.setLatLng(e.latlng).setContent(h.barangay ? `Barangay · ${h.barangay.name}` : `Municipality · ${h.shape.name}`);
+      const h = busy(e) || overPin || (map as any).dragging?.moving?.() ? null : hit(e.latlng);
+      if (!h) { unlight(); return; }
+      if (keyOf(h) !== litKey) {
+        unlight();
+        litKey = keyOf(h);
+        // The place already picked is lit by the spotlight; tinting it again would only grey the map being read.
+        const s = useStore.getState();
+        if (!(h.shape.name === s.selectedMunicipality && h.barangay?.name === s.selectedBarangay)) lit = paint(h, 'place-hover').addTo(map);
+        tooltip.setContent(label(h));
+        map.getContainer().classList.add('over-place');
+      }
+      // Near the top edge the label opens downwards, or the summary strip would cover it.
+      tooltip.options.direction = e.containerPoint.y < 190 ? 'bottom' : 'top';
+      tooltip.options.offset = L.point(0, e.containerPoint.y < 190 ? 22 : -10);
+      tooltip.setLatLng(e.latlng);
       if (!map.hasLayer(tooltip)) tooltip.addTo(map);
     };
-    // A double-click is a zoom, not two picks: it used to select a municipality then a barangay,
-    // and the location filter hid every incident outside it. Wait out the double-click window first.
-    // ponytail: 500 ms is the Windows default double-click speed; slower OS settings can still slip past.
-    let pending: ReturnType<typeof setTimeout> | undefined;
+    // A double-click is a zoom, not two picks. Waiting out the whole double-click window made every pick feel dead for
+    // half a second, so the press shows at once, the pick follows quickly, and a slower double-click undoes it.
+    let pending: ReturnType<typeof setTimeout> | undefined, before: { municipality: string; barangay: string } | undefined, forget: ReturnType<typeof setTimeout> | undefined;
+    let pressed: L.LayerGroup | undefined;
+    const release = () => { pressed?.remove(); pressed = undefined; };
+    const press = (e: L.LeafletMouseEvent, h: Hit) => {
+      release();
+      const ripple = L.marker(e.latlng, { interactive: false, keyboard: false, pmIgnore: true, icon: L.divIcon({ className: 'map-ripple', html: '<span></span>', iconSize: [56, 56], iconAnchor: [28, 28] }) } as L.MarkerOptions);
+      pressed = L.layerGroup([paint(h, 'place-press'), ripple]).addTo(map);
+    };
     const onClick = (e: L.LeafletMouseEvent) => {
       clearTimeout(pending);
-      if (e.originalEvent.detail > 1) return; // second click of a double-click
+      if (e.originalEvent.detail > 1) { release(); return; } // second click of a double-click
+      const first = busy(e) ? null : hit(e.latlng);
+      if (!first) return;
+      press(e, first);
       pending = setTimeout(() => {
         // Hit-test now, not at click time, so a draw started or a dropdown pick made meanwhile wins.
         const h = busy(e) ? null : hit(e.latlng);
+        setTimeout(release, 350);
         if (!h) return;
         const s = useStore.getState();
-        if (h.barangay) { s.setLocationFilter(h.shape.name, h.barangay.name); s.flyTo([h.barangay.lat, h.barangay.lng], MAP_CONFIG.BARANGAY_ZOOM); }
-        else { const c = h.shape.bounds.getCenter(); s.setLocationFilter(h.shape.name, ''); s.flyTo([c.lat, c.lng], map.getBoundsZoom(h.shape.bounds)); }
-      }, 500);
+        before = { municipality: s.selectedMunicipality, barangay: s.selectedBarangay };
+        clearTimeout(forget);
+        forget = setTimeout(() => { before = undefined; }, 500);
+        unlight();
+        pickLocation(h.shape.name, h.barangay?.name ?? '');
+      }, 240);
     };
-    const onDoubleClick = () => clearTimeout(pending);
-    const onOut = () => tooltip.remove();
+    const onDoubleClick = () => {
+      clearTimeout(pending); release();
+      if (before) { useStore.getState().setLocationFilter(before.municipality, before.barangay); before = undefined; }
+    };
     // movestart: a click flies the map without a mousemove, which left the label stuck on the old spot.
-    map.on('mousemove', onMove).on('click', onClick).on('dblclick', onDoubleClick).on('mouseout', onOut).on('movestart', onOut);
-    return () => { clearTimeout(pending); map.off('mousemove', onMove).off('click', onClick).off('dblclick', onDoubleClick).off('mouseout', onOut).off('movestart', onOut); tooltip.remove(); };
+    map.on('mousemove', onMove).on('click', onClick).on('dblclick', onDoubleClick).on('mouseout', unlight).on('movestart', unlight);
+    return () => { clearTimeout(pending); clearTimeout(forget); release(); unlight(); map.off('mousemove', onMove).off('click', onClick).off('dblclick', onDoubleClick).off('mouseout', unlight).off('movestart', unlight); };
   }, [map, shapes, barangayShapes, interactive]);
 
   return null;
@@ -125,25 +191,19 @@ export function LocationCard() {
   const rows = profiles.filter(p => p.municipality === m && (!b || p.barangay === b));
   const p = b ? rows[0] : undefined;
   const hazards = REFERENCE_LAYERS.filter(l => layers.includes(l.id));
-  const close = () => {
-    const s = useStore.getState(), points = barangaysFor(m);
-    s.setLocationFilter(b ? m : '', '');
-    if (b && points.length) s.flyTo([points.reduce((n, p) => n + p.lat, 0) / points.length, points.reduce((n, p) => n + p.lng, 0) / points.length], MAP_CONFIG.MUNICIPALITY_ZOOM);
-    else s.flyTo(MAP_CONFIG.PROVINCE_CENTER, MAP_CONFIG.DEFAULT_ZOOM);
-  };
   return <div className="location-card" role="region" aria-label="Selected location">
     <div className="flex items-start gap-2">
       <div className="flex-1 min-w-0">
         <p className="text-xs font-medium text-on-surface/70">{b ? `Barangay · ${m}` : "Municipality"}</p>
         <h3 className="place-name text-xl leading-tight">{b || m}</h3>
       </div>
-      <button type="button" className="location-card-close" aria-label={b ? `Back to ${m}` : 'Back to province'} onClick={close}><X size={18} aria-hidden="true" /></button>
+      <button type="button" className="location-card-close" aria-label={b ? `Back to ${m}` : 'Back to province'} onClick={stepOut}><X size={18} aria-hidden="true" /></button>
     </div>
     <dl className="location-card-facts">
       {!b && <><dt>Barangays</dt><dd>{rows.length}</dd></>}
       <dt>Area</dt><dd>{number(rows.reduce((n, r) => n + r.areaKm2, 0))} km²</dd>
       <dt>Population</dt><dd>{rows.reduce((n, r) => n + r.population, 0).toLocaleString()}</dd>
-      {p && <><dt>Kapitan</dt><dd>{p.captain || 'Not supplied'}{p.contact && <> · <a className="phone-link" href={`tel:${p.contact.replace(/[^\d+]/g, '')}`}>{p.contact}</a></>}</dd><dt>DRRM contact</dt><dd>Not supplied</dd></>}
+      {p && <><dt>Kapitan</dt><dd>{p.captain || 'Not supplied'}{p.contact && <PhoneLinks contact={p.contact} />}</dd><dt>DRRM contact</dt><dd>Not supplied</dd></>}
       {p && hazards.map(h => {
         // Storm surge and NOAH flood have no per-barangay table, so say so rather than drop the row.
         const key = SUSCEPTIBILITY_KEY[h.id];

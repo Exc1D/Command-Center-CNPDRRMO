@@ -44,16 +44,26 @@ const hazardSchema = z.object({
   notes: z.string().max(4_000).default(''),
   geometry: geometrySchema,
   dateAdded: z.string().datetime(),
+  resolvedAt: z.string().datetime().nullable().optional(),
   version: z.number().int().nonnegative().optional(),
 });
 
 // Resource pins and road status reuse operational storage and offline sync without becoming incidents.
-function validPinKind(record: { type: unknown; severity: unknown; symbolKey?: unknown; geometry?: { type?: string }; affectedPopulation?: unknown; affectedPopulationBasis?: unknown }) {
+function validPinKind(record: { type: unknown; severity: unknown; symbolKey?: unknown; geometry?: { type?: string }; affectedPopulation?: unknown; affectedPopulationBasis?: unknown; resolvedAt?: unknown }) {
   const noPopulation = record.affectedPopulation == null && record.affectedPopulationBasis !== 'population_estimate';
   const roadStatus = Object.hasOwn(ROAD_STATUS, String(record.severity));
+  // Only incidents end; a road reopens by changing its status and a resource pin is removed.
+  if (record.resolvedAt && (record.type === 'resource' || record.type === 'road')) return false;
   if (record.type === 'resource') return record.geometry?.type === 'Point' && Boolean(record.symbolKey) && record.severity === 'Not applicable' && noPopulation;
   if (record.type === 'road') return (record.geometry?.type === 'Point' || record.geometry?.type === 'LineString') && roadStatus && noPopulation;
   return record.severity !== 'Not applicable' && !roadStatus;
+}
+
+// Notes and positions are named as changed without copying their text: the old wording may have been removed on purpose.
+export function hazardChanges(before: Record<string, unknown>, after: Record<string, unknown>) {
+  return Object.keys(after)
+    .filter(field => after[field] !== undefined && (after[field] ?? null) !== (before[field] ?? null) && !(after[field] === '' && before[field] == null))
+    .map(field => field === 'notes' || field === 'geometry' ? { field } : { field, from: before[field] ?? null, to: after[field] ?? null });
 }
 
 const headcount = z.number().int().nonnegative().max(1_000_000);
@@ -234,22 +244,33 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
       if (!uuidRegex.test(id)) return res.status(400).json({ error: `Invalid ${noun} ID format` });
       const result = await execute(db, `DELETE FROM ${table} WHERE id = ?`, id);
       if (result.rowsAffected === 0) return res.status(404).json({ error: `${label} not found` });
+      // Deleting a report removes its earlier wording too.
+      if (table === 'hazards') await execute(db, 'DELETE FROM hazard_history WHERE hazard_id = ?', id).catch(error => console.error('Failed to delete hazard history:', error));
       res.json({ success: true });
     }));
   }
 
+  // Operators only: earlier values can include details that were corrected or taken out.
+  app.get('/api/hazards/:id/history', route('fetch hazard history', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!await hasOperationsSession(req)) return res.status(401).json({ error: 'Authorization required' });
+    if (!uuidRegex.test(req.params.id)) return res.status(400).json({ error: 'Invalid hazard ID format' });
+    const rows = await all<{ version: number; changed_at: string; changes: string }>(db, 'SELECT version, changed_at, changes FROM hazard_history WHERE hazard_id = ? ORDER BY id DESC LIMIT 100', req.params.id);
+    res.json(rows.map(row => ({ version: row.version, changedAt: row.changed_at, changes: JSON.parse(row.changes) })));
+  }));
+
   app.post("/api/hazards", route('save hazard', async (req, res) => {
     const parsed = hazardSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Invalid hazard data', details: parsed.error.flatten() });
-    const { id, type, symbolKey, severity, title, notes, geometry, dateAdded, affectedPopulation, affectedPopulationBasis } = parsed.data;
-    if (!validPinKind(parsed.data)) return res.status(400).json({error:'Resource pins need a point and symbol; road status needs a point or line and a road status; neither takes incident severity or population'});
+    const { id, type, symbolKey, severity, title, notes, geometry, dateAdded, resolvedAt, affectedPopulation, affectedPopulationBasis } = parsed.data;
+    if (!validPinKind(parsed.data)) return res.status(400).json({error:'Resource pins need a point and symbol; road status needs a point or line and a road status; neither takes incident severity, population or a resolved time'});
     const location = canonicalLocation(parsed.data.municipality,parsed.data.barangay);
     if (!location) return res.status(400).json({error:'Select a valid municipality and barangay'});
     const {municipality,barangay} = location;
     await execute(db, `
-      INSERT INTO hazards (id, type, severity, title, municipality, barangay, notes, geometry, dateAdded, affectedPopulation, affectedPopulationBasis, symbolKey)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `, id, type, severity, title || '', municipality || '', barangay || '', notes, JSON.stringify(geometry), dateAdded, affectedPopulation ?? null, affectedPopulationBasis ?? 'reported', symbolKey ?? null);
+      INSERT INTO hazards (id, type, severity, title, municipality, barangay, notes, geometry, dateAdded, affectedPopulation, affectedPopulationBasis, symbolKey, resolvedAt)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `, id, type, severity, title || '', municipality || '', barangay || '', notes, JSON.stringify(geometry), dateAdded, affectedPopulation ?? null, affectedPopulationBasis ?? 'reported', symbolKey ?? null, resolvedAt ?? null);
     res.status(201).json({ success: true, id, version: 1 });
   }, 'Hazard already exists'));
 
@@ -260,7 +281,7 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
     const parsed = updateSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Invalid update data', details: parsed.error.flatten() });
 
-    let { type, symbolKey, severity, title, municipality, barangay, notes, geometry, dateAdded, version, affectedPopulation, affectedPopulationBasis } = parsed.data;
+    let { type, symbolKey, severity, title, municipality, barangay, notes, geometry, dateAdded, resolvedAt, version, affectedPopulation, affectedPopulationBasis } = parsed.data;
     const current = await one<Record<string, unknown>>(db, 'SELECT * FROM hazards WHERE id = ?', id);
     if (!current) return res.status(404).json({error:'Hazard not found'});
     if (!validPinKind({ ...current, ...parsed.data, type: type ?? current.type, severity: severity ?? current.severity, geometry: geometry ?? JSON.parse(String(current.geometry)) })) return res.status(400).json({error:'Invalid incident or resource pin fields'});
@@ -286,6 +307,7 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
           notes = COALESCE(?, notes),
           geometry = COALESCE(?, geometry),
           dateAdded = COALESCE(?, dateAdded),
+          resolvedAt = CASE WHEN ? THEN ? ELSE resolvedAt END,
           version = version + 1
       WHERE id = ? AND version = ?
     `,
@@ -302,10 +324,18 @@ export function createApp(db: Database, correctPin: string, provinceBoundary?: P
       notes,
       geometry ? JSON.stringify(geometry) : undefined,
       dateAdded,
+      resolvedAt !== undefined ? 1 : 0,
+      resolvedAt ?? null,
       id,
       version,
     );
     if (result.rowsAffected === 0) return staleOrMissing(res, 'hazards', id, 'Hazard');
+    // The edit is already saved, so a failed history entry is logged rather than reported as a failed edit.
+    const changes = hazardChanges(current, { type, symbolKey, severity, title, municipality, barangay, notes, geometry: geometry && JSON.stringify(geometry), affectedPopulation, dateAdded, resolvedAt });
+    if (changes.length) {
+      await execute(db, 'INSERT INTO hazard_history (hazard_id, version, changed_at, changes) VALUES (?, ?, ?, ?)', id, version + 1, new Date().toISOString(), JSON.stringify(changes))
+        .catch(error => console.error('Failed to record hazard history:', error));
+    }
     res.json({ success: true, id, version: version + 1 });
   }));
 

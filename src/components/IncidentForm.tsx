@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, X } from 'lucide-react';
+import { format, formatDistanceToNowStrict } from 'date-fns';
 import type { Hazard } from '../lib/db';
 import { HAZARD_TYPES, ROAD_STATUS, SEVERITY_STYLE, hazardDefinition, canonicalLocation } from '../lib/reference';
 import { SeverityShape } from './SeverityShape';
@@ -9,6 +10,12 @@ import { PLANNING_SYMBOLS } from '../lib/planning';
 import { HazardAPI } from '../lib/api';
 import { useStore } from '../lib/store';
 import { detectLocationFromGeometry } from '../lib/utils';
+import { noteOwnReport } from '../lib/alerts';
+import { announceSave, showHazard } from '../lib/mapActions';
+import { distanceText, likelyDuplicate } from '../lib/nearby';
+
+// The form of a <input type="datetime-local"> value, in this device's time zone.
+const localInput = (iso?: string) => { const date = iso ? new Date(iso) : new Date(); return Number.isNaN(date.getTime()) ? '' : format(date, "yyyy-MM-dd'T'HH:mm"); };
 
 export function IncidentForm({record,geometry,onClose}:{record?:Hazard;geometry:any;onClose:()=>void}) {
   const [type,setType]=useState(record?.type ?? 'flood');
@@ -30,6 +37,23 @@ export function IncidentForm({record,geometry,onClose}:{record?:Hazard;geometry:
   const [error,setError]=useState('');
   const [suggestion,setSuggestion]=useState('');
   const setHazards=useStore(s=>s.setHazards);
+  const hazards=useStore(s=>s.hazards);
+  // Reports are often typed in after the event, so the time can be set; untouched, a new report is stamped when it is saved.
+  const [openedAt]=useState(()=>localInput(record?.dateAdded));
+  const [reportedAt,setReportedAt]=useState(openedAt);
+  const entries=JSON.stringify([type,symbolKey,kind,severity,roadStatus,title,notes,affected,reportedAt]);
+  const [untouched]=useState(entries);
+  const [movedPlace,setMovedPlace]=useState(false);
+  const dirty=entries!==untouched || movedPlace;
+  const close=()=>{ if(!busy && (!dirty || confirm(record?'Discard your changes to this report?':'Discard this report? What you typed will be lost.'))) onClose(); };
+  const closeRef=useRef(close);
+  closeRef.current=close;
+  useEffect(()=>{
+    const onKey=(event:KeyboardEvent)=>{ if(event.key==='Escape' && !event.defaultPrevented){event.preventDefault();closeRef.current();} };
+    window.addEventListener('keydown',onKey);
+    return ()=>window.removeEventListener('keydown',onKey);
+  },[]);
+  const duplicate=useMemo(()=>record || kind!=='incident'?null:likelyDuplicate(geometry,type,hazards),[record,kind,geometry,type,hazards]);
   // New pins fill the location from the map boundaries so the reporter only confirms or corrects it.
   useEffect(()=>{
     if(record) return;
@@ -50,13 +74,22 @@ export function IncidentForm({record,geometry,onClose}:{record?:Hazard;geometry:
     const affectedPopulation=isResource || isRoad || affected===''?null:Number(affected);
     if(isResource && !symbolKey) {setError('Choose a resource symbol.');return;}
     if(affectedPopulation!==null && (!Number.isSafeInteger(affectedPopulation) || affectedPopulation<0 || affectedPopulation>100_000_000)) {setError('People affected must be a whole number from 0 to 100,000,000.');return;}
+    const when=reportedAt===openedAt?(record?.dateAdded ?? new Date().toISOString()):reportedAt?new Date(reportedAt).toISOString():'';
+    if(!when) {setError('Enter the date and time of the report.');return;}
+    // Only a time someone typed is checked: a report from a device with a fast clock must stay editable.
+    if(reportedAt!==openedAt && new Date(when).getTime()>Date.now()+60_000) {setError('The report time is in the future. Check the date and time.');return;}
     setBusy(true);setError('');
     const place=barangay?` – ${barangay}`:'';
     const defaultTitle=isResource?PLANNING_SYMBOLS.find(symbol=>symbol.key===symbolKey)?.label:isRoad?`Road or bridge${place}`:`${hazardDefinition(type)?.label || 'Incident'}${place}`;
-    const hazard:Hazard={...record,id:record?.id ?? crypto.randomUUID(),type:isResource || isRoad?kind:type,symbolKey:isResource?symbolKey || null:null,severity:isResource?'Not applicable':isRoad?roadStatus:severity,title:title.trim() || defaultTitle,municipality,barangay,notes,affectedPopulation,affectedPopulationBasis:isResource || isRoad?'reported':basis,geometry,dateAdded:record?.dateAdded ?? new Date().toISOString()};
+    const hazard:Hazard={...record,id:record?.id ?? crypto.randomUUID(),type:isResource || isRoad?kind:type,symbolKey:isResource?symbolKey || null:null,severity:isResource?'Not applicable':isRoad?roadStatus:severity,title:title.trim() || defaultTitle,municipality,barangay,notes,affectedPopulation,affectedPopulationBasis:isResource || isRoad?'reported':basis,geometry,dateAdded:when};
     try {
+      if(!record) noteOwnReport(hazard.id);
       if(record) await HazardAPI.updateHazard(hazard); else await HazardAPI.addHazard(hazard);
-      setHazards(await HazardAPI.getAllHazards());
+      const saved=await HazardAPI.getAllHazards();
+      setHazards(saved);
+      const status=saved.find(item=>item.id===hazard.id)?.syncStatus;
+      announceSave(status==='conflict'?'conflict':status?.startsWith('pending')?'queued':'saved',record?'Changes saved':isResource?'Resource pin saved':isRoad?'Road status saved':'Incident saved');
+      useStore.getState().setMapPoint(null);
       onClose();
     } catch(e) {setError(e instanceof Error?e.message:'Could not save. Your entries are still here.');}
     finally {setBusy(false);}
@@ -68,17 +101,22 @@ export function IncidentForm({record,geometry,onClose}:{record?:Hazard;geometry:
       </select><span className="block text-xs font-normal mt-1">Uses the same symbols as Planning.</span></label>;
   return <div className="backdrop-in fixed inset-0 z-[1000] flex items-center justify-center bg-on-surface/20 backdrop-blur-sm p-4">
     <form onSubmit={save} role="dialog" aria-modal="true" aria-labelledby="incident-heading" className="sheet-in w-full max-w-lg max-h-[90dvh] flex flex-col rounded-2xl bg-surface-container-lowest shadow-panel text-on-surface overflow-hidden">
-      <div className="flex justify-between items-center gap-3 px-6 pt-5 pb-3"><h2 id="incident-heading" className="text-xl font-bold">{isRoad?(record?'Edit road or bridge status':'Road or bridge status'):isResource?(record?'Edit resource pin':'Resource pin details'):(record?'Edit incident details':'Incident details')}</h2><button type="button" aria-label="Close incident details" className="location-card-close w-10! h-10!" onClick={onClose} disabled={busy}><X size={20}/></button></div>
+      <div className="flex justify-between items-center gap-3 px-6 pt-5 pb-3"><h2 id="incident-heading" className="text-xl font-bold">{isRoad?(record?'Edit road or bridge status':'Road or bridge status'):isResource?(record?'Edit resource pin':'Resource pin details'):(record?'Edit incident details':'Incident details')}</h2><button type="button" aria-label="Close incident details" className="location-card-close w-10! h-10!" onClick={close} disabled={busy}><X size={20}/></button></div>
       <div className="flex-1 overflow-y-auto px-6 pb-4 space-y-4">
       {!record && <label className="block text-sm font-semibold">Pin type<select className="reference-select mt-1" value={kind} onChange={e=>setKind(e.target.value)}><option value="incident">Incident</option>{geometry?.type==='Point' && <option value="resource">Resource</option>}<option value="road">Road or bridge status</option></select></label>}
       <label className="block text-sm font-semibold">{isResource?'Resource title':isRoad?'Road or bridge name':'Incident title'} <span className="font-normal text-on-surface/60">(optional)</span><input autoFocus className="reference-select mt-1" value={title} maxLength={120} onChange={e=>setTitle(e.target.value)} placeholder={isResource?'e.g. Ambulance Team Alpha':isRoad?'e.g. Bagasbas Bridge':'e.g. Flooding at Bagasbas'}/></label>
-      <LocationFields required municipality={municipality} barangay={barangay} onChange={(m,b)=>{setMunicipality(m);setBarangay(b);setSuggestion('');}}/>
+      <LocationFields required municipality={municipality} barangay={barangay} onChange={(m,b)=>{setMunicipality(m);setBarangay(b);setMovedPlace(true);setSuggestion('');}}/>
       {suggestion && <p role="status" className="text-xs text-on-surface/75 -mt-2">{suggestion}</p>}
       {isRoad && <label className="block text-sm font-semibold">Road status<select className="reference-select mt-1" value={roadStatus} onChange={e=>setRoadStatus(e.target.value)}>{Object.keys(ROAD_STATUS).map(s=><option key={s}>{s}</option>)}</select></label>}
       {kind==='incident' && <label className="block text-sm font-semibold">Hazard type<select className="reference-select mt-1" value={type} onChange={e=>setType(e.target.value)}>
         {!HAZARD_TYPES.some(t=>t.id===type) && <option value={type}>{hazardDefinition(type)?.label || type}</option>}
         {HAZARD_TYPES.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}
       </select></label>}
+      {duplicate && <div role="status" className="duplicate-note">
+        <AlertTriangle size={18} aria-hidden="true"/>
+        <p><strong>Already reported?</strong> “{duplicate.hazard.title || hazardDefinition(duplicate.hazard.type)?.label}” is {distanceText(duplicate.km)} away, reported {formatDistanceToNowStrict(new Date(duplicate.hazard.dateAdded),{addSuffix:true})}.</p>
+        <button type="button" onClick={()=>{ if(!dirty || confirm('Open the existing report? What you typed here will be lost.')){onClose();showHazard(duplicate.hazard);} }}>Open it</button>
+      </div>}
       {isResource && symbolField}
       {kind==='incident' && <><fieldset role="radiogroup" aria-label="Severity"><legend className="text-sm font-semibold mb-1">Severity</legend>
         {/* Same shapes and colors as the map key, so the choice reads the way it will look on the map. */}
@@ -119,6 +157,7 @@ export function IncidentForm({record,geometry,onClose}:{record?:Hazard;geometry:
         </div>}
         <p className="text-xs font-semibold">Count basis: {basis==='population_estimate'?'Provisional household-data estimate':'Field report / manual entry'}</p>
       </section>}</div></details>}
+      <label className="block text-sm font-semibold">Time of report<input type="datetime-local" className="reference-select mt-1" value={reportedAt} onChange={e=>setReportedAt(e.target.value)}/></label>
       <label className="block text-sm font-semibold">Field notes<textarea className="reference-select mt-1" rows={3} maxLength={4000} value={notes} onChange={e=>setNotes(e.target.value)}/></label>
       </div>
       {/* Pinned footer: the save action and any error stay in view however long the form gets. */}

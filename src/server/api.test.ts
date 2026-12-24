@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { createApp, createDatabase } from '../../server';
@@ -44,6 +47,38 @@ describe('production API', () => {
     expect((await client.post('/api/hazards').send(hazard)).status).toBe(409);
     expect((await client.get('/api/hazards')).body).toHaveLength(1);
     expect((await one<{ count: number }>(db, "SELECT COUNT(*) AS count FROM operations_audit WHERE path = '/api/hazards'"))?.count).toBe(1);
+  });
+
+  it('resolves and reopens an incident, and records what changed for operators only', async () => {
+    await authorize();
+    const url = '/api/hazards/' + hazard.id, resolvedAt = '2026-04-16T08:00:00.000Z';
+    await client.post('/api/hazards').send(hazard);
+    expect((await client.put(url).send({ version: 1, resolvedAt })).status).toBe(200);
+    expect((await client.get('/api/hazards')).body[0].resolvedAt).toBe(resolvedAt);
+    // An older client that does not know the field must not reopen the incident.
+    expect((await client.put(url).send({ version: 2, severity: 'Severe', notes: 'Private detail' })).status).toBe(200);
+    expect((await client.get('/api/hazards')).body[0].resolvedAt).toBe(resolvedAt);
+    expect((await client.put(url).send({ ...hazard, version: 3, severity: 'Severe', notes: 'Private detail', resolvedAt: null })).status).toBe(200);
+    expect((await client.get('/api/hazards')).body[0].resolvedAt).toBeNull();
+
+    const history = (await client.get(url + '/history')).body;
+    expect(history.map((entry: { version: number; changes: unknown }) => [entry.version, entry.changes])).toEqual([
+      [4, [{ field: 'resolvedAt', from: resolvedAt, to: null }]],
+      [3, [{ field: 'severity', from: 'Moderate', to: 'Severe' }, { field: 'notes' }]],
+      [2, [{ field: 'resolvedAt', from: null, to: resolvedAt }]],
+    ]);
+    expect(JSON.stringify(history)).not.toContain('Private detail');
+    expect((await request(createApp(db, '1234')).get(url + '/history')).status).toBe(401);
+    expect((await client.delete(url)).status).toBe(200);
+    expect((await client.get(url + '/history')).body).toEqual([]);
+  });
+
+  it('refuses to resolve a road or a resource pin', async () => {
+    await authorize();
+    const resolvedAt = '2026-04-16T08:00:00.000Z';
+    expect((await client.post('/api/hazards').send({ ...hazard, type: 'road', severity: 'Not passable', resolvedAt })).status).toBe(400);
+    expect((await client.post('/api/hazards').send({ ...hazard, type: 'resource', symbolKey: 'ambulance', severity: 'Not applicable', resolvedAt })).status).toBe(400);
+    expect((await client.post('/api/hazards').send({ ...hazard, resolvedAt: 'yesterday' })).status).toBe(400);
   });
 
   it('persists, updates and clears pin symbols while rejecting unknown symbols', async () => {
@@ -158,4 +193,17 @@ it('invalidates stored population estimates when an API client changes the incid
     expect((await client.put('/api/hazards/'+hazard.id).send({version:1,geometry:{type:'Point',coordinates:[123,14]}})).status).toBe(200);
     expect((await client.get('/api/hazards')).body[0]).toMatchObject({affectedPopulation:null,affectedPopulationBasis:'reported'});
   }finally{db.close();}
+});
+
+it('upgrades an older database even when two servers start on it at once',async()=>{
+  const folder=mkdtempSync(path.join(tmpdir(),'cnpdrrmo-')),url='file:'+path.join(folder,'old.db');
+  try{
+    const old=await createDatabase(url);
+    await old.execute('ALTER TABLE hazards DROP COLUMN resolvedAt');
+    old.close();
+    const servers=await Promise.all([createDatabase(url),createDatabase(url)]);
+    const columns=(await servers[0].execute('PRAGMA table_info(hazards)')).rows.map(row=>row.name);
+    expect(columns).toContain('resolvedAt');
+    servers.forEach(server=>server.close());
+  }finally{rmSync(folder,{recursive:true,force:true});}
 });

@@ -4,7 +4,7 @@ import { useStore } from '../lib/store';
 import { barangaysFor, municipalities, HAZARD_TYPES, REFERENCE_LAYERS, ELEMENT_LAYERS, SEVERITY_STYLE } from '../lib/reference';
 import { SeverityShape } from './SeverityShape';
 import population from '../lib/populationSummary.json';
-import { MAP_CONFIG } from '../lib/constants';
+import { pickLocation } from '../lib/mapActions';
 import { Map as MapIcon, Mountain, Satellite } from 'lucide-react';
 
 const BASEMAPS = [{id:'street',label:'Street',Icon:MapIcon},{id:'topo',label:'Terrain',Icon:Mountain},{id:'satellite',label:'Satellite',Icon:Satellite}] as const;
@@ -44,19 +44,15 @@ export function ReferenceControls() {
   const shownTypes=s.activeFilters.filter(id=>allTypes.includes(id));
   const incidentType=shownTypes.length===allTypes.length?'':shownTypes.length===1?shownTypes[0]:'mixed';
   const check=(id:string)=><label key={id} className="reference-check"><input type="checkbox" checked={s.elementLayers.includes(id)} onChange={()=>s.toggleElementLayer(id)}/>{ELEMENT_LAYERS.find(t=>t.id===id)!.label}</label>;
-  const pickLocation=(m:string,b:string)=>{
-    s.setLocationFilter(m,b);
-    const points=barangaysFor(m); const point=points.find(p=>p.name===b);
-    if(point) s.flyTo([point.lat,point.lng],MAP_CONFIG.BARANGAY_ZOOM);
-    else if(points.length) s.flyTo([points.reduce((n,p)=>n+p.lat,0)/points.length,points.reduce((n,p)=>n+p.lng,0)/points.length],MAP_CONFIG.MUNICIPALITY_ZOOM);
-    else s.flyTo(MAP_CONFIG.PROVINCE_CENTER,MAP_CONFIG.DEFAULT_ZOOM);
-  };
+  // Here the lists are the filter, in Planning too, where it is saved with the plan.
+  const chooseLocation=(m:string,b:string)=>{s.setLocationFilter(m,b);pickLocation(m,b);};
+  const resolvedCount=s.hazards.filter(h=>h.resolvedAt && h.syncStatus!=='pending_delete').length;
   const incidentsNarrowed=!s.incidentsVisible || shownTypes.length<allTypes.length;
   // One quiet panel (C5): sentence-case section names, one card style, and a "Filtered" tag wherever a section hides part of the province (C6).
   return <div className="layer-panel">
     <section className="layer-section" aria-labelledby="layers-location">
-      <div className="section-head"><h3 id="layers-location">Location</h3>{s.selectedMunicipality && <><span className="filtered-tag">Filtered</span><button type="button" className="section-action" onClick={()=>pickLocation('','')}>Clear</button></>}</div>
-      <div className="layer-card"><LocationFields municipality={s.selectedMunicipality} barangay={s.selectedBarangay} onChange={pickLocation}/></div>
+      <div className="section-head"><h3 id="layers-location">Location</h3>{s.selectedMunicipality && <><span className="filtered-tag">Filtered</span><button type="button" className="section-action" onClick={()=>chooseLocation('','')}>Clear</button></>}</div>
+      <div className="layer-card"><LocationFields municipality={s.selectedMunicipality} barangay={s.selectedBarangay} onChange={chooseLocation}/></div>
       <p className="section-hint">Or click a municipality on the map, then a barangay.</p>
     </section>
     {/* Roth & Harrower: show the choices instead of hiding them in a dropdown. */}
@@ -88,6 +84,8 @@ export function ReferenceControls() {
           {incidentType==='mixed' && <option value="mixed" disabled>Several types</option>}
           {HAZARD_TYPES.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}
         </select>
+        {/* Offered only once something has been resolved (C5). */}
+        {(resolvedCount>0 || s.showResolved) && <label className="reference-check"><input type="checkbox" checked={s.showResolved} disabled={!s.incidentsVisible} onChange={s.toggleShowResolved}/>Show resolved ({resolvedCount})</label>}
         {s.incidentsVisible && <div className="severity-key" aria-label="Incident marker key">
           {SEVERITY_KEY.map(([label,style])=><span key={label}><i aria-hidden="true" style={{borderColor:style.color}}/>{label!=='Minor' && <SeverityShape level={label} />}{label}</span>)}
         </div>}

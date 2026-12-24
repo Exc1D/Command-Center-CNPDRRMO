@@ -41,6 +41,12 @@ export async function createDatabase(url?: string): Promise<Database> {
       id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, method TEXT NOT NULL,
       path TEXT NOT NULL, created_at TEXT NOT NULL
     )`,
+    // What changed on each report and when, so a severity change or a closure can be traced later.
+    `CREATE TABLE IF NOT EXISTS hazard_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, hazard_id TEXT NOT NULL, version INTEGER NOT NULL,
+      changed_at TEXT NOT NULL, changes TEXT NOT NULL
+    )`,
+    'CREATE INDEX IF NOT EXISTS hazard_history_by_hazard ON hazard_history (hazard_id, version)',
     `CREATE TABLE IF NOT EXISTS planning_scenarios (
       id TEXT PRIMARY KEY, name TEXT NOT NULL, valid_from TEXT, valid_until TEXT,
       draft_version INTEGER NOT NULL, archived_at TEXT, updated_at TEXT NOT NULL, document TEXT NOT NULL
@@ -78,6 +84,7 @@ export async function createDatabase(url?: string): Promise<Database> {
     ['hazards', 'affectedPopulationBasis', "TEXT NOT NULL DEFAULT 'reported'"],
     ['hazards', 'affectedPopulation', 'INTEGER CHECK (affectedPopulation >= 0)'],
     ['hazards', 'title', 'TEXT'], ['hazards', 'municipality', 'TEXT'], ['hazards', 'barangay', 'TEXT'],
+    ['hazards', 'resolvedAt', 'TEXT'],
     ['hazards', 'version', 'INTEGER NOT NULL DEFAULT 1'], ['evacuation_centers', 'version', 'INTEGER NOT NULL DEFAULT 1'],
     ['evacuation_centers', 'status', "TEXT NOT NULL DEFAULT 'standby'"],
     ['evacuation_centers', 'familiesNow', 'INTEGER NOT NULL DEFAULT 0'], ['evacuation_centers', 'personsNow', 'INTEGER NOT NULL DEFAULT 0'],
@@ -86,7 +93,9 @@ export async function createDatabase(url?: string): Promise<Database> {
   ];
   for (const [table, column, type] of migrations) {
     const columns = (await db.execute(`PRAGMA table_info(${table})`)).rows as Row[];
-    if (!columns.some(item => item.name === column)) await db.execute(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+    // Two servers can start on the same database at once (a new deployment does); the slower one finds the column already added.
+    if (!columns.some(item => item.name === column)) await db.execute(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
+      .catch(error => { if (!/duplicate column/i.test(String(error))) throw error; });
   }
 
   await db.execute("UPDATE hazards SET affectedPopulationBasis = 'population_estimate' WHERE affectedPopulationBasis = 'household_estimate'");

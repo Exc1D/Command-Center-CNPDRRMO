@@ -2,9 +2,13 @@ import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { useStore } from '../lib/store';
-import { AlertTriangle, CloudUpload, Crosshair, Trash2, X } from 'lucide-react';
+import { AlertTriangle, CloudUpload, Crosshair, Edit3, Move, Share2, Trash2, X } from 'lucide-react';
 import { CENTER_STATUS, centerOccupancyTone, formatDate } from '../lib/utils';
 import { EvacuationCenterAPI } from '../lib/api';
+import { announceSave, saveCenterChange } from '../lib/mapActions';
+import { barangayContact } from '../lib/nearby';
+import { PhoneLinks } from './PhoneLinks';
+import { centerText, shareText } from '../lib/share';
 import { MAP_CONFIG } from '../lib/constants';
 import type { EvacuationCenter } from '../lib/db';
 
@@ -30,7 +34,6 @@ const ago = (iso?: string) => {
 };
 
 function OccupancyEditor({ center }: { center: EvacuationCenter }) {
-  const { setEvacuationCenters, setSelectedEvacuationCenter } = useStore();
   const [status, setStatus] = useState(center.status ?? 'standby');
   const [counts, setCounts] = useState(() => Object.fromEntries(COUNT_FIELDS.map(field => [field, center[field] ?? 0])) as Record<CountField, number>);
   const [saving, setSaving] = useState(false);
@@ -38,19 +41,14 @@ function OccupancyEditor({ center }: { center: EvacuationCenter }) {
   const save = async () => {
     setSaving(true);
     try {
-      const { syncStatus: _syncStatus, conflictData: _conflictData, ...base } = center;
       // Cumulative counts everyone ever served, so it can never trail the current headcount.
-      await EvacuationCenterAPI.updateCenter({
-        ...base,
+      announceSave(await saveCenterChange(center, {
         ...counts,
         status,
         familiesCumulative: Math.max(counts.familiesCumulative, counts.familiesNow),
         personsCumulative: Math.max(counts.personsCumulative, counts.personsNow),
         occupancyUpdatedAt: new Date().toISOString(),
-      });
-      const centers = await EvacuationCenterAPI.getAllCenters();
-      setEvacuationCenters(centers);
-      setSelectedEvacuationCenter(centers.find(item => item.id === center.id) ?? null);
+      }), 'Occupancy updated');
     } catch { /* the shared sync banner reports authorization and validation failures */ }
     setSaving(false);
   };
@@ -97,12 +95,14 @@ export function EvacuationCenterCard() {
   const [, tick] = useState(0);
   useEffect(() => { const timer = window.setInterval(() => tick(n => n + 1), 30_000); return () => window.clearInterval(timer); }, []);
 
-  if (!center) return null;
+  const moving = useStore(state => Boolean(state.movingRecord));
+  if (!center || moving) return null;
 
   const tone = centerOccupancyTone(center);
   const persons = center.personsNow ?? 0;
   const percent = center.capacity > 0 ? Math.round((persons / center.capacity) * 100) : 0;
   const updated = ago(center.occupancyUpdatedAt);
+  const contact = barangayContact(center.municipality, center.barangay);
   const refresh = async () => {
     const centers = await EvacuationCenterAPI.getAllCenters();
     setEvacuationCenters(centers);
@@ -118,7 +118,7 @@ export function EvacuationCenterCard() {
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: 16 }}
-      className="incident-card absolute bottom-6 right-6 z-[400] w-[min(360px,calc(100%-32px))] max-h-[calc(100%-48px)] overflow-y-auto bg-surface-container-lowest shadow-panel rounded-2xl"
+      className="incident-card absolute bottom-6 right-6 z-[400] w-[min(360px,calc(100%-32px))] overflow-y-auto bg-surface-container-lowest shadow-panel rounded-2xl"
     >
       <div className="h-1.5 w-full" style={{ background: tone.color }} />
       <div className="p-5 space-y-4">
@@ -147,6 +147,7 @@ export function EvacuationCenterCard() {
 
         <dl className="incident-facts">
           <dt>Served so far</dt><dd>{(center.personsCumulative ?? 0).toLocaleString()} persons · {(center.familiesCumulative ?? 0).toLocaleString()} families</dd>
+          {contact?.captain && <><dt>Kapitan</dt><dd>{contact.captain}{contact.contact && <PhoneLinks contact={contact.contact} />}</dd></>}
           <dt>Added</dt><dd>{formatDate(center.dateAdded, 'MMM d, yyyy · HH:mm')}</dd>
         </dl>
 
@@ -167,10 +168,15 @@ export function EvacuationCenterCard() {
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-2">
-          <button onClick={zoomTo} className={`card-action ${isMapAuthorized ? '' : 'col-span-2'}`}>
-            <Crosshair className="w-4 h-4" aria-hidden="true" /> Zoom to
-          </button>
+        <div className="space-y-2">
+          <div className="card-tools">
+            <button type="button" onClick={zoomTo}><Crosshair size={18} aria-hidden="true" />Zoom to</button>
+            <button type="button" onClick={() => void shareText(centerText(center))}><Share2 size={18} aria-hidden="true" />Share</button>
+            {isMapAuthorized && center.syncStatus !== 'conflict' && <>
+              <button type="button" onClick={() => useStore.getState().openEvacuationCenterModal(center.coordinates, center)}><Edit3 size={18} aria-hidden="true" />Edit</button>
+              <button type="button" onClick={() => useStore.getState().setMovingRecord({ kind: 'center', id: center.id })}><Move size={18} aria-hidden="true" />Move</button>
+            </>}
+          </div>
           {isMapAuthorized && <button onClick={async () => {
             if (!confirm(`Delete evacuation center “${center.name}”?`)) return;
             try {
@@ -178,7 +184,7 @@ export function EvacuationCenterCard() {
               setEvacuationCenters(await EvacuationCenterAPI.getAllCenters());
               setSelectedEvacuationCenter(null);
             } catch { /* the shared sync banner reports authorization and validation failures */ }
-          }} className="card-action card-action--danger"><Trash2 className="w-4 h-4" aria-hidden="true" />Delete</button>}
+          }} className="card-action card-action--danger w-full"><Trash2 className="w-4 h-4" aria-hidden="true" />Delete</button>}
         </div>
       </div>
     </motion.div>
